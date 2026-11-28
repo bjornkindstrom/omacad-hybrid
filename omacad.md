@@ -1,3 +1,8 @@
+## Extra tangentlinjer på kapade cylinderfacetter — 2026-11-28 (0.9.9.80.263, rapport 20261128-232449)
+
+- Orsak: när en boolesk operation (t.ex. `Extrude` med `cut`) eller skarp skissvinkel kapade en tessellerad cylinder/båge blev den yttersta avklippta facetten en platt grupp med bara en mjuk granne (`len(onward) < 2`), så `_facet_seams` (`omacad/model/faces_surfaces.py`) behandlade den som en riktig plan vägg och ritade ut en extra tangentlinje bredvid hörnkanten.
+- Fix: `_facet_seams` filtrerar även ensidiga smala remsor (`width <= 1.5 * widest`) som böjer in i den angränsande böjda ytan med samma stegvinkel som kurvans övriga facetter (`ang >= 0.75 * step`), medan en riktig plan vägg som möter en båge tangentielt har halva stegvinkeln (eller är bredare). Regression: `tests/test_tangent_edges.py::test_cut_ring_has_no_extra_tangent_lines_on_cut_facets` (`tests/data/cut_cylinder_tangent_lines.omacad`); `test_wall_and_arc_seams_of_the_reported_extrude_are_tangent_edges` och `test_section_tangent_lines.py` uppdaterade från 6 till 5 (sjätte hörnet `(110, 35)` är ett skarpt 40°-hörn).
+
 ## Gammalt `display_override` och verktygsstatus hängde kvar efter Ny ritning — 2026-11-28 (0.9.9.80.262, rapport 20261128-231133)
 
 - Orsak: `Viewport3D.set_document` nollställde inte `display_override`/`display_solids` (eller verktygslägen som `cut_tool_ids`, `edge_pick_mode`, `selected_edges`, `highlighted_faces`, `extrude_handle`, `move_gizmo`, `joint_gizmo`, `_body_gpu_cache`, etc.), och `FileSessionMixin.attach_document` stängde inte ett öppet verktyg i `inspector.current_tool_dlg`. När den nya ritningen fick samma `body_id` (`body_extrude_2`) ritade `_render_bodies_once` det gamla dokumentets `display_override` i stället för den nya kroppen.

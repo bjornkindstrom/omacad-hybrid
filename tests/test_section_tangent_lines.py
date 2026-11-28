@@ -34,11 +34,11 @@ def test_section_cut_cylinder_has_no_false_tangent_lines():
 def test_section_cut_preserves_and_clips_real_tangent_edges():
     doc = Exporter.load_project(str(Path(__file__).parent / "data" / "tangent_edges_walls_and_arcs.omacad"))
     body = next(iter(doc.bodies.values()))
-    assert len(body.render_mesh.tangent_lines().reshape(-1, 2, 3)) == 6
+    assert len(body.render_mesh.tangent_lines().reshape(-1, 2, 3)) == 5
 
     vp = _StubViewport(doc)
     vp.set_section((0.0, 0.0, 0.0), (0.0, 0.0, 1.0), 25.0, flip=False, show_plane=False)
     seg = vp.section["meshes"][body.body_id].tangent_lines().reshape(-1, 2, 3)
-    assert len(seg) == 6
+    assert len(seg) == 5
     assert np.allclose(np.abs(seg[:, 1, 2] - seg[:, 0, 2]), 25.0, atol=1e-4)
     assert np.all(seg[:, :, 2] <= 25.0 + 1e-4)

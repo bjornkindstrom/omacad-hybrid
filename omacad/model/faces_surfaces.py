@@ -89,8 +89,8 @@ def _facet_seams(v, tm, roots, is_planar, is_sliver, mask, sharp_deg) -> np.ndar
     """Candidate tangent edges that are only the join between two facets of one tessellated curve (Björn #214): a
     boolean can leave a facet of a cone or cylinder (or a piece of one, split by a zero-area sliver) as a separate
     flat group, and a line was drawn down its sides. A facet bends smoothly into the curve on both sides and is no
-    wider across the seam than the strip next to it. A real flat face is many strips wide (a box side next to its
-    fillet), and a short real flat side between an arc and a corner bends smoothly on one side only."""
+    wider across the seam than the strip next to it — or bends on one side at the curve's own step angle (a facet
+    clipped by a cut or corner). A real flat face is wider, or meets the curve at the tangent half-angle."""
     out = np.zeros(len(mask), dtype=bool)
     idx = np.flatnonzero(mask)
     if not len(idx):
@@ -101,10 +101,15 @@ def _facet_seams(v, tm, roots, is_planar, is_sliver, mask, sharp_deg) -> np.ndar
     slivered = is_sliver[fa_all[:, 0]] | is_sliver[fa_all[:, 1]]
     smooth = (ra_all != rb_all) & ((tm.face_adjacency_angles <= np.radians(sharp_deg)) | slivered)
     onward: dict = {}                                 # group -> the groups it runs smoothly into
+    pair_angle: dict = {}
     sliver_roots = set(roots[is_sliver].tolist())
-    for x, y in zip(ra_all[smooth].tolist(), rb_all[smooth].tolist()):
+    for x, y, ang in zip(ra_all[smooth].tolist(), rb_all[smooth].tolist(),
+                         tm.face_adjacency_angles[smooth].tolist()):
         onward.setdefault(x, set()).add(y)
         onward.setdefault(y, set()).add(x)
+        if x not in sliver_roots and y not in sliver_roots:
+            pair_angle[(x, y)] = ang
+            pair_angle[(y, x)] = ang
     members: dict = {}
 
     def width(root: int, along: np.ndarray) -> float:
@@ -120,6 +125,7 @@ def _facet_seams(v, tm, roots, is_planar, is_sliver, mask, sharp_deg) -> np.ndar
         edge = v[tm.face_adjacency_edges[k, 1]] - v[tm.face_adjacency_edges[k, 0]]
         along = edge / max(np.linalg.norm(edge), 1e-12)
         x, y = int(ra_all[k]), int(rb_all[k])
+        ang = float(tm.face_adjacency_angles[k])
         facet = True
         for side, (r, other) in enumerate(((x, y), (y, x))):
             if not is_planar[fa_all[k, side]]:
@@ -129,8 +135,15 @@ def _facet_seams(v, tm, roots, is_planar, is_sliver, mask, sharp_deg) -> np.ndar
                 near |= ({m for m in onward.get(n, ()) if m != r} if n in sliver_roots else {n})
             strips = [n for n in near if n not in sliver_roots] or [other]
             widest = max(width(n, along) for n in strips)      # a strip split by a sliver is narrower than its facet
-            if len(onward.get(r, ())) < 2 or width(r, along) > FACET_WIDTH_RATIO * widest:
+            if width(r, along) > FACET_WIDTH_RATIO * widest:
                 facet = False
+            elif len(onward.get(r, ())) < 2:
+                # A cut/end facet of a curve bends into `other` at the curve's step angle; a narrow flat wall
+                # tangent to an arc meets its first chord at half that angle.
+                step = max((pair_angle.get((other, m), 0.0)
+                            for m in onward.get(other, ()) if m != r and m not in sliver_roots), default=0.0)
+                if step <= 0.0 or ang < 0.75 * step:
+                    facet = False
         out[k] = facet
     return out
 

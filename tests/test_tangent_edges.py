@@ -20,12 +20,23 @@ def test_wall_and_arc_seams_of_the_reported_extrude_are_tangent_edges():
     doc = Exporter.load_project(DOC)
     body = next(iter(doc.bodies.values()))
     seg = body.render_mesh.tangent_lines().reshape(-1, 2, 3)
-    # six places where a straight side of the sketch runs into an arc, each one the full 50 mm height
-    assert len(seg) == 6
+    # five places where a straight side of the sketch runs smoothly into an arc, each one the full 50 mm height
+    # (the sixth corner at (110, 35) is a sharp 40 deg corner, so its last arc facet is not a tangent edge)
+    assert len(seg) == 5
     assert np.allclose(np.abs(seg[:, 1, 2] - seg[:, 0, 2]), 50.0)
     assert np.allclose(seg[:, 0, :2], seg[:, 1, :2])          # vertical
     feet = sorted(map(tuple, np.round(seg[:, 0, :2], 1)))
-    assert feet == [(-40.0, 55.0), (-20.0, 0.0), (50.0, 105.0), (60.0, 5.0), (105.0, 75.0), (109.0, 33.4)]
+    assert feet == [(-40.0, 55.0), (-20.0, 0.0), (50.0, 105.0), (60.0, 5.0), (105.0, 75.0)]
+
+
+def test_cut_ring_has_no_extra_tangent_lines_on_cut_facets():
+    """Report 20261128-232449: cutting an opening through a ring left narrow partial cylinder facets next to the cut
+    faces, which must not draw extra vertical tangent lines beside the filletable corner edges."""
+    doc = Exporter.load_project(str(Path(__file__).parent / "data" / "cut_cylinder_tangent_lines.omacad"))
+    body = next(iter(doc.bodies.values()))
+    seg = body.render_mesh.tangent_lines().reshape(-1, 2, 3)
+    # None of the cut-ring facets (x > 30) should produce tangent lines.
+    assert not np.any(seg[:, 0, 0] > 30.0)
 
 
 def test_rounded_rectangle_has_eight_tangent_edges_box_and_cylinder_none():

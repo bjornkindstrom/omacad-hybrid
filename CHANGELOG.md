@@ -1,4 +1,9 @@
-# Hybrid-experiment — 0.9.9.80.262
+# Hybrid-experiment — 0.9.9.80.263
+
+## 0.9.9.80.263 - 2026-11-28
+
+### Fixed
+- Cutting a cylinder or arc no longer draws false vertical tangent-edge lines down the side of the clipped boundary facets.
 
 ## 0.9.9.80.262 - 2026-11-28
 
