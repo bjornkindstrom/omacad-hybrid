@@ -1,4 +1,10 @@
-# Hybrid-experiment — 0.9.9.80.258
+# Hybrid-experiment — 0.9.9.80.259
+
+## 0.9.9.80.259 - 2026-11-28
+
+### Added
+- **Script preset buttons (`PRESETS`)**: user scripts can define `PRESETS = [{"label": ..., "values": {...}}]` to show quick-apply buttons at the top of the script parameter panel.
+- **Small baubles (50–70 mm) in `stjarnkula.py`**: lowered minimum sphere diameter to 50 mm, added compact T-hanger sizing below 90 mm, and added automatic preset buttons (`Liten kula 50 mm`, `Liten kula 60 mm`, `Liten kula 70 mm`, `Stor kula 250 mm`).
 
 ## 0.9.9.80.258 - 2026-11-28
 

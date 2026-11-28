@@ -66,6 +66,7 @@ class ScriptInfo:
     image_path: Optional[Path] = None
 
     easy_params: Optional[List[str]] = None
+    presets: List[Dict[str, Any]] = field(default_factory=list)
 
     @property
     def default_name(self) -> str:
@@ -111,6 +112,38 @@ def parse_params(raw: Any) -> List[Param]:
             if p.min is not None and p.max is not None and p.min > p.max:
                 raise ScriptError(f"PARAMS {name!r}: min is larger than max.")
         out.append(p)
+    return out
+
+
+def parse_presets(raw: Any, params: List[Param]) -> List[Dict[str, Any]]:
+    """PRESETS (a list of dicts with label and values) validated against `params`."""
+    if raw is None:
+        return []
+    if not isinstance(raw, (list, tuple)):
+        raise ScriptError("PRESETS must be a list of dicts, e.g. [{\"label\": \"Small\", \"values\": {\"width\": 50}}].")
+    by_name = {p.name: p for p in params}
+    out = []
+    for i, item in enumerate(raw):
+        if not isinstance(item, dict):
+            raise ScriptError(f"PRESETS[{i}] must be a dict.")
+        unknown = set(item) - {"label", "values", "help"}
+        if unknown:
+            raise ScriptError(f"PRESETS[{i}] has unknown keys {sorted(unknown)}; allowed: ['help', 'label', 'values'].")
+        label = item.get("label")
+        if not isinstance(label, str) or not label.strip():
+            raise ScriptError(f"PRESETS[{i}] needs a non-empty \"label\" string.")
+        values = item.get("values")
+        if not isinstance(values, dict) or not values:
+            raise ScriptError(f"PRESETS[{i}] needs a non-empty \"values\" dict.")
+        coerced = {}
+        for k, v in values.items():
+            if k not in by_name:
+                raise ScriptError(f"PRESETS[{i}] ({label!r}) refers to unknown parameter {k!r}.")
+            coerced[k] = by_name[k].coerce(v)
+        help_text = item.get("help", "")
+        if not isinstance(help_text, str):
+            raise ScriptError(f"PRESETS[{i}] \"help\" must be a string.")
+        out.append({"label": label.strip(), "values": coerced, "help": help_text.strip()})
     return out
 
 
@@ -161,6 +194,7 @@ def read_info(path) -> ScriptInfo:
         if easy is not None and (not isinstance(easy, list) or not all(isinstance(x, str) for x in easy)):
             raise ScriptError("EASY_PARAMS must be a list of parameter names.")
         info.easy_params = easy
+        info.presets = parse_presets(_literal(tree, "PRESETS"), info.params)
         img = _literal(tree, "IMAGE")
         if isinstance(img, str) and img.strip():
             candidate = (path.parent / img.strip()).resolve()

@@ -6,9 +6,9 @@ from typing import Dict, Optional, Tuple
 
 from PySide6.QtCore import QObject, QProcess, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QKeySequence, QPixmap
-from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDoubleSpinBox, QFormLayout, QHBoxLayout, QLabel,
-                               QLineEdit, QListWidget, QListWidgetItem, QPlainTextEdit, QPushButton, QSpinBox,
-                               QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDoubleSpinBox, QFormLayout, QGridLayout,
+                               QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QPlainTextEdit,
+                               QPushButton, QSpinBox, QVBoxLayout, QWidget)
 
 from omacad.scripting.folder import IMAGE_SUFFIXES, list_scripts, safe_file_name
 from omacad.scripting.loader import Param, ScriptInfo
@@ -512,6 +512,21 @@ class ScriptParamsDialog(BaseFeatureDialog):
         self.mode = QComboBox()
         self.mode.addItems(["Advanced", "Easy"])
         self.main_layout.addWidget(self.mode)
+        self.preset_buttons = []
+        if getattr(info, "presets", None):
+            grid = QGridLayout()
+            grid.setSpacing(6)
+            cols = 2 if len(info.presets) != 3 else 3
+            for idx, preset in enumerate(info.presets):
+                btn = QPushButton(preset["label"])
+                btn.setAutoDefault(False)
+                if preset.get("help"):
+                    btn.setToolTip(preset["help"])
+                vals = dict(preset["values"])
+                btn.clicked.connect(lambda _=False, v=vals: self._apply_preset(v))
+                grid.addWidget(btn, idx // cols, idx % cols)
+                self.preset_buttons.append(btn)
+            self.main_layout.addLayout(grid)
         form = QFormLayout()
         self.edt_name = QLineEdit(name or info.default_name)
         self.edt_name.setPlaceholderText(info.default_name)
@@ -590,6 +605,11 @@ class ScriptParamsDialog(BaseFeatureDialog):
             w.setSingleStep(float(p.step or 1.0))
             w.setValue(float(value))
         return w
+
+    def _apply_preset(self, values: Dict) -> None:
+        self.set_values(values)
+        self.last_changed = None
+        self.changed.emit()
 
     def _on_field_changed(self, key: str) -> None:
         self.last_changed = key

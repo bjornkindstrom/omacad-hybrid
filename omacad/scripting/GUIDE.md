@@ -249,3 +249,7 @@ def run(ctx, params):
 Optional metadata: `EASY_PARAMS = ["width", "height"]` lists parameters visible in Easy mode. An empty list hides all parameters; omitted metadata shows all. Advanced always shows every parameter. Hidden parameters retain their values. Users can edit this list through the script context menu, “Easy mode settings…”.
 
 The order in `EASY_PARAMS` determines the field order in Easy mode. Drag entries in “Easy mode settings…” to reorder them. Advanced uses the original `PARAMS` order.
+
+### Presets
+
+Optional metadata: `PRESETS = [{"label": "Small", "values": {"width": 50.0}, "help": "..."}]` adds quick-apply buttons at the top of the parameter panel. Clicking a button updates those parameters (in both Easy and Advanced mode) and refreshes the preview.

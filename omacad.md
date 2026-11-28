@@ -1,3 +1,8 @@
+## Skriptknappar för förval (`PRESETS`) + Stjärnkula 50–70 mm — 2026-11-28 (0.9.9.80.259, rapport 20261128-123443)
+
+- `omacad/scripting/loader.py`: `parse_presets` läser valfri `PRESETS`-lista (`{"label", "values", "help"}`) in i `ScriptInfo.presets` och validerar mot `PARAMS`. `ScriptParamsDialog` (`omacad/ui/scripts_ui.py`) visar dem som knappar i ett rutnät överst i panelen; klick sätter värdena (även dolda i Easy-läge), nollställer `last_changed` och skickar `changed` för direkt förhandsvisning. Test: `tests/test_script_presets.py`.
+- `~/.config/omacad/scripts/stjarnkula.py`: `SPHERE_MIN` sänkt från 100 till 50 mm, `hanger_dims(p)` ger kompakt T-krok under 90 mm (18×4 mm fot) så att kroken ryms på 50–70 mm klot, `cable_hole` kläms inom locket, och `PRESETS` ger knapparna `Liten kula 50 mm`, `Liten kula 60 mm`, `Liten kula 70 mm` och `Stor kula 250 mm`.
+
 ## Ribbon-omorganiseringen klar — 2026-11-28 (0.9.9.80.258)
 
 - De fem UI-tester som förväntade gamla layouten (se 0.9.9.80.257) följer nu den nya: `test_emboss_ui` (Emboss som QAction i Shell-rullgardinen, `solid_tab.findChildren(QAction)`), `test_commands` (ingen RibbonGroup_ASSEMBLE; menyraden har kvar Assemble), `test_requests_157_158_168` (`box_row` i `builtin_scripts`), `test_sketch_tool_panel` (ARC: `["Radius"]`), `test_text_tool` (Text-posten i Shapes triggas; `btn_text` finns inte längre). `test_sketch_keys_ui` gick redan igenom.
