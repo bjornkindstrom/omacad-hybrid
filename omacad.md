@@ -1,3 +1,8 @@
+## Stjärnkulans hatt för stor på liten boll — 2026-11-28 (rapport 20261128-124214)
+
+- Bara användarskriptet `~/.config/omacad/scripts/stjarnkula.py`, ingen appkod. På 50–70 mm klot tvingade gamla `MINI_FOOT = 18` / `MINI_BOSS_R` / `LID_WALL = 2,8` / `WIDTH_MIN = 30` / `top_height >= 14` och `rn_max = 0,85·R − f` fram en 40–44 mm bred och 16–18 mm hög hatt (80–88 % av klotets diameter).
+- Fix: `MINI_FOOT = 10`, `MINI_THICK = 2,8`, `MINI_STEM = 4`, `MINI_FOOT_H = 3,5`, `MINI_BOSS_R ≈ 7,17` samt `lid_dims(p)` (`plate = 2,8`, `lid_wall = 2,0`, `boss_t = 2,6`, `recess = 1,8`, minsta gänghöjd `6,5`, `min_pitch = 2,0`) under 90 mm; `WIDTH_MIN = 20`, `top_height` min `10`, `rn_max = 0,62·R − f` under 90 mm och `_fit` skalar ner `top_height` till `<= 0,26·sphere` när klotdiametern sänks. `PRESETS` uppdaterade till 26×12, 30×13,5 och 35×15 mm för 50/60/70 mm klot (250 mm oförändrat).
+
 ## Skriptknappar för förval (`PRESETS`) + Stjärnkula 50–70 mm — 2026-11-28 (0.9.9.80.259, rapport 20261128-123443)
 
 - `omacad/scripting/loader.py`: `parse_presets` läser valfri `PRESETS`-lista (`{"label", "values", "help"}`) in i `ScriptInfo.presets` och validerar mot `PARAMS`. `ScriptParamsDialog` (`omacad/ui/scripts_ui.py`) visar dem som knappar i ett rutnät överst i panelen; klick sätter värdena (även dolda i Easy-läge), nollställer `last_changed` och skickar `changed` för direkt förhandsvisning. Test: `tests/test_script_presets.py`.
