@@ -644,7 +644,9 @@ class RenderGLMixin:
 
         gpu_cache = getattr(self, "_body_gpu_cache", None)
         if gpu_cache is not None:
-            live_bids = set(self.doc.bodies.keys())
+            clear_all = getattr(self, "_clear_gpu_cache", False)
+            self._clear_gpu_cache = False
+            live_bids = set() if clear_all else set(self.doc.bodies.keys())
             for k in list(gpu_cache.keys()):
                 if k[0] not in live_bids:
                     self._delete_gpu_cache_entry(gpu_cache.pop(k))

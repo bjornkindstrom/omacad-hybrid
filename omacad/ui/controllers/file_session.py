@@ -233,6 +233,10 @@ class FileSessionMixin:
 
     def attach_document(self, doc: Document, path: Optional[str] = None, clean: bool = True) -> None:
         """Make `doc` the document every panel shows (used by New and Open). `clean`: it equals what is on disk."""
+        open_tool = getattr(self.inspector, "current_tool_dlg", None)
+        if open_tool is not None:
+            self.inspector.undock_tool(open_tool)
+            open_tool.reject()
         self.doc = doc
         self.current_path = path
         if clean:

@@ -515,6 +515,9 @@ class Viewport3D(DimensionOverlayMixin, ViewportEventsMixin, MeasureMixin, Conte
         self.sketch_tool = "NONE"
         self.sketch_palette.set_tool("NONE")
         self.rotation_panel.hide()
+        self.scale_panel.hide()
+        self.pattern_panel.hide()
+        self.tool_panel.hide()
         self._rotate_drag = None
         self.point_pick = False
         self.hover_point = None
@@ -526,8 +529,56 @@ class Viewport3D(DimensionOverlayMixin, ViewportEventsMixin, MeasureMixin, Conte
         self.picked_dim = None
         self.picked_dim_entities = (None, set())
         self.dyn.reset()
+        self.smart.reset()
         self.dyn_live = {}
         self.preview_mesh = None
+        self.preview_extra = None
+        self.preview_op = "new_body"
+        self._preview_generation = getattr(self, "_preview_generation", 0) + 1
+        self.display_override = None
+        self.display_solids = None
+        self.cut_tool_ids = set()
+        self.highlighted_faces = []
+        self.step_edges = []
+        self.selected_edges = []
+        self.selected_faces = []
+        self.hover_edge = None
+        self.hover_face = None
+        self.hover_surface = None
+        self.hover_patch = None
+        self.ctx_face = None
+        self.edge_pick_mode = False
+        self.edge_xray = False
+        self.pick_step_mode = False
+        self.shell_target_body_id = ""
+        self.extrude_handle = None
+        self._handle_drag = False
+        self._handle_hover = False
+        self.move_gizmo = None
+        self.joint_gizmo = None
+        self.primitive_handles = None
+        self.measure = None
+        self.offset_preview = None
+        self.preview_plane = None
+        self.hole_place_mode = False
+        self.hole_place_plane = None
+        self.hole_place_hover = None
+        self.hole_place_points = []
+        self.fillet_first_line = None
+        self.fillet_hover_corner = None
+        self.fillet_preview = None
+        self.fillet_picked = []
+        self.fillet_hover_signs = None
+        self._rubber = None
+        self.text_draft = None
+        self.text_wants_path = False
+        self.text_wants_box = False
+        self._text_box_start = None
+        self.flash_sketch_id = None
+        self.hovered_dim_id = None
+        self._live_fill = None
+        self.inspector_highlight_ids = set()
+        self._clear_gpu_cache = True
         self.dim_badges.clear()
         self.constraint_badges = []
         self._profile_fill_cache.clear()

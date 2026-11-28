@@ -1,4 +1,9 @@
-# Hybrid-experiment — 0.9.9.80.261
+# Hybrid-experiment — 0.9.9.80.262
+
+## 0.9.9.80.262 - 2026-11-28
+
+### Fixed
+- Creating or opening a design now clears all previous-document viewport overrides (`display_override`, tool gizmos, edge/face selections, GPU cache) and closes any open tool panel, preventing an old body's preview mesh from appearing in place of a new body with the same ID.
 
 ## 0.9.9.80.261 - 2026-11-28
 

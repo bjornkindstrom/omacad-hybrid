@@ -113,3 +113,42 @@ def test_no_mixin_method_is_hidden_by_qt():
     hidden = [f"{k.__name__}.{n}" for k in MainWindow.__mro__ if k.__module__.startswith("omacad") and k is not MainWindow
               for n in k.__dict__ if not n.startswith("__") and hasattr(QMainWindow, n) and n not in MainWindow.__dict__]
     assert not hidden
+
+
+def test_new_design_clears_display_override_and_viewport_tool_state(win):
+    """Regression for report 20261128-231133: display_override and tool state from an old design must not linger
+    into a new design (where a newly extruded body can get the same body_id such as body_extrude_2)."""
+    b = win.doc.add_box(10, 10, 10)
+    win.viewport.set_display_override({b.body_id: b.manifold})
+    win.viewport.cut_tool_ids = {b.body_id}
+    win.viewport.edge_pick_mode = True
+    win.viewport.selected_edges = [object()]
+    win.viewport.highlighted_faces = [object()]
+    win.viewport.extrude_handle = {"origin": [0, 0, 0], "axis": [0, 0, 1], "dist": 5.0}
+    assert win.viewport.display_override is not None
+
+    win.answers = ["discard"]
+    win.on_file_new()
+
+    assert win.viewport.display_override is None
+    assert getattr(win.viewport, "display_solids", None) is None
+    assert win.viewport.cut_tool_ids == set()
+    assert not win.viewport.edge_pick_mode
+    assert win.viewport.selected_edges == []
+    assert win.viewport.highlighted_faces == []
+    assert win.viewport.extrude_handle is None
+    assert getattr(win.viewport, "_clear_gpu_cache", False) is True
+
+
+def test_new_design_closes_open_tool_dialog(win):
+    from PySide6.QtWidgets import QDialog
+    dlg = QDialog()
+    dlg.setWindowTitle("Shell")
+    rejected = []
+    dlg.rejected.connect(lambda: rejected.append(True))
+    win.inspector.dock_tool(dlg)
+    assert win.inspector.current_tool_dlg is dlg
+
+    win.on_file_new()
+    assert win.inspector.current_tool_dlg is None
+    assert rejected == [True]

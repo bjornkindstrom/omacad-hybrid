@@ -1,3 +1,8 @@
+## Gammalt `display_override` och verktygsstatus hängde kvar efter Ny ritning — 2026-11-28 (0.9.9.80.262, rapport 20261128-231133)
+
+- Orsak: `Viewport3D.set_document` nollställde inte `display_override`/`display_solids` (eller verktygslägen som `cut_tool_ids`, `edge_pick_mode`, `selected_edges`, `highlighted_faces`, `extrude_handle`, `move_gizmo`, `joint_gizmo`, `_body_gpu_cache`, etc.), och `FileSessionMixin.attach_document` stängde inte ett öppet verktyg i `inspector.current_tool_dlg`. När den nya ritningen fick samma `body_id` (`body_extrude_2`) ritade `_render_bodies_once` det gamla dokumentets `display_override` i stället för den nya kroppen.
+- Fix: `attach_document` (`omacad/ui/controllers/file_session.py`) stänger och avbryter (`undock_tool` + `reject()`) ett öppet verktyg; `Viewport3D.set_document` (`omacad/ui/viewport/viewport.py`) nollställer all per-dokument/verktygsstatus inkl. `display_override`, `display_solids`, `_preview_generation` och `_clear_gpu_cache = True` (som tömmer `_body_gpu_cache` i `render_mixin._render_bodies_once`). Regression: `tests/test_file_session.py`.
+
 ## Skissläge: relationslista, referensmått och geometridiagnostik — 2026-11-28 (0.9.9.80.261)
 
 - **Relationslista** (`omacad/ui/sketch_inspector.py`, `InspectorPanel` i `side_panel.py`): filtrerbar lista över skissens villkor och mått (hela skissen / vald geometri, samt typfilter). Hovring och val markerar berörd geometri i vyn via `Viewport.highlight_sketch_entities` (`inspector_highlight_ids` i `render_mixin.py`) utan att ändra urvalet; Zoom, växling mellan styrande/referensmått och ångringsbar borttagning (`remove_constraint` / `remove_dimension`).
