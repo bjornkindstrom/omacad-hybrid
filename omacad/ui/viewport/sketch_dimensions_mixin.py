@@ -290,7 +290,14 @@ class SketchDimensionsMixin:
         menu = QMenu(self)
         theme.style_menu(menu)
         edit = theme.action_with_icon(menu, "📏 Edit value…")
+        edit.setEnabled(not dim.is_reference)
+        mode = menu.addAction("Make driving" if dim.is_reference else "Make reference (measured)")
         delete = theme.action_with_icon(menu, "🗑️ Delete dimension\tDel")
+
+        def toggle_mode():
+            self.doc.set_dimension_reference(sketch_id, dim_id, not dim.is_reference)
+            self.status_message.emit(self.doc.last_message)
+            self.update()
 
         from PySide6.QtWidgets import QMenu as _RealQMenu
         if QMenu is not _RealQMenu or getattr(QMenu, "exec", None) != _RealQMenu.exec:
@@ -299,13 +306,17 @@ class SketchDimensionsMixin:
                 self.prompt_edit_dimension(sketch_id, dim_id, dim.value)
             elif chosen is delete:
                 self.delete_dimension(sketch_id, dim_id)
+            elif chosen is mode:
+                toggle_mode()
             return
 
         from omacad.ui.fan_menu import FanItem
         context_items = [
-            FanItem("edit_val", "Edit Value", theme.named_icon("dimension", "📏", 20), callback=lambda: self.prompt_edit_dimension(sketch_id, dim_id, dim.value)),
+            FanItem("dim_mode", "Make Driving" if dim.is_reference else "Make Reference", theme.named_icon("dimension", "📏", 20), callback=toggle_mode),
             FanItem("del_dim", "Delete Dimension", theme.named_icon("delete", "🗑️", 20), shortcut="Del", callback=lambda: self.delete_dimension(sketch_id, dim_id)),
         ]
+        if not dim.is_reference:
+            context_items.insert(0, FanItem("edit_val", "Edit Value", theme.named_icon("dimension", "📏", 20), callback=lambda: self.prompt_edit_dimension(sketch_id, dim_id, dim.value)))
         self._open_fan_or_menu(event, menu, {edit: ("edit", None), delete: ("del", None)}, context_items=context_items, context_label="Dimension")
 
 

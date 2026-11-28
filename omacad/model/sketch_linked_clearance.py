@@ -44,7 +44,7 @@ def _parallel(a, b) -> bool:
 
 def _master_dim(dim, sketch) -> Optional[SketchLine]:
     """The wall of a dimension that can lead linked holes, or None."""
-    if dim.dim_type != "PT_LINE_DIST" or dim.follows or not dim.refs or not dim.pts:
+    if dim.is_reference or dim.dim_type != "PT_LINE_DIST" or dim.follows or not dim.refs or not dim.pts:
         return None
     if dim.pts[0] not in ("center", "edge_near", "edge_far"):
         return None

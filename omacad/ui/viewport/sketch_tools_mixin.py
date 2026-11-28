@@ -277,8 +277,53 @@ class SketchToolsMixin:
         self.doc.notify_changed()
         self.status_message.emit("Point placed. Click more, or Esc to finish.")
 
+    def _pending_center_arc_sweep(self, point=None):
+        from omacad.model.sketch_entities import sweep_step
+        sweep = getattr(self, "_center_arc_sweep", 0.0)
+        typed = self.dyn.locked_values().get("Sweep angle") if self.dyn.tool == "CENTER_ARC" else None
+        if typed is not None:
+            sweep = math.radians(typed)
+        elif point is not None:
+            sweep += sweep_step(self.sketch_start_uv, getattr(self, "_center_arc_last", point), point)
+        limit = math.radians(dyn_input.CENTER_ARC_MAX_SWEEP)
+        return max(-limit, min(limit, sweep))
+
+    def _sketch_point_error(self, point):
+        """Reject degenerate shapes without losing the points or typed values."""
+        from omacad.model.sketch_entities import SketchArc, center_arc_points
+        tool, start, second = self.sketch_tool, self.sketch_start_uv, self.sketch_second_uv
+        distance = math.dist(start, point)
+        if tool in ("CIRCLE", "POLYGON") and distance <= 0.5:
+            return "Move farther from the centre: the radius must be greater than 0.5 mm."
+        if tool in ("RECT", "CENTER_RECT", "ROUNDED_RECT", "CENTER_ROUNDED_RECT"):
+            if abs(point[0] - start[0]) < 1e-6 or abs(point[1] - start[1]) < 1e-6:
+                return "Both rectangle sides must have a non-zero length."
+        if tool in ("CENTER_ARC", "ELLIPSE", "SLOT", "ARC") and second is None:
+            minimum = 0.05 if tool in ("CENTER_ARC", "ELLIPSE") else 1e-6
+            if distance <= minimum:
+                return f"Pick a point more than {minimum:g} mm from the first point."
+        if second is not None:
+            if tool == "CENTER_ARC":
+                sweep = self._pending_center_arc_sweep(point)
+                if abs(sweep) <= math.radians(dyn_input.CENTER_ARC_MIN_SWEEP):
+                    return f"Set a sweep greater than {dyn_input.CENTER_ARC_MIN_SWEEP:.4g}° in either direction."
+                if SketchArc("preview", *center_arc_points(start, second, sweep)).get_circle_params() is None:
+                    return "This arc is too small to resolve. Increase its radius or sweep."
+            if tool == "ARC" and SketchArc("preview", start, point, second).get_circle_params() is None:
+                return "Move away from the straight line between the arc endpoints."
+            if tool == "ELLIPSE" and self._point_to_line_dist(point, start, second) <= 0.05:
+                return "The minor axis must be greater than 0.1 mm."
+            if tool == "SLOT" and self._point_to_segment_dist(point, start, second) < 0.01 - 1e-12:
+                return "Width must be at least 0.02 mm."
+        return ""
+
     def _commit_sketch_point(self, p2: Tuple[float, float]):
         """Second (or later) click of the active tool: create/advance the shape."""
+        error = next((self.dyn.error(i) for i in range(len(self.dyn.names)) if self.dyn.invalid(i)), "") if self.dyn.active else ""
+        error = error or self._sketch_point_error(p2)
+        if error:
+            self.status_message.emit(error)
+            return
         sketch = self.doc.active_sketch
         p1 = self.sketch_start_uv
         if self.sketch_tool in ("SPLINE", "CONTROL_SPLINE"):
@@ -339,11 +384,9 @@ class SketchToolsMixin:
                 self.sketch_second_uv = p2                  # the start: the radius is set
                 self._center_arc_sweep, self._center_arc_last = 0.0, p2
             else:
-                from omacad.model.sketch_entities import center_arc_points, sweep_step
-                sweep = getattr(self, "_center_arc_sweep", 0.0) + sweep_step(p1, getattr(self, "_center_arc_last", p2), p2)
-                if abs(sweep) > 1e-3 and math.hypot(self.sketch_second_uv[0] - p1[0], self.sketch_second_uv[1] - p1[1]) > 0.05:
-                    sweep = max(-2 * math.pi + 1e-3, min(2 * math.pi - 1e-3, sweep))
-                    created = sketch.add_arc(*center_arc_points(p1, self.sketch_second_uv, sweep), is_construction=is_const)
+                from omacad.model.sketch_entities import center_arc_points
+                sweep = self._pending_center_arc_sweep(p2)
+                created = sketch.add_arc(*center_arc_points(p1, self.sketch_second_uv, sweep), is_construction=is_const)
                 self.sketch_start_uv = None
                 self.sketch_second_uv = None
         elif self.sketch_tool == "ARC":
@@ -368,7 +411,7 @@ class SketchToolsMixin:
                 self.sketch_second_uv = p2
             else:
                 d = self._point_to_segment_dist(p2, p1, self.sketch_second_uv)
-                r = max(2.0, d)
+                r = d
                 sketch.add_slot(p1, self.sketch_second_uv, r, is_construction=is_const)
                 self.sketch_start_uv = None
                 self.sketch_second_uv = None
@@ -399,10 +442,13 @@ class SketchToolsMixin:
         """After a start point exists the first dimension field is active so numbers can be typed at once."""
         self.dyn.reset()
         self.dyn_live = {}
+        self.tool_panel.set_stage(self.sketch_second_uv)
         if self._dyn_can_start():
             self.dyn.start(self.sketch_tool)
+            self.dyn.stage(self.sketch_second_uv)
             self.dyn.focus = 0
             self._apply_panel_locks()
+            self._refresh_dyn()
 
     # ---- tool panel (Björn #76): the tool's numbers as fields with sliders in the sketch palette ----------------
     def _init_tool_panel(self):
@@ -410,8 +456,12 @@ class SketchToolsMixin:
         self.tool_panel = SketchToolPanel(self.sketch_palette.content_widget)
         self.sketch_palette.content_widget.layout().insertWidget(0, self.tool_panel)
         self.tool_panel.hide()
+        self.sketch_palette.btn_free.clicked.connect(self.show_free_sketch_menu)
+        self.sketch_palette.btn_gaps.clicked.connect(self.next_sketch_gap)
+        self.sketch_palette.btn_previous_gap.clicked.connect(self.previous_sketch_gap)
         self.tool_panel.locked.connect(self._panel_locked)
         self.tool_panel.unlocked.connect(self._panel_unlocked)
+        self.tool_panel.field_unlocked.connect(self._panel_field_unlocked)
         self.tool_panel.default_changed.connect(self._panel_default)
 
     def _show_tool_panel(self, tool: str):
@@ -442,6 +492,12 @@ class SketchToolsMixin:
             self._refresh_dyn()
         self.update()
 
+    def _panel_field_unlocked(self, name):
+        if self.dyn.active and name in self.dyn.names:
+            self.dyn.texts[self.dyn.names.index(name)] = ""
+            self._refresh_dyn()
+        self.update()
+
     def _panel_unlocked(self):
         if self.dyn.active:
             self.dyn.texts = [""] * len(self.dyn.names)
@@ -462,7 +518,7 @@ class SketchToolsMixin:
         self.sketch_start_uv = tuple(self._move["pivot"])
         self._raw_mouse_uv = self.sketch_start_uv
         self._arm_dyn()
-    def _auto_constrain_line(self, sketch, line):
+    def _auto_constrain_line(self, sketch, line, preview=False):
         """Fusion-style inference: horizontal/vertical lines and end points that meet other lines."""
         eid = line.entity_id
         specs = []
@@ -498,13 +554,15 @@ class SketchToolsMixin:
                         and point_on_line_at(mine, other, 1e-5):
                     specs.append(("POINT_ON_LINE", [eid, other.entity_id], [pname]))
                     break
+        if preview:
+            return specs
         if specs:
             self.doc.auto_constrain(sketch, specs)
     def _dyn_can_start(self) -> bool:
         return bool(
             self.doc.active_sketch
             and self.sketch_start_uv is not None
-            and ((self.sketch_second_uv is None) != (self.sketch_tool == "ARC"))
+            and (self.sketch_tool != "ARC" or self.sketch_second_uv is not None)
             and dyn_input.supports(self.sketch_tool)
         )
     def _corner_radius(self) -> float:
@@ -529,6 +587,8 @@ class SketchToolsMixin:
         mouse = self._raw_mouse_uv or self.sketch_start_uv
         self.dyn.default_sides = self.sketch_palette.spn_sides.value()
         self.dyn.default_radius = self.sketch_palette.spn_corner_radius.value()
+        self.dyn.stage(self.sketch_second_uv)
+        self.dyn.sweep_degrees = math.degrees(getattr(self, "_center_arc_sweep", 0.0))
         end, live = self.dyn.resolve(self.sketch_start_uv, mouse, second=self.sketch_second_uv)
         self.sketch_current_uv = end
         self.dyn_live = live
@@ -616,6 +676,7 @@ class SketchToolsMixin:
         if key in (Qt.Key.Key_Tab, Qt.Key.Key_Backtab):
             self.dyn.editing = True  # from now on letters go into the field (parameter names)
             self.dyn.start(self.sketch_tool)
+            self.dyn.stage(self.sketch_second_uv)
             if not self._raw_mouse_uv:
                 self._raw_mouse_uv = self.sketch_current_uv
             self.dyn.tab(backwards=(key == Qt.Key.Key_Backtab))
@@ -658,11 +719,13 @@ class SketchToolsMixin:
             if self.dyn.invalid(i) and self._dyn_new_parameter(i):
                 self._refresh_dyn()
             if self.dyn.invalid(i):
-                self.status_message.emit(f"'{self.dyn.texts[i]}' is not a valid number or formula.")
+                self.status_message.emit(self.dyn.error(i))
                 return True
             if i >= 0 and self.dyn.locked(i) is not None:
                 # Enter locks the typed value and moves to the next open field; last one commits
                 n = len(self.dyn.names)
+                if self.sketch_tool in ("ELLIPSE", "SLOT", "CENTER_ARC"):
+                    self.tool_panel.lock_from_typing(self.dyn.names[i], self.dyn.locked(i))
                 for step in range(1, n):
                     j = (i + step) % n
                     if self.dyn.locked(j) is None:
@@ -677,6 +740,7 @@ class SketchToolsMixin:
             if any(self.dyn.texts):
                 self.dyn.texts = [""] * len(self.dyn.names)
                 self.dyn.focus = 0
+                self.tool_panel.clear_locks(self.dyn.names)
                 self._refresh_dyn()
                 self.update()
                 return True
@@ -909,6 +973,9 @@ class SketchToolsMixin:
             anchors["Side"] = QPointF(sb.x() + 46, sb.y() - 16)
             anchors["Sides"] = QPointF(sa.x() + 38, sa.y() - 24)
 
+        if tool in ("ELLIPSE", "SLOT", "CENTER_ARC"):
+            anchors = {name: QPointF(sb.x() + 85, sb.y() - 20 + i * 32)
+                       for i, name in enumerate(self.dyn.names)}
         font = QFont(theme.font_family(), 9)
         painter.setFont(font)
         fm = painter.fontMetrics()
@@ -926,9 +993,13 @@ class SketchToolsMixin:
             else:
                 val = self.dyn_live.get(name, 0.0)
                 txt = f"{val:.0f}" if name == "Sides" else f"{val:.2f}"
-            txt += {"Angle": "°", "Sides": ""}.get(name, " mm")
+            txt += {"Angle": "°", "Start angle": "°", "Sweep angle": "°", "Sides": ""}.get(name, " mm")
             if name == "Diameter" and not self.dyn.texts[i] and name in self.dyn_live:
                 txt += f"  (R {self.dyn_live[name] / 2.0:.2f})"
+            if tool in ("ELLIPSE", "SLOT", "CENTER_ARC"):
+                txt = f"{name}: {txt}"
+            if self.dyn.invalid(i):
+                txt += " — " + self.dyn.error(i)
             if tool == "MOVE":
                 u_lbl, v_lbl = plane.axis_names()
                 lbl = {"X": u_lbl, "Y": v_lbl}.get(name, name)
@@ -938,7 +1009,7 @@ class SketchToolsMixin:
             if focused:
                 self._dyn_focus_rect = rect
             painter.setBrush(QBrush(qcolor(37, 40, 44, 235)))
-            painter.setPen(QPen(qcolor(226, 109, 40) if focused else qcolor(110, 118, 128), 2 if focused else 1))
+            painter.setPen(QPen(qcolor(220, 70, 60) if self.dyn.invalid(i) else qcolor(226, 109, 40) if focused else qcolor(110, 118, 128), 2 if focused else 1))
             painter.drawRoundedRect(rect, 4, 4)
             if focused and not self.dyn.texts[i]:
                 # Ready for typing: value shown as selected text that the first digit replaces

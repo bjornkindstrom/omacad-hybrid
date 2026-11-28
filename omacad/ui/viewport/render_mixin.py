@@ -7,7 +7,7 @@ import numpy as np
 import manifold3d as m3d
 from PySide6.QtCore import Qt, QTimer
 from OpenGL import GL
-from omacad.ui import theme
+from omacad.ui import dyn_input, theme
 from omacad.ui.viewport.sketch_rotate_mixin import INFO as ROTATE_INFO
 from omacad.model.timeline import profile_cross_section
 from omacad.model.sketch import Sketch, SketchArc, SketchSlot, SketchSpline
@@ -986,7 +986,11 @@ class RenderGLMixin:
             for ent in sketch.entities:
                 if flash or ent.entity_id in picked:
                     dest = selected_lines          # lit up in the highlight colour
-                elif is_active and (ent.entity_id in self.selected_entities or ent.entity_id in self._dim_highlight_ids()):
+                elif is_active and (
+                    ent.entity_id in self.selected_entities
+                    or ent.entity_id in self._dim_highlight_ids()
+                    or ent.entity_id in getattr(self, "inspector_highlight_ids", ())
+                ):
                     dest = selected_lines
                 elif is_active and ent.entity_id == self.hover_entity_id:
                     dest = hover_lines
@@ -1121,8 +1125,8 @@ class RenderGLMixin:
                     preview_lines.extend([w1[0], w1[1], w1[2], w2[0], w2[1], w2[2]])
                 else:
                     from omacad.model.sketch_entities import center_arc_points
-                    sweep = getattr(self, "_center_arc_sweep", 0.0)
-                    if abs(sweep) > 1e-3:
+                    sweep = self._pending_center_arc_sweep()
+                    if abs(sweep) > math.radians(dyn_input.CENTER_ARC_MIN_SWEEP):
                         arc_temp = SketchArc("temp", *center_arc_points(self.sketch_start_uv, self.sketch_second_uv, sweep))
                         for seg_p1, seg_p2 in arc_temp.to_lines(48):
                             w1 = plane.uv_to_world(seg_p1[0], seg_p1[1])
@@ -1164,7 +1168,7 @@ class RenderGLMixin:
                     c1 = self.sketch_start_uv
                     c2 = self.sketch_second_uv
                     d = self._point_to_segment_dist((u2, v2), c1, c2)
-                    slot_temp = SketchSlot("temp", c1, c2, max(1.0, d))
+                    slot_temp = SketchSlot("temp", c1, c2, max(0.01, d))
                     for seg_p1, seg_p2 in slot_temp.to_lines(16):
                         w1 = plane.uv_to_world(seg_p1[0], seg_p1[1])
                         w2 = plane.uv_to_world(seg_p2[0], seg_p2[1])

@@ -261,6 +261,7 @@ class Viewport3D(DimensionOverlayMixin, ViewportEventsMixin, MeasureMixin, Conte
         self._hover_patch_time = 0.0
         self.highlighted_faces: list = []  # list of faces or dicts to highlight (e.g. Shell open faces)
         self.step_edges: list = []         # edges of the Fillet/Chamfer step picked in the timeline or being edited
+        self.inspector_highlight_ids: set = set()  # sketch entities hovered/selected in the inspector panel
 
         self.primitive_handles = None
         from omacad.ui.viewport.rotate_handles import RotateHandles

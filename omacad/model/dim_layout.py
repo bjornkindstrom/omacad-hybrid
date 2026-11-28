@@ -159,5 +159,6 @@ def describe_dimension(dim) -> str:
     lines = [title, f"{kind}: {dim.value:g}{unit}"]
     if dim.expr:
         lines.append(f"Formula: {dim.expr}")
-    lines.append("Double-click to change it, drag to move it.")
+    lines.append("Reference dimension: follows geometry. Drag to move the label; right-click to make driving."
+                 if dim.is_reference else "Double-click to change it, drag to move it.")
     return "\n".join(lines)

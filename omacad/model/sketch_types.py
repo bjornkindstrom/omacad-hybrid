@@ -68,6 +68,7 @@ class SketchDimension:
     moving_entity_id: Optional[str] = None
     # Linked pattern hole: the master clearance this dimension copies its value from (#216).
     follows: Optional[str] = None
+    is_reference: bool = False
 
     def to_dict(self) -> Dict[str, Any]:
         data = {
@@ -84,6 +85,8 @@ class SketchDimension:
         }
         if self.follows:
             data["follows"] = self.follows
+        if self.is_reference:
+            data["is_reference"] = True
         return data
 
     @classmethod
@@ -97,7 +100,8 @@ class SketchDimension:
             offset_distance=float(data.get("offset_distance", 12.0)),
             refs=list(data.get("refs", [])),
             pts=list(data.get("pts", [])),
-            expr=data.get("expr"),
+            expr=None if data.get("is_reference", False) else data.get("expr"),
             moving_entity_id=data.get("moving_entity_id"),
             follows=data.get("follows"),
+            is_reference=bool(data.get("is_reference", False)),
         )

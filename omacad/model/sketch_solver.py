@@ -62,13 +62,15 @@ def solve_sketch(sketch: Sketch, fixed_ids: Iterable[str] = (), pinned: Iterable
     pinned: (entity_id, point_name) pairs held in place, e.g. the start of a line whose length
     dimension is being edited, so the line grows from that end.
     """
+    from omacad.model.sketch_reference import refresh_reference_dimensions
+    refresh_reference_dimensions(sketch)
     _measure_from_walls(sketch)
     ents = _solver_entities(sketch)
     if dry and not ents:                    # nothing the solver handles: no freedom to tell
         sketch.dof = None
         sketch.free_ids = sketch.solved_ids = None
         return SolveResult(True, None, "")
-    if not dry and not sketch.constraints and not any(d.dim_type in SOLVER_DIM_TYPES for d in sketch.dimensions):
+    if not dry and not sketch.constraints and not any(d.dim_type in SOLVER_DIM_TYPES for d in sketch.driving_dimensions):
         sketch.dof = None
         sketch.free_ids = sketch.solved_ids = None
         return SolveResult(True, None, "")
@@ -90,7 +92,7 @@ def solve_sketch(sketch: Sketch, fixed_ids: Iterable[str] = (), pinned: Iterable
             # A fixed rectangle side can already imply its opposite side's length.
             # Drop one redundant equation, retaining all other dimensions, and only
             # accept a solution that still satisfies every requested dimension.
-            for dim in sketch.dimensions:
+            for dim in sketch.driving_dimensions:
                 alt, _ = _attempt(sketch, ents, fixed, True, tuple(pinned), corners,
                                   skip_dims={dim.dim_id})
                 if alt is not None and _dims_hold(sketch, ents, alt[0], corners):
@@ -154,7 +156,7 @@ def _named_points(sketch, targets: Dict[str, object], accept) -> Dict[str, set]:
         if eid in targets and accept(targets[eid], name):
             named.setdefault(eid, set()).add(name)
 
-    for d in sketch.dimensions:
+    for d in sketch.driving_dimensions:
         if d.pts:
             note(d.target_entity_id, d.pts[0])
         if d.refs and len(d.pts) > 1:
@@ -211,7 +213,7 @@ def _measure_from_walls(sketch) -> None:
     walls = sketch.corner_guide_walls()
     if not walls:
         return
-    for d in sketch.dimensions:
+    for d in sketch.driving_dimensions:
         if d.dim_type == "PT_LINE_DIST" and d.refs and d.refs[0] in walls:
             d.refs = [walls[d.refs[0]], *d.refs[1:]]
 
@@ -268,7 +270,7 @@ def _dims_hold(sketch, ents, values, corners=(), tol=1e-4) -> bool:
         return x2 - x1, y2 - y1
 
     add = _length_add(corners)
-    for d in sketch.dimensions:
+    for d in sketch.driving_dimensions:
         a = d.target_entity_id
         if a not in ents:
             continue
@@ -597,7 +599,7 @@ def _attempt(sketch, ents, fixed, use_dims, pinned=(), corners=(), skip_dims=())
     add = _length_add(corners)
 
     # Dimensions that belong to solver entities
-    for d in (sketch.dimensions if use_dims else []):
+    for d in (sketch.driving_dimensions if use_dims else []):
         owners.append((sys_.cons_len(), [d.target_entity_id] + list(d.refs)))
         if d.dim_id in skip_dims:
             continue

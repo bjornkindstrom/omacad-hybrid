@@ -1,5 +1,7 @@
 # Hybrid experiment plan
 
+Genomfört 0.9.9.80.261: konsekventa bågvinklar, validering utan förlorade ritpunkter, stabil hjälptext och Föregående/Nästa för öppna ändar. Jämförelsen med Fusion, Onshape och SOLIDWORKS samt prioriterade förslag finns i [skissgranskningen](docs/SKETCH_REVIEW.md).
+
 Version 0.9.9.80.94 adds a persistent fan menu icon scale control.
 
 Version 0.9.9.80.93 exposes Control Point Spline in the sketch fan menu.

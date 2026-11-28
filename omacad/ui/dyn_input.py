@@ -11,6 +11,8 @@ from omacad.model import expr
 from typing import Dict, List, Optional, Tuple
 
 UV = Tuple[float, float]
+CENTER_ARC_MIN_SWEEP = math.degrees(1e-3)
+CENTER_ARC_MAX_SWEEP = 359.99
 
 FIELDS: Dict[str, List[str]] = {
     "LINE": ["Length", "Angle"],
@@ -22,6 +24,9 @@ FIELDS: Dict[str, List[str]] = {
     "ARC": ["Radius"],
     "POLYGON": ["Side", "Sides"],
     "MOVE": ["X", "Y"],
+    "ELLIPSE": ["Major axis", "Angle", "Minor axis"],
+    "SLOT": ["Centre distance", "Angle", "Width"],
+    "CENTER_ARC": ["Radius", "Start angle", "Sweep angle"],
 }
 
 def supports(tool: str) -> bool:
@@ -55,6 +60,39 @@ class DynInput:
             self.focus = -1
         return True
 
+    def stage(self, second=None):
+        names = FIELDS.get(self.tool, [])
+        if self.tool in ("ELLIPSE", "SLOT", "CENTER_ARC"):
+            names = names[:2] if second is None else names[2:]
+        if self.names != names:
+            old = dict(zip(self.names, self.texts))
+            self.names = list(names)
+            self.texts = [old.get(n, "") for n in names]
+            self.focus = 0
+
+    def error(self, i):
+        if not 0 <= i < len(self.texts) or not self.texts[i].strip():
+            return ""
+        text = self.texts[i].strip()
+        if text[-1:] in "+-*/^":
+            return "Enter a value after the operator."
+        if text.count("(") != text.count(")"):
+            return "Check the parentheses."
+        try:
+            value = expr.evaluate(text)
+        except ValueError as exc:
+            return str(exc).splitlines()[0]
+        name = self.names[i]
+        if self.tool in ("ELLIPSE", "SLOT", "CENTER_ARC"):
+            if name == "Sweep angle" and not CENTER_ARC_MIN_SWEEP < abs(value) <= CENTER_ARC_MAX_SWEEP:
+                return f"Sweep magnitude must be greater than {CENTER_ARC_MIN_SWEEP:.4g}° and at most {CENTER_ARC_MAX_SWEEP}°. Use Circle for a full turn."
+            minimum = {"Major axis": 0.1, "Minor axis": 0.1, "Radius": 0.05, "Centre distance": 1e-6}.get(name)
+            if minimum is not None and value <= minimum:
+                return f"{name} must be greater than {minimum:g} mm."
+            if name == "Width" and value < 0.02:
+                return "Width must be at least 0.02 mm."
+        return ""
+
     def tab(self, backwards: bool = False):
         if not self.active:
             return
@@ -83,8 +121,8 @@ class DynInput:
             return None
 
     def invalid(self, i: int) -> bool:
-        """Text typed into field i that is not (yet) a valid number or formula."""
-        return i >= 0 and bool(self.texts[i].strip()) and self.locked(i) is None
+        """An incomplete formula or an unsupported drawing value."""
+        return bool(self.error(i))
 
     def locked_values(self) -> Dict[str, float]:
         out = {}
@@ -101,6 +139,29 @@ class DynInput:
         dx, dy = mouse[0] - u1, mouse[1] - v1
         sx = -1.0 if dx < 0 else 1.0
         sy = -1.0 if dy < 0 else 1.0
+
+        if self.tool in ("ELLIPSE", "SLOT", "CENTER_ARC"):
+            if second is None:
+                name = {"ELLIPSE": "Major axis", "SLOT": "Centre distance", "CENTER_ARC": "Radius"}[self.tool]
+                angle_name = "Start angle" if self.tool == "CENTER_ARC" else "Angle"
+                factor = 2.0 if self.tool == "ELLIPSE" else 1.0
+                size = abs(lk.get(name, math.hypot(dx, dy) * factor))
+                angle = lk.get(angle_name, math.degrees(math.atan2(dy, dx)))
+                a = math.radians(angle)
+                return (u1 + size / factor * math.cos(a), v1 + size / factor * math.sin(a)), {name: size, angle_name: angle}
+            ax, ay = second[0] - u1, second[1] - v1
+            length = math.hypot(ax, ay) or 1.0
+            if self.tool == "CENTER_ARC":
+                angle = lk.get("Sweep angle", getattr(self, "sweep_degrees", 0.0))
+                angle = max(-CENTER_ARC_MAX_SWEEP, min(CENTER_ARC_MAX_SWEEP, angle))
+                a = math.atan2(ay, ax) + math.radians(angle)
+                return (u1 + length * math.cos(a), v1 + length * math.sin(a)), {"Sweep angle": angle}
+            nx, ny = -ay / length, ax / length
+            signed = dx * nx + dy * ny
+            name = "Minor axis" if self.tool == "ELLIPSE" else "Width"
+            width = abs(lk.get(name, 2 * abs(signed)))
+            side = -1 if signed < 0 else 1
+            return (u1 + nx * side * width / 2, v1 + ny * side * width / 2), {name: width}
 
         if self.tool == "LINE":
             length = lk.get("Length", math.hypot(dx, dy))

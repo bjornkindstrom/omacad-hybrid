@@ -352,6 +352,7 @@ class ViewportEventsMixin:
         if event.key() == Qt.Key.Key_Escape:
             if self.sketch_second_uv is not None:
                 self.sketch_second_uv = None
+                self._arm_dyn()
             elif self.sketch_start_uv is not None:
                 if self._move:
                     self._end_move(False)

@@ -267,7 +267,9 @@ class DimensionOverlayMixin:
                                 dim_p1_uv, dim_p2_uv = a_off, b_off
                                 badge_pos_uv = ((a_off[0] + b_off[0]) / 2.0, (a_off[1] + b_off[1]) / 2.0)
 
-            if dim.expr and badge_text:     # driven by a parameter or formula: say so first (Fusion: "fx:")
+            if dim.is_reference and badge_text:
+                badge_text = f"({badge_text})"
+            elif dim.expr and badge_text:     # driven by a parameter or formula: say so first (Fusion: "fx:")
                 badge_text = f"ƒx {dim.expr} = {badge_text}"
 
             # Draw lines
@@ -389,6 +391,9 @@ class DimensionOverlayMixin:
         """Edit a dimension value (type the number, press Enter); the solver updates the geometry."""
         sk = self.doc.sketches.get(sketch_id)
         dim = next((d for d in sk.dimensions if d.dim_id == dim_id), None) if sk else None
+        if dim is not None and dim.is_reference:
+            self.status_message.emit("Reference dimension: follows geometry. Use Make driving in its menu to edit it.")
+            return
         is_angle = dim is not None and dim.dim_type == "ANGLE"
         res = self.prompt_dimension_value(
             f"Parametric Dimension ({dim_id})",
@@ -552,7 +557,7 @@ class DimensionOverlayMixin:
     def _dim_existing(self, dim_type, target, refs=(), pts=()):
         sk = self.doc.active_sketch
         refs = list(refs)
-        for d in sk.dimensions:
+        for d in sk.driving_dimensions:
             if d.dim_type != dim_type:
                 continue
             same = d.target_entity_id == target and d.refs == refs and (not pts or d.pts == list(pts))
@@ -563,7 +568,7 @@ class DimensionOverlayMixin:
 
     def _dim_circle(self, circ):
         sk = self.doc.active_sketch
-        existing = next((d for d in sk.dimensions
+        existing = next((d for d in sk.driving_dimensions
                          if d.target_entity_id == circ.entity_id and d.dim_type in ("DIAMETER", "RADIUS")), None)
         if existing:
             self.prompt_edit_dimension(sk.sketch_id, existing.dim_id, existing.value)
@@ -572,7 +577,7 @@ class DimensionOverlayMixin:
 
     def _dim_arc(self, arc):
         sk = self.doc.active_sketch
-        existing = next((d for d in sk.dimensions
+        existing = next((d for d in sk.driving_dimensions
                          if d.target_entity_id == arc.entity_id and d.dim_type in ("RADIUS", "DIAMETER")), None)
         if existing:
             self.prompt_edit_dimension(sk.sketch_id, existing.dim_id, existing.value)
@@ -594,7 +599,7 @@ class DimensionOverlayMixin:
         """The whole major axis (LENGTH) or the whole minor axis (DIAMETER) of an ellipse."""
         sk = self.doc.active_sketch
         kinds = ("LENGTH",) if long_axis else ("DIAMETER", "RADIUS")
-        existing = next((d for d in sk.dimensions if d.target_entity_id == ellipse.entity_id and d.dim_type in kinds), None)
+        existing = next((d for d in sk.driving_dimensions if d.target_entity_id == ellipse.entity_id and d.dim_type in kinds), None)
         if existing:
             self.prompt_edit_dimension(sk.sketch_id, existing.dim_id, existing.value)
         elif long_axis:
@@ -604,7 +609,7 @@ class DimensionOverlayMixin:
 
     def _dim_slot_width(self, slot):
         sk = self.doc.active_sketch
-        existing = next((d for d in sk.dimensions
+        existing = next((d for d in sk.driving_dimensions
                          if d.target_entity_id == slot.entity_id and d.dim_type in ("DIAMETER", "RADIUS")), None)
         if existing:
             self.prompt_edit_dimension(sk.sketch_id, existing.dim_id, existing.value)

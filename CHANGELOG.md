@@ -1,4 +1,31 @@
-# Hybrid-experiment — 0.9.9.80.259
+# Hybrid-experiment — 0.9.9.80.261
+
+## 0.9.9.80.261 - 2026-11-28
+
+### Added
+- **Sketch relations & dimensions panel**: filterable list in the right-hand inspector (`All in sketch` / `Selected geometry`, constraint/dimension type filters) with hover highlighting in the viewport, zoom, driving/reference toggle, and undoable deletion.
+- **Reference dimensions**: `SketchDimension.is_reference` tracks geometry measurements in parentheses without driving the solver; convertible to/from driving via context menu, fan menu, or the relations panel with undo and save/load support.
+- **Sketch geometry diagnostics**: read-only `Geometry check` in the inspector scans for duplicate, overlapping, short, and degenerate geometry with configurable tolerance, viewport hover highlight, zoom, and undoable single-element removal.
+
+### Fixed
+- Center Point Arc uses the same signed sweep for preview and placement, including ±359.99°. Unsupported sweeps and degenerate shapes report a reason and keep the drawing points and input for correction.
+- Staged drawing presets update the preview immediately after advancing a point. Escape clears only the current step's values, retaining earlier axis/radius presets.
+- Unchanged snap guidance no longer replaces the panel text and recalculates its height twice per frame.
+- Tool switches keep numeric spinboxes visible; the tool panel reserves space for wrapped guidance and the floating palette repositions after its content grows.
+- Open-end diagnostics include connections to closed curves while continuing to ignore construction geometry.
+
+### Improved
+- Previous/Next buttons navigate open chain ends without editing the sketch.
+- Reviewed Fusion, Onshape and SOLIDWORKS sketch workflows; implementation status and recommended next steps are in `docs/SKETCH_REVIEW.md`.
+
+## 0.9.9.80.260 - 2026-11-28
+
+### Improved
+- Sketch drawing presets have individual lock/unlock buttons, separate from geometric constraints. Numeric fields fit narrow panels and follow the active drawing step.
+- Ellipse, Slot and Center Point Arc accept staged numeric sizes and angles, including signed arc sweeps. Slot preview and committed width now agree for small slots.
+- Contextual step/key instructions, clearer selection-box labels and snap/automatic-relation guidance; invalid formulas stay visible beside their field and prevent placement.
+- Sketch palette groups drawing aids and collapsible view options. Movable elements can be selected and zoomed to; conflict menus highlight the geometry/dimension to be replaced and describe a refused request correctly.
+- Indexed open-end search works above 400 elements. Next Open End cycles and zooms to gaps with distances to the nearest other open end.
 
 ## 0.9.9.80.259 - 2026-11-28
 

@@ -52,3 +52,22 @@ def test_the_open_sketch_tints_its_closed_profiles_and_rings_its_gaps():
     sk.solve_profiles()
     assert len(vp.sketch_open_ends(sk)) == 2
     vp.deleteLater()
+
+
+def test_closed_curve_closes_attached_chain_ends():
+    doc = Document()
+    sk = doc.start_sketch()
+    sk.add_circle((0, 0), 10)
+    sk.add_line((10, 0), (20, 0))
+    assert open_ends(sk) == [pytest.approx((20, 0))]
+    sk.add_line((20, 0), (0, 10))
+    assert open_ends(sk) == []
+
+
+def test_construction_circle_does_not_close_chain_ends():
+    doc = Document()
+    sk = doc.start_sketch()
+    sk.add_circle((0, 0), 10, is_construction=True)
+    sk.add_line((10, 0), (20, 0))
+    sk.add_line((20, 0), (0, 10))
+    assert set(open_ends(sk)) == {(10, 0), (0, 10)}

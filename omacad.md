@@ -1,3 +1,26 @@
+## Skissläge: relationslista, referensmått och geometridiagnostik — 2026-11-28 (0.9.9.80.261)
+
+- **Relationslista** (`omacad/ui/sketch_inspector.py`, `InspectorPanel` i `side_panel.py`): filtrerbar lista över skissens villkor och mått (hela skissen / vald geometri, samt typfilter). Hovring och val markerar berörd geometri i vyn via `Viewport.highlight_sketch_entities` (`inspector_highlight_ids` i `render_mixin.py`) utan att ändra urvalet; Zoom, växling mellan styrande/referensmått och ångringsbar borttagning (`remove_constraint` / `remove_dimension`).
+- **Referensmått** (`omacad/model/sketch_reference.py`, `sketch_types.py`, `sketch_solver.py`, `document.py`, `sketch_dimensions_mixin.py`, `object_browser.py`): `SketchDimension.is_reference` läses från geometrin efter lösning, visas inom parentes, sparas/läses in och exkluderas från lösaren och uttrycksutvärdering. Växling via högerklick/fan-meny eller relationspanelen skapar ett ångrasteg.
+- **Geometridiagnostik** (`omacad/model/sketch_diagnostics.py`, `SketchDiagnosticsWidget`): `scan_sketch` hittar dubbletter, överlappande linjer/cirklar/bågar, korta segment och degenererade bågar med valbar tolerans och valfritt konstruktionsläge; hovring markerar i vyn, Zoom fokuserar och borttagning sker som ett ångrasteg via `delete_sketch_entities`.
+- Regressioner: `tests/test_sketch_relations_reference_diagnostics.py` samt befintliga skiss- och inspector-tester (offscreen + isolerad Xvfb).
+
+## Skissgranskning: bågvinklar, validering och öppna ändar — 2026-11-28 (0.9.9.80.261)
+
+- `_pending_center_arc_sweep` använder låst vinkel eller musens ackumulerade svep, samma gräns ±359,99° för preview/placering. Läs inte gammalt `dyn_live` som källa till musens svep. För små/ogiltiga värden och degenererade former lämnar punkter, text och ångrahistorik orörda och visar orsaken.
+- `_arm_dyn` uppdaterar preview direkt med nästa stegs förval. Esc rensar bara aktuella stegets lås; tidigare axel/radie behålls. `update_tool_hint` bygger sluttexten innan `set_hint`, så oförändrade snäpp ger ingen layoutväxling.
+- Renderingskontrollen hittade hoptryckta rader och dolda spinboxar efter verktygsbyte: `QFormLayout.SetMinimumSize`, explicit `spin.show()` före slider-inpackning samt höjd/position på `LayoutRequest` för flytande palett. Xvfb kräver här `PYOPENGL_PLATFORM=glx` och `QT_XCB_GL_INTEGRATION=xcb_glx` (endast testprocessen), utöver 3.3 Core-format.
+- `sketch_gaps` indexerar även slutna kurvor som anslutningar, men rapporterar inga egna ändar för dem. Föregående/Nästa navigerar utan modelländringar.
+- Regressioner i `test_sketch_ui_guidance`, `test_sketch_profile_tint` och befintliga båg-, ellips-, flytt- och paneltester. Jämförelse med officiell Fusion/Onshape/SOLIDWORKS-dokumentation och rekommendationer: `docs/SKETCH_REVIEW.md`.
+
+## Skissläge: mått, vägledning och felsökning — 2026-11-28 (0.9.9.80.260)
+
+- `sketch_tool_panel`: individuella ritvärdeslås, fältnamn ovanför fält för smala paneler, stegvis visning. `dyn_input.stage/resolve`: ELLIPSE, SLOT, CENTER_ARC med signerad svepvinkel; mus/Enter och preview använder samma geometri. Esc återgår till föregående punkt och rätt fält.
+- `sketch_guidance`: aktuell klickfas, tangenthjälp och separat information om snäpp/automatiska relationer. Felaktig formel hindrar placering och visas vid fältet. Paletten grupperar rithjälp och hopfällbara visningsval.
+- Frihetsstatus kan markera/zooma fria element; konfliktmenyn markerar berörd geometri/mått temporärt och återställer markeringen vid stängning. Texten beskriver ett avvisat nytt villkor, inte en kvarstående överbestämd skiss.
+- `sketch_gaps.open_ends`: STRtree över segment ersätter sökning genom alla kurvor; gränsen på 400 element borttagen. Nästa öppna ände markerar, zoomar och visar närmaste andra ändes avstånd utan att anta att de hör ihop.
+- Regressioner: `tests/test_sketch_ui_guidance.py` samt befintliga panel-, profil-, båg-, ellips-, konflikt- och inmatningstester. Visuell kontroll körs enbart offscreen eller isolerad Xvfb; Xvfb behöver GLX för PyOpenGL och samma 3.3 Core-format som app.py.
+
 ## Stjärnkulans hatt för stor på liten boll — 2026-11-28 (rapport 20261128-124214)
 
 - Bara användarskriptet `~/.config/omacad/scripts/stjarnkula.py`, ingen appkod. På 50–70 mm klot tvingade gamla `MINI_FOOT = 18` / `MINI_BOSS_R` / `LID_WALL = 2,8` / `WIDTH_MIN = 30` / `top_height >= 14` och `rn_max = 0,85·R − f` fram en 40–44 mm bred och 16–18 mm hög hatt (80–88 % av klotets diameter).

@@ -30,6 +30,7 @@ from omacad.model.sketch_types import SOLVER_DIM_TYPES as SOLVER_DIMS
 from omacad.model.sketch_solver import solve_sketch, solve_keeping_arcs, relation_holds, SolveResult
 from omacad.model import expr as exprlib
 from omacad.model.faces import in_plane_edges
+from omacad.model.sketch_reference import SketchReferenceMixin, refresh_reference_dimensions
 
 
 def box_row_outer_height(
@@ -124,7 +125,7 @@ def default_origin_vis() -> Dict[str, object]:
     return {"all": True, "axes": {"X": True, "Y": True, "Z": True}, "planes": {"XY": False, "XZ": False, "YZ": False}}
 
 
-class Document:
+class Document(SketchReferenceMixin):
     """The root CAD model document."""
 
     def __init__(self, name: str = "Omacad - Untitled"):
@@ -199,6 +200,8 @@ class Document:
             self.change_listeners.append(listener)
 
     def notify_changed(self) -> None:
+        for sketch in self.sketches.values():
+            refresh_reference_dimensions(sketch)
         self.object_history.sync(self)
         if busy.in_worker():        # listeners are the UI, which belongs to the main thread and waits for the end
             busy.defer(id(self), self.notify_changed)
@@ -1057,7 +1060,7 @@ class Document:
         messages = [f"{n}: {m}" for n, m in errors.items()]
         for sk in list(self.sketches.values()):
             for dim in sk.dimensions:
-                if not dim.expr:
+                if dim.is_reference or not dim.expr:
                     continue
                 try:
                     v = exprlib.evaluate(dim.expr, values)
@@ -3623,7 +3626,7 @@ class Document:
         if not res.ok:
             involved = {r for _, refs, _ in specs for r in refs}
             keep = [d for d in sketch.dimensions
-                    if not (d.target_entity_id in involved and d.dim_type in self.DRIVING_DIMS)]
+                    if d.is_reference or not (d.target_entity_id in involved and d.dim_type in self.DRIVING_DIMS)]
             released = len(sketch.dimensions) - len(keep)
             if released:
                 sketch.dimensions = keep
@@ -3776,7 +3779,7 @@ class Document:
                 res = solve_keeping_arcs(sketch, involved)
             if not res.ok:          # as add_constraints: the elements' own sizes are released once
                 keep = [d for d in sketch.dimensions
-                        if not (d.target_entity_id in involved and d.dim_type in self.DRIVING_DIMS)]
+                        if d.is_reference or not (d.target_entity_id in involved and d.dim_type in self.DRIVING_DIMS)]
                 if len(keep) < len(sketch.dimensions):
                     sketch.dimensions = keep
                     res = solve_sketch(sketch)
@@ -3798,7 +3801,7 @@ class Document:
                     else {payload["target"], *payload["refs"]})
         involved = set(getattr(res, "conflicts", ()) or ()) | new_refs
         cands = [("constraint", c.cid, c) for c in sketch.constraints if set(c.refs) & involved]
-        cands += [("dimension", d.dim_id, d) for d in sketch.dimensions
+        cands += [("dimension", d.dim_id, d) for d in sketch.driving_dimensions
                   if ({d.target_entity_id, *d.refs} & involved)]
         choices = []
         snapshot = sketch.to_dict()
@@ -3886,7 +3889,7 @@ class Document:
             # a regular polygon has one size: a new side/corner-circle dimension replaces the old one
             members = {m.entity_id for m in sketch.group_entities(tgt)}
             sketch.dimensions = [d for d in sketch.dimensions
-                                 if not (d.target_entity_id in members and d.dim_type in ("LENGTH", "DIAMETER", "RADIUS"))]
+                                 if d.is_reference or not (d.target_entity_id in members and d.dim_type in ("LENGTH", "DIAMETER", "RADIUS"))]
         sketch.add_dimension(dim_type, target, value, offset_distance=offset, refs=list(refs), pts=list(pts))
         dim = sketch.dimensions[-1]
         dim.expr = expr
@@ -3974,6 +3977,10 @@ class Document:
     def update_dimension(self, sketch_id: str, dim_id: str, new_value: float, expr: Optional[str] = None) -> bool:
         """Parametrically updates a sketch dimension and recomputes all downstream timeline features."""
         sketch = self.sketches.get(sketch_id)
+        dim = next((d for d in sketch.dimensions if d.dim_id == dim_id), None) if sketch else None
+        if dim is not None and dim.is_reference:
+            self.last_message = "Reference dimensions follow geometry. Convert to driving to edit the value."
+            return False
         before = sketch.to_dict() if sketch else None
         if sketch and sketch.set_dimension_value(dim_id, new_value):
             dim = next((d for d in sketch.dimensions if d.dim_id == dim_id), None)

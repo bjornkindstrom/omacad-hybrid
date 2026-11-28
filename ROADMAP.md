@@ -1,5 +1,7 @@
 # Hybrid experiment roadmap
 
+Sketch review (0.9.9.80.261): consistent arc preview/commit, recoverable invalid input and bidirectional open-end navigation. Recommended next work: a constraint list, reference dimensions and overlap diagnostics. See [review and sources](docs/SKETCH_REVIEW.md); these larger features are not implemented yet.
+
 Fan menu icon size is adjustable in Settings (0.9.9.80.94).
 
 Control Point Spline is available from the sketch right-click fan menu (0.9.9.80.93).

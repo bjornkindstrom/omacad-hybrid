@@ -99,6 +99,8 @@ class InspectorPanel(QWidget):
         main_layout.addWidget(self.scroll)
 
         self.current_tool_dlg = None
+        self._relations_state = {}
+        self._diagnostics_state = {}
         self.refresh_info()
 
     def eventFilter(self, obj, event):
@@ -246,6 +248,11 @@ class InspectorPanel(QWidget):
 
     def refresh_info(self, selected_entities=None, measure_info=None):
         """Updates the context info based on document, selection, or sketch state."""
+        viewport = self.parent() if hasattr(self.parent(), "highlight_sketch_entities") else None
+        if selected_entities is None and viewport is not None:
+            selected_entities = getattr(viewport, "selected_entities", None)
+        if viewport is not None:
+            viewport.highlight_sketch_entities()
         # Clear existing info widgets
         while self.info_layout.count():
             item = self.info_layout.takeAt(0)
@@ -298,6 +305,19 @@ class InspectorPanel(QWidget):
                 form.addRow("Selection:", lbl_sel)
 
             self.info_layout.addWidget(self._make_card(f"✏️ Sketch: {sk.name}", form))
+            from omacad.ui.sketch_inspector import SketchRelationsWidget, SketchDiagnosticsWidget
+            rel_layout = QVBoxLayout()
+            rel_layout.setContentsMargins(0, 2, 0, 0)
+            rel_layout.addWidget(SketchRelationsWidget(
+                self.doc, sk, viewport=viewport, selected_entities=selected_entities, state=self._relations_state
+            ))
+            self.info_layout.addWidget(self._make_card("🔗 Relations & Dimensions", rel_layout))
+            diag_layout = QVBoxLayout()
+            diag_layout.setContentsMargins(0, 2, 0, 0)
+            diag_layout.addWidget(SketchDiagnosticsWidget(
+                self.doc, sk, viewport=viewport, state=self._diagnostics_state
+            ))
+            self.info_layout.addWidget(self._make_card("🔍 Geometry Check", diag_layout))
             return
 
         # C. Body selected?

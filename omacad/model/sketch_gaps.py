@@ -32,20 +32,27 @@ def open_ends(sketch, tol: float = 1e-4) -> List[UV]:
         if not segs:
             continue
         start, end = tuple(segs[0][0]), tuple(segs[-1][1])
-        if math.hypot(start[0] - end[0], start[1] - end[1]) <= tol:
-            continue                                   # a circle or a closed spline has no ends
         curves.append((start, end, segs))
     if len(curves) < 2:
         return []
 
+    # Query only nearby segments; long curves do not require a cell-size heuristic.
+    from shapely.geometry import LineString, box
+    from shapely.strtree import STRtree
+    segments = [(i, a, b) for i, (_, _, segs) in enumerate(curves) for a, b in segs]
+    tree = STRtree([LineString([a, b]) for _, a, b in segments])
+
     def touches(p: UV, own: int) -> bool:
-        for j, (_s, _e, segs) in enumerate(curves):
-            if j != own and any(_point_segment_distance(p, a, b) <= tol for a, b in segs):
+        for index in tree.query(box(p[0] - tol, p[1] - tol, p[0] + tol, p[1] + tol)):
+            j, a, b = segments[int(index)]
+            if j != own and _point_segment_distance(p, a, b) <= tol:
                 return True
         return False
 
     out: List[UV] = []
     for i, (start, end, _segs) in enumerate(curves):
+        if math.dist(start, end) <= tol:
+            continue  # closed curves join other ends but have no loose ends of their own
         free_start, free_end = not touches(start, i), not touches(end, i)
         if free_start != free_end:                     # joined at one end only: the other is a gap
             out.append(start if free_start else end)

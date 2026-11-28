@@ -45,14 +45,10 @@ class OverlayMixin:
             painter.drawEllipse(QPointF(*scr), 3.2, 3.2)
         painter.setBrush(Qt.BrushStyle.NoBrush)
 
-    OPEN_END_MAX_ENTITIES = 400       # beyond this the gap search is skipped (it compares every end with every curve)
-
     def sketch_open_ends(self, sketch):
         """Loose ends of the open sketch's almost-closed chains (`sketch_gaps.open_ends`), recomputed when the
         sketch re-solves its profiles (a new list each time its geometry changes) or gains or loses elements."""
         from omacad.model.sketch_gaps import open_ends
-        if len(sketch.entities) > self.OPEN_END_MAX_ENTITIES:
-            return []
         key = (sketch, sketch.profiles, len(sketch.entities))
         cached = getattr(self, "_open_ends_cache", None)
         if cached is not None and cached[0][0] is key[0] and cached[0][1] is key[1] and cached[0][2] == key[2]:
@@ -69,10 +65,12 @@ class OverlayMixin:
         plane = sketch.plane
         painter.setBrush(QBrush(qcolor(239, 68, 68, 60)))
         painter.setPen(QPen(qcolor(239, 68, 68, 235), 1.6))
-        for u, v in ends:
+        active = getattr(self, "_gap_index", -1) if getattr(self, "_gap_key", None) == (sketch.sketch_id, tuple(ends)) else -1
+        for index, (u, v) in enumerate(ends):
             scr = self.world_to_screen(plane.uv_to_world(float(u), float(v)))
             if scr:
-                painter.drawEllipse(QPointF(*scr), 5.0, 5.0)
+                radius = 9.0 if index == active else 5.0
+                painter.drawEllipse(QPointF(*scr), radius, radius)
         painter.setBrush(Qt.BrushStyle.NoBrush)
 
     def _draw_link_badges(self, painter: QPainter):
@@ -474,7 +472,7 @@ class OverlayMixin:
                     dim_text = f"R: {math.hypot(u2 - u1, v2 - v1):.1f} mm  (pick the start)"
                 else:
                     r_a = math.hypot(self.sketch_second_uv[0] - u1, self.sketch_second_uv[1] - v1)
-                    dim_text = f"R: {r_a:.1f} mm  ·  {math.degrees(abs(getattr(self, '_center_arc_sweep', 0.0))):.1f}°"
+                    dim_text = f"R: {r_a:.1f} mm  ·  {abs(self.dyn_live.get('Sweep angle', math.degrees(getattr(self, '_center_arc_sweep', 0.0)))):.1f}°"
             elif self.sketch_tool == "ARC":
                 if self.sketch_second_uv is None:
                     chord = math.hypot(u2 - u1, v2 - v1)
@@ -493,7 +491,7 @@ class OverlayMixin:
                 dim_text = f"{len(getattr(self, '_spline_points', []))} points  ·  Enter or double-click to finish"
             elif self.sketch_tool == "ELLIPSE":
                 if self.sketch_second_uv is None:
-                    dim_text = f"Long radius: {math.hypot(u2 - u1, v2 - v1):.1f} mm  (pick the end of the long axis)"
+                    dim_text = f"Major axis: {2 * math.hypot(u2 - u1, v2 - v1):.1f} mm  (pick the end of the long axis)"
                 else:
                     a_e = math.hypot(self.sketch_second_uv[0] - u1, self.sketch_second_uv[1] - v1)
                     b_e = self._point_to_line_dist((u2, v2), self.sketch_start_uv, self.sketch_second_uv)
@@ -501,13 +499,13 @@ class OverlayMixin:
             elif self.sketch_tool == "SLOT":
                 if self.sketch_second_uv is None:
                     length = math.hypot(u2 - u1, v2 - v1)
-                    dim_text = f"L: {length:.1f} mm  (Pick Center 2)"
+                    dim_text = f"Centre distance: {length:.1f} mm  (Pick Center 2)"
                 else:
                     c1 = self.sketch_start_uv
                     c2 = self.sketch_second_uv
                     d = self._point_to_segment_dist((u2, v2), c1, c2)
-                    r_slot = max(2.0, d)
-                    dim_text = f"Ø: {2*r_slot:.1f} mm  |  R: {r_slot:.1f} mm"
+                    r_slot = max(0.01, d)
+                    dim_text = f"Width: {2*r_slot:.1f} mm · total length: {math.dist(c1, c2) + 2*r_slot:.1f} mm"
 
             if dim_text:
                 plane = self.doc.active_sketch.plane
@@ -530,6 +528,10 @@ class OverlayMixin:
                     painter.setPen(QPen(qcolor(245, 247, 250)))
                     painter.drawText(b_rect, Qt.AlignmentFlag.AlignCenter, dim_text)
 
+        if self.doc.active_sketch:
+            from omacad.ui.sketch_guidance import update_tool_hint
+            update_tool_hint(self)
+
         # 4b. Parametric Dimension Annotations & Interactive Badges
         self.draw_dimensions(painter)
         self.draw_sketch_pattern_dimensions(painter)
@@ -551,6 +553,14 @@ class OverlayMixin:
             painter.setBrush(fill)
             painter.drawRect(QRectF(min(a.x(), b.x()), min(a.y(), b.y()), abs(b.x() - a.x()), abs(b.y() - a.y())))
             painter.setBrush(Qt.BrushStyle.NoBrush)
+            label = "Touches the box" if crossing else "Fully inside the box"
+            painter.setPen(qcolor(224, 227, 231))
+            fm = painter.fontMetrics()
+            label_rect = self.place_label(QRectF(min(a.x(), b.x()), max(a.y(), b.y()) + 4,
+                                                fm.horizontalAdvance(label) + 14, fm.height() + 8))
+            painter.setBrush(QBrush(qcolor(37, 40, 44, 235)))
+            painter.drawRoundedRect(label_rect, 3, 3)
+            painter.drawText(label_rect, Qt.AlignmentFlag.AlignCenter, label)
         if self.doc.active_sketch and self.sketch_tool in ("MIRROR", "TRIM", "OFFSET", "FILLET"):
             hint = {"TRIM": "TRIM: click the piece to remove",
                     "FILLET": f"FILLET: click corners or drag a box ({len(self.fillet_picked)} picked), type the radius, Enter",
@@ -681,11 +691,34 @@ class OverlayMixin:
         title = menu.addAction("Replace to make room for the new one:")
         title.setEnabled(False)
         actions = {}
-        for i, choice in enumerate(self.conflict_choices):
+        choices = list(self.conflict_choices)
+        for i, choice in enumerate(choices):
             a = menu.addAction(f"✕ {choice['label']}")
             a.setToolTip("Removes this and adds the one that was refused (one undo step).")
             actions[a] = i
-        chosen = menu.exec(global_pos)
+        previous = set(self.selected_entities)
+        previous_dim = self.picked_dim
+        def highlight(action):
+            if action not in actions:
+                return
+            choice = choices[actions[action]]
+            sk = self.doc.active_sketch
+            if choice["kind"] == "constraint":
+                item = next((c for c in sk.constraints if c.cid == choice["id"]), None)
+                refs = item.refs if item else []
+            else:
+                item = next((d for d in sk.dimensions if d.dim_id == choice["id"]), None)
+                refs = [item.target_entity_id, *item.refs] if item else []
+            self.selected_entities = set(refs)
+            self.picked_dim = (sk.sketch_id, choice["id"]) if choice["kind"] == "dimension" else None
+            self.update()
+        menu.hovered.connect(highlight)
+        try:
+            chosen = menu.exec(global_pos)
+        finally:
+            self.selected_entities = previous
+            self.picked_dim = previous_dim
+            self.update()
         if chosen in actions:
             self.choose_conflict_replacement(actions[chosen])
 
@@ -694,6 +727,90 @@ class OverlayMixin:
         self.status_message.emit(self.doc.last_message)
         self.update()
         return ok
+
+    def highlight_sketch_entities(self, entity_ids=(), dim_id=None):
+        """Temporarily highlight sketch entities (and optional dimension) from the inspector without changing selection."""
+        sk = self.doc.active_sketch
+        self.inspector_highlight_ids = set(entity_ids or ())
+        self.picked_dim = (sk.sketch_id, dim_id) if (sk is not None and dim_id) else None
+        self.update()
+
+    def zoom_to_sketch_entities(self, entity_ids=(), points=()):
+        """Focus the camera on the given sketch entities or fallback UV points."""
+        sk = self.doc.active_sketch
+        if sk is None:
+            return
+        uv = list(points or ())
+        for eid in entity_ids or ():
+            ent = sk.get_entity(eid)
+            if ent is None:
+                continue
+            for p1, p2 in ent.to_lines():
+                uv.extend((p1, p2))
+        if uv:
+            self.focus_sketch_points(uv)
+
+    def focus_sketch_points(self, points):
+        if not points or self.doc.active_sketch is None:
+            return
+        from omacad.ui.math3d import clamp_distance
+        plane = self.doc.active_sketch.plane
+        pts = np.array([plane.uv_to_world(*p) for p in points])
+        self.target = (pts.min(axis=0) + pts.max(axis=0)) * 0.5
+        self.distance = clamp_distance(max(15.0, float(np.linalg.norm(pts.max(axis=0) - pts.min(axis=0))) * 2))
+        self.update()
+
+    def select_free_sketch_elements(self, zoom=False):
+        sk = self.doc.active_sketch
+        if sk is None:
+            return
+        self.selected_entities = set(sk.free_ids or ())
+        if zoom:
+            points = [p for e in sk.entities if e.entity_id in self.selected_entities for seg in e.to_lines() for p in seg]
+            self.focus_sketch_points(points)
+        self.status_message.emit(f"{len(self.selected_entities)} movable elements selected. Degrees of freedom describe remaining movement or size changes.")
+        self.update()
+
+    def show_free_sketch_menu(self, global_pos=None):
+        from PySide6.QtWidgets import QMenu
+        from PySide6.QtGui import QCursor
+        sk = self.doc.active_sketch
+        if sk is None:
+            return
+        menu = QMenu(self)
+        select = menu.addAction("Select movable elements")
+        zoom = menu.addAction("Select and zoom to movable elements")
+        for action in (select, zoom):
+            action.setEnabled(bool(sk.free_ids))
+        info = menu.addAction("Degrees of freedom = remaining movement or size changes")
+        info.setEnabled(False)
+        chosen = menu.exec(global_pos if isinstance(global_pos, QPoint) else QCursor.pos())
+        if chosen in (select, zoom):
+            self.select_free_sketch_elements(chosen is zoom)
+
+    def next_sketch_gap(self):
+        self._navigate_sketch_gap(1)
+
+    def previous_sketch_gap(self):
+        self._navigate_sketch_gap(-1)
+
+    def _navigate_sketch_gap(self, step):
+        sk = self.doc.active_sketch
+        if sk is None:
+            return
+        ends = self.sketch_open_ends(sk)
+        if not ends:
+            self.status_message.emit("No open chain ends found. Isolated lines are not reported as gaps.")
+            return
+        key = (sk.sketch_id, tuple(ends))
+        i = (self._gap_index + step) % len(ends) if getattr(self, "_gap_key", None) == key else (0 if step > 0 else len(ends) - 1)
+        self._gap_key, self._gap_index = key, i
+        p = ends[i]
+        others = [q for j, q in enumerate(ends) if j != i]
+        nearest = min(others, key=lambda q: math.dist(p, q)) if others else None
+        self.focus_sketch_points([p, nearest] if nearest else [p])
+        distance = f" Nearest other open end: {math.dist(p, nearest):.4g} mm (not necessarily its matching end)." if nearest else ""
+        self.status_message.emit(f"Open end {i + 1}/{len(ends)} at ({p[0]:.4g}, {p[1]:.4g}) mm." + distance)
 
     def sketch_status_chip(self):
         """(text, (r, g, b)) of the chip at the top of the view in sketch mode, or None: fully defined (green), under
@@ -704,7 +821,7 @@ class OverlayMixin:
         clash = self._recent_conflicts(sk) if hasattr(self, "_recent_conflicts") else set()
         if clash:
             n = len(clash)
-            return (f"⚠ Over defined: {n} element{'s' if n != 1 else ''} clash" +
+            return (f"⚠ New value / relation refused: conflicts with {n} element{'s' if n != 1 else ''}" +
                     (" — click to choose what to replace" if getattr(self, "conflict_choices", None) else ""),
                     (217, 160, 20))
         if sk.dof is None:
@@ -713,7 +830,7 @@ class OverlayMixin:
             return "✓ Fully defined", (46, 160, 90)
         free = len(getattr(sk, "free_ids", None) or ())
         tail = f" · {free} element{'s' if free != 1 else ''} can move" if free else ""
-        return f"Under defined · {sk.dof} DOF{tail}", (40, 110, 220)
+        return f"Under defined · {sk.dof} degrees of freedom{tail} · click to find", (40, 110, 220)
 
     def _draw_sketch_status_chip(self, painter: QPainter, w: int) -> None:
         chip = self.sketch_status_chip()

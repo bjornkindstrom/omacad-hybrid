@@ -165,6 +165,10 @@ class Sketch(SketchEditingMixin):
                 return ent
         return None
 
+    @property
+    def driving_dimensions(self):
+        return [d for d in self.dimensions if not d.is_reference]
+
     def add_dimension(
         self,
         dim_type: str,
@@ -202,7 +206,7 @@ class Sketch(SketchEditingMixin):
                 target_dim = d
                 break
 
-        if not target_dim or new_value <= 0.001:
+        if not target_dim or target_dim.is_reference or new_value <= 0.001:
             return False
 
         target_dim.value = float(new_value)
@@ -357,6 +361,8 @@ class Sketch(SketchEditingMixin):
     def solve_profiles(self) -> List[SketchProfile]:
         """Finds all closed 2D loops and builds SketchProfile objects."""
         self.refit_spline_offsets()
+        from omacad.model.sketch_reference import refresh_reference_dimensions
+        refresh_reference_dimensions(self)
         all_lines = []
         for ent in self.entities:
             if ent.is_construction:

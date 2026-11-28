@@ -248,9 +248,13 @@ def _add_sketch_rows(node, sketch):
         unit = '°' if dim.dim_type == 'ANGLE' else 'mm'
         row = QTreeWidgetItem(node, [f'{dim.name or dim.dim_type}: {dim.expr or f"{dim.value:g}"} {unit}', ''])
         row.setData(0, ROLE, ('dimension', (sketch.sketch_id, dim.dim_id)))
-        row.setFlags(row.flags() | Qt.ItemFlag.ItemIsEditable)
-        row.setToolTip(0, f'{dim.value:g} — double-click or click the pencil to edit')
-        _pencil(row)
+        if dim.is_reference:
+            row.setText(0, f'{dim.name or dim.dim_type}: ({dim.value:g} {unit})')
+            row.setToolTip(0, 'Reference dimension: measured from geometry, not editable. Use the sketch relations panel to make it driving.')
+        else:
+            row.setFlags(row.flags() | Qt.ItemFlag.ItemIsEditable)
+            row.setToolTip(0, f'{dim.value:g} — double-click or click the pencil to edit')
+            _pencil(row)
     if hasattr(sketch, "polygon_groups"):
         for gid, pdata in sketch.polygon_groups().items():
             sides = pdata["sides"]
@@ -439,7 +443,7 @@ def favorite_row(doc, ref):
         return None
     if kind == 'dimension':
         dim = next((d for d in sketch.dimensions if d.dim_id == b), None)
-        if dim is None:
+        if dim is None or dim.is_reference:
             return None
         unit = '°' if dim.dim_type == 'ANGLE' else 'mm'
         return f'{sketch.name} · {dim.name or dim.dim_type}: {dim.expr or f"{dim.value:g}"} {unit}', dim.expr or str(dim.value)

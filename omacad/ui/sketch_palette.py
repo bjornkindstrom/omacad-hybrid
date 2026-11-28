@@ -4,7 +4,7 @@ Fusion 360 style floating palette for sketch controls, snap toggles, and view or
 """
 
 from typing import Optional
-from PySide6.QtCore import Qt, Signal, QPoint
+from PySide6.QtCore import Qt, Signal, QPoint, QEvent
 from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel, QCheckBox, QPushButton,
     QFrame, QToolButton, QSpinBox, QDoubleSpinBox
@@ -86,6 +86,7 @@ class SketchPalette(QFrame):
         content_layout = QVBoxLayout(self.content_widget)
         content_layout.setContentsMargins(0, 4, 0, 0)
         content_layout.setSpacing(6)
+        content_layout.setAlignment(Qt.AlignmentFlag.AlignTop)
 
         # Checkboxes
         self.chk_snap_grid = QCheckBox("Snap to Grid")
@@ -130,6 +131,42 @@ class SketchPalette(QFrame):
         self.chk_show_profiles.setChecked(True)
         self.chk_show_profiles.stateChanged.connect(self.settings_changed)
         content_layout.addWidget(self.chk_show_profiles)
+
+        aids = QWidget()
+        aids_layout = QVBoxLayout(aids)
+        aids_layout.setContentsMargins(0, 0, 0, 0)
+        aids_layout.setAlignment(Qt.AlignmentFlag.AlignTop)
+        aids_layout.addWidget(QLabel("Drawing aids"))
+        for checkbox in (self.chk_snap_grid, self.chk_snap_points, self.chk_project, self.chk_auto_constraints):
+            content_layout.removeWidget(checkbox)
+            aids_layout.addWidget(checkbox)
+        content_layout.addWidget(aids)
+        self.view_toggle = QPushButton("View options ▸")
+        self.view_toggle.setCheckable(True)
+        self.view_options = QWidget()
+        options_layout = QVBoxLayout(self.view_options)
+        options_layout.setContentsMargins(0, 0, 0, 0)
+        for checkbox in (self.chk_show_constraints, self.chk_show_dims, self.chk_show_construction, self.chk_show_profiles):
+            content_layout.removeWidget(checkbox)
+            options_layout.addWidget(checkbox)
+        self.view_options.hide()
+        self.view_toggle.toggled.connect(self.view_options.setVisible)
+        self.view_toggle.toggled.connect(lambda on: self.view_toggle.setText("View options ▾" if on else "View options ▸"))
+        content_layout.addWidget(self.view_toggle)
+        content_layout.addWidget(self.view_options)
+        self.btn_free = QPushButton("Find movable elements…")
+        self.btn_previous_gap = QPushButton("Previous")
+        self.btn_previous_gap.setAccessibleName("Previous open end")
+        self.btn_previous_gap.setToolTip("Zoom to the previous open chain end. Geometry is not changed.")
+        self.btn_gaps = QPushButton("Next")
+        self.btn_gaps.setAccessibleName("Next open end")
+        self.btn_gaps.setToolTip("Zoom to the next open chain end. Geometry is not changed.")
+        gap_row = QHBoxLayout()
+        gap_row.addWidget(self.btn_previous_gap)
+        gap_row.addWidget(self.btn_gaps)
+        content_layout.addWidget(self.btn_free)
+        content_layout.addWidget(QLabel("Open chain ends"))
+        content_layout.addLayout(gap_row)
 
         # Tool options: only shown while the tool that uses them is active (set_tool)
         self.sides_row = QWidget()
@@ -255,6 +292,14 @@ class SketchPalette(QFrame):
         self.lbl_title.setText("SKETCH PALETTE")
         self.lbl_title.setToolTip("")
         self.lbl_title.unsetCursor()
+
+    def event(self, event):
+        result = super().event(event)
+        if event.type() == QEvent.Type.LayoutRequest and not getattr(self, "_embedded", False):
+            self.adjustSize()
+            if self.parentWidget():
+                self.place_default(self.parentWidget().size())
+        return result
 
     # ---- Dragging: grab the palette anywhere that is not a control ----------
     def place_default(self, parent_size):

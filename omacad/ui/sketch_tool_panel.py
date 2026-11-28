@@ -4,20 +4,22 @@ changes, so several shapes of the same size can be drawn in a row; empty fields 
 
 from typing import Dict, Optional
 
-from PySide6.QtCore import QSignalBlocker, Signal
-from PySide6.QtWidgets import QCheckBox, QFormLayout, QGroupBox, QLabel, QPushButton
+from PySide6.QtCore import QSignalBlocker, Signal, Qt, QRect
+from PySide6.QtWidgets import QCheckBox, QFormLayout, QGroupBox, QLabel, QPushButton, QHBoxLayout, QWidget, QToolButton, QLayout
 
 from omacad.ui import dyn_input
 from omacad.ui.expr_spin import ExprDoubleSpinBox
 from omacad.ui.numeric_slider import add_numeric_sliders
 
 TITLES = {
-    "LINE": "Line", "RECT": "Rectangle", "ROUNDED_RECT": "Rounded Rectangle", "CENTER_RECT": "Center Rectangle",
+    "SPLINE": "Spline", "CONTROL_SPLINE": "Control Point Spline", "LINE": "Line", "RECT": "Rectangle", "ROUNDED_RECT": "Rounded Rectangle", "CENTER_RECT": "Center Rectangle",
     "CENTER_ROUNDED_RECT": "Center Rounded Rectangle", "CIRCLE": "Circle", "SMART_CIRCLE": "Smart Circle",
     "POLYGON": "Polygon", "ARC": "3-Point Arc", "CENTER_ARC": "Center Point Arc", "POINT": "Point", "SLOT": "Slot", "ELLIPSE": "Ellipse", "TEXT": "Text", "OFFSET": "Offset", "MIRROR": "Mirror",
     "FILLET": "Fillet", "TRIM": "Trim", "CHAMFER": "Chamfer", "EXTEND": "Extend", "BREAK": "Break", "MOVE": "Move", "DIMENSION": "Dimension",
 }
 HINTS = {
+    "SPLINE": "Click points; Enter finishes, Esc cancels.",
+    "CONTROL_SPLINE": "Click control points; Enter finishes, Esc cancels.",
     "LINE": "Click the start, then the end. Lines chain on; right-click or Esc ends the chain.",
     "RECT": "Click one corner, then the opposite corner.",
     "ROUNDED_RECT": "Click one corner, then the opposite corner.",
@@ -39,8 +41,8 @@ HINTS = {
     "DIMENSION": "Click a line, circle, two points or two lines, then where the dimension goes.",
     "MOVE": "Click the elements, Enter, then the base point and where it goes. Or type X / Y here.",
 }
-UNITS = {"Angle": "°", "Sides": ""}
-RANGES = {"Angle": (-360.0, 360.0), "Sides": (3.0, 200.0), "X": (-100000.0, 100000.0), "Y": (-100000.0, 100000.0)}
+UNITS = {"Angle": "°", "Start angle": "°", "Sweep angle": "°", "Sides": ""}
+RANGES = {"Start angle": (-360.0, 360.0), "Sweep angle": (-dyn_input.CENTER_ARC_MAX_SWEEP, dyn_input.CENTER_ARC_MAX_SWEEP), "Angle": (-360.0, 360.0), "Sides": (3.0, 200.0), "X": (-100000.0, 100000.0), "Y": (-100000.0, 100000.0)}
 DEFAULTS_NOT_LOCKS = ("Sides", "Radius")     # these set the palette's default instead of locking one shape
 
 
@@ -48,15 +50,21 @@ class SketchToolPanel(QGroupBox):
     """Fields follow the live values while drawing; editing one locks it (emits `locked`)."""
 
     locked = Signal(str, float)      # field name, value
+    field_unlocked = Signal(str)
     unlocked = Signal()              # Clear: every field follows the mouse again
     default_changed = Signal(str, float)
 
     def __init__(self, parent=None):
         super().__init__("Tool", parent)
         self.form = QFormLayout(self)
+        self.form.setSizeConstraint(QLayout.SizeConstraint.SetMinimumSize)
+        self.form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapAllRows)
+        self.form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
         self.hint = QLabel()
         self.hint.setWordWrap(True)
+        self.hint.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop)
         self.form.addRow(self.hint)
+        self.lock_buttons = {}
         self.spins: Dict[str, ExprDoubleSpinBox] = {}
         self.locks: Dict[str, float] = {}
         self.tool: Optional[str] = None
@@ -67,6 +75,7 @@ class SketchToolPanel(QGroupBox):
         self.tool = tool
         self.locks = {}
         self.spins = {}
+        self.lock_buttons = {}
         self.chk_copy = None
         while self.form.rowCount() > 1:     # row 0 is the hint
             self.form.removeRow(1)
@@ -78,7 +87,7 @@ class SketchToolPanel(QGroupBox):
         hint = HINTS.get(tool, "")
         if tool == "MOVE":
             hint = f"Click the elements, Enter, then the base point and where it goes. Or type {u_lbl} / {v_lbl} here."
-        self.hint.setText(hint)
+        self.set_hint(hint)
         label_map = {"X": u_lbl, "Y": v_lbl} if tool == "MOVE" else {}
         for name in dyn_input.FIELDS.get(tool, []):
             lbl = label_map.get(name, name)
@@ -88,10 +97,24 @@ class SketchToolPanel(QGroupBox):
             spin.setDecimals(0 if name == "Sides" else 2)
             spin.setSingleStep(1.0 if name in ("Sides", "Angle") else 0.5)
             spin.setSuffix(UNITS.get(name, " mm"))
-            spin.setToolTip(f"{lbl}: type or drag to lock it; empty follows the mouse." if not self._is_default_field(name)
+            spin.setToolTip(f"{lbl}: type or drag to fix a drawing value. Click its lock to follow the mouse." if not self._is_default_field(name)
                             else f"{lbl} for the next shapes.")
             spin.valueChanged.connect(lambda v, n=name: self._edited(n, v))
-            self.form.addRow(lbl, spin)
+            spin.setAccessibleName(lbl)
+            label = QWidget()
+            row = QHBoxLayout(label)
+            row.setContentsMargins(0, 0, 0, 0)
+            row.addWidget(QLabel(lbl))
+            if not self._is_default_field(name):
+                button = QToolButton()
+                button.setText("○")
+                button.setAccessibleName(f"Fixed drawing value: {lbl}")
+                button.setToolTip("Fix this drawing value for repeated shapes. Dimensions and relations on the resulting geometry are edited separately.")
+                button.clicked.connect(lambda _=False, n=name: self.toggle_lock(n))
+                self.lock_buttons[name] = button
+                row.addWidget(button)
+            self.form.addRow(label, spin)
+            spin.show()  # newly added fields must not look intentionally hidden to NumericSlider
             self.spins[name] = spin
         if tool == "MOVE":
             self.chk_copy = QCheckBox("Copy (keep the originals)")
@@ -104,7 +127,16 @@ class SketchToolPanel(QGroupBox):
             clear.clicked.connect(self.clear_locks)
             self.form.addRow(clear)
         add_numeric_sliders(self)
+        self.set_stage()
         self.show()
+
+    def set_stage(self, second=None):
+        if self.tool not in ("ELLIPSE", "SLOT", "CENTER_ARC"):
+            return
+        names = dyn_input.FIELDS[self.tool]
+        active = names[:2] if second is None else names[2:]
+        for index, name in enumerate(names, 1):
+            self.form.setRowVisible(index, name in active)
 
     def _is_default_field(self, name: str) -> bool:
         return name == "Sides" or (name == "Radius" and self.tool in ("ROUNDED_RECT", "CENTER_ROUNDED_RECT"))
@@ -121,18 +153,43 @@ class SketchToolPanel(QGroupBox):
         spin = self.spins.get(name)
         if spin is not None:
             font = spin.font()
+            button = self.lock_buttons.get(name)
+            if button is not None:
+                button.setText("🔒" if on else "○")
+                button.setToolTip("Fixed drawing value — click to follow the mouse. Kept until the tool changes; geometry dimensions are edited separately."
+                                  if on else "Follow mouse — click to fix this drawing value.")
             font.setBold(on)
             spin.setFont(font)
 
-    def clear_locks(self) -> None:
-        for name in list(self.locks):
+    def toggle_lock(self, name):
+        if name in self.locks:
+            del self.locks[name]
             self._mark(name, False)
-        self.locks = {}
+            self.field_unlocked.emit(name)
+        else:
+            self._edited(name, self.spins[name].value())
+
+    def clear_locks(self, names=None) -> None:
+        # QPushButton.clicked supplies a bool; an explicit list clears only this drawing step.
+        names = list(self.locks) if names is None or isinstance(names, bool) else names
+        for name in names:
+            self._mark(name, False)
+            self.locks.pop(name, None)
         self.unlocked.emit()
 
     def set_hint(self, text: str) -> None:
         if self.hint.text() != text:
             self.hint.setText(text)
+            self._fit_hint()
+
+    def _fit_hint(self):
+        width = max(80, self.contentsRect().width() - self.form.contentsMargins().left() - self.form.contentsMargins().right())
+        height = self.hint.fontMetrics().boundingRect(QRect(0, 0, width, 10000), Qt.TextFlag.TextWordWrap, self.hint.text()).height()
+        self.hint.setMinimumHeight(height + 4)
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self._fit_hint()
 
     def set_values(self, values: Dict[str, float]) -> None:
         """Show live (or default) values in the fields that are not locked, without emitting anything."""
