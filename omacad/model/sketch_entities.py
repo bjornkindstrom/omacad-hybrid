@@ -62,13 +62,16 @@ class SketchPlane:
     @classmethod
     def from_face(cls, normal: np.ndarray, point: np.ndarray, name: str = "FACE") -> "SketchPlane":
         """Plane on an arbitrary face. Origin = world origin projected onto the plane,
-        u = world X (or Y when the normal is parallel to X) projected into the plane."""
+        u = horizontal right (world Z x normal, or world X when parallel to Z) so v points up."""
         n = np.asarray(normal, dtype=np.float64)
         n = n / np.linalg.norm(n)
-        hint = np.array([1.0, 0.0, 0.0]) if abs(n[0]) < 0.9 else np.array([0.0, 1.0, 0.0])
-        u = hint - np.dot(hint, n) * n
-        u /= np.linalg.norm(u)
+        if abs(n[2]) < 0.999:
+            u = np.cross(np.array([0.0, 0.0, 1.0]), n)
+            u /= np.linalg.norm(u)
+        else:
+            u = np.array([1.0, 0.0, 0.0])
         v = np.cross(n, u)
+        v /= np.linalg.norm(v)
         origin = n * float(np.dot(np.asarray(point, dtype=np.float64), n))
         f32 = lambda a: np.asarray(a, dtype=np.float32)
         return cls(name=name, origin=f32(origin), u_axis=f32(u), v_axis=f32(v), normal=f32(n))

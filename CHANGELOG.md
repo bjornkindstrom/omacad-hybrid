@@ -1,4 +1,9 @@
-# Hybrid-experiment — 0.9.9.80.265
+# Hybrid-experiment — 0.9.9.80.266
+
+## 0.9.9.80.266 - 2026-11-29
+
+### Fixed
+- Offset planes created with a negative distance now flip their normal to point in the offset direction instead of facing the same side as the base plane, and `SketchPlane.from_face` keeps `v` pointing upward on back- and left-facing planes (`+Y`, `-X`).
 
 ## 0.9.9.80.265 - 2026-11-29
 

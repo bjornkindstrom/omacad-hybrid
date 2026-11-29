@@ -211,3 +211,31 @@ def test_sketch_on_face_frames_the_face(size):
     seen = 2.0 * v.distance * math.tan(math.radians(v.fovy) / 2.0) * min(1.0, v.width() / max(1, v.height()))
     assert 0.6 < size / seen < 0.95
     w.close()
+
+
+def test_opposite_offset_planes_align_to_opposite_views():
+    QApplication.instance() or QApplication([])
+    w = MainWindow()
+    w.viewport.paintGL = lambda: None
+    w.viewport.initializeGL = lambda: None
+    w.resize(1200, 800)
+    # Opposite offset planes from XZ ("FRONT") align to opposite views with upright axes
+    p_front = w.doc.add_construction_plane(w.doc.origin_planes["XZ"], 20.0)
+    p_back = w.doc.add_construction_plane(w.doc.origin_planes["XZ"], -20.0)
+    w.viewport.azimuth, w.viewport.elevation = 45.0, 30.0
+    w.start_sketch_on_cplane(p_back)
+    assert w.viewport.azimuth == pytest.approx(180.0)
+    sk_back = w.doc.active_sketch
+    assert np.allclose(sk_back.plane.normal, [0.0, 1.0, 0.0])
+    assert np.allclose(sk_back.plane.u_axis, [-1.0, 0.0, 0.0])
+    assert np.allclose(sk_back.plane.v_axis, [0.0, 0.0, 1.0])
+    w.doc.finish_sketch()
+
+    w.viewport.azimuth, w.viewport.elevation = 45.0, 30.0
+    w.start_sketch_on_cplane(p_front)
+    assert w.viewport.azimuth == pytest.approx(0.0)
+    sk_front = w.doc.active_sketch
+    assert np.allclose(sk_front.plane.normal, [0.0, -1.0, 0.0])
+    assert np.allclose(sk_front.plane.u_axis, [1.0, 0.0, 0.0])
+    assert np.allclose(sk_front.plane.v_axis, [0.0, 0.0, 1.0])
+    w.close()

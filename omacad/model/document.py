@@ -2272,6 +2272,8 @@ class Document(SketchReferenceMixin):
             pid += "_"
         plane_origin, n = self.angled_plane(base_plane.normal, base_plane.origin if origin is None else origin,
                                             distance, angle, axis_point, axis_dir)
+        if distance < 0:
+            n = -n
         self.construction_planes[pid] = {"name": name or f"Plane {len(self.construction_planes) + 1}",
                                          "origin": [float(x) for x in plane_origin], "normal": [float(x) for x in n], "visible": True}
         self.notify_changed()

@@ -30,6 +30,21 @@ def test_offset_plane_without_origin_uses_base_origin():
     base = SketchPlane.from_face(np.array([0.0, 0.0, 1.0]), np.zeros(3), name="XY")
     pid = doc.add_construction_plane(base, -3.0)
     assert np.allclose(doc.construction_plane(pid).origin, [0.0, 0.0, -3.0])
+    assert np.allclose(doc.construction_plane(pid).normal, [0.0, 0.0, -1.0])
+
+
+def test_opposite_offset_planes_from_front_face_opposite_ways_and_stay_upright():
+    doc = Document()
+    front = doc.origin_planes["XZ"]
+    p_front = doc.construction_plane(doc.add_construction_plane(front, 15.0))
+    p_back = doc.construction_plane(doc.add_construction_plane(front, -15.0))
+    assert np.allclose(p_front.normal, [0.0, -1.0, 0.0])
+    assert np.allclose(p_back.normal, [0.0, 1.0, 0.0])
+    assert np.allclose(p_back.u_axis, [-1.0, 0.0, 0.0])
+    assert np.allclose(p_back.v_axis, [0.0, 0.0, 1.0])
+    p_left = SketchPlane.from_face(np.array([-1.0, 0.0, 0.0]), np.zeros(3))
+    assert np.allclose(p_left.u_axis, [0.0, -1.0, 0.0])
+    assert np.allclose(p_left.v_axis, [0.0, 0.0, 1.0])
 
 
 # =========================================================================

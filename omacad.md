@@ -1,3 +1,8 @@
+## Negativa offsetplan och upprätta skissaxlar på baksidor — 2026-11-29 (0.9.9.80.266, rapport 20261129-102450)
+
+- Orsak: `Document.add_construction_plane` behöll alltid basplanets normal även vid negativt `distance`, så motriktade plan (t.ex. från `XZ`/"front" eller `YZ`) pekade åt samma håll och vred kameran till samma sida vid skissning. Dessutom gav `SketchPlane.from_face` nedåtvänd `v_axis` (`[0, 0, -1]`) för `-X` och `+Y` (baksida/vänstersida).
+- Fix: `add_construction_plane` (`omacad/model/document.py`) vänder normalen (`n = -n`) när `distance < 0`, och `SketchPlane.from_face` (`omacad/model/sketch_entities.py`) beräknar horisontell `u = normalize([0, 0, 1] x n)` (när `|n_z| < 0.999`) så `v = n x u` alltid pekar uppåt. Regression: `tests/test_plane.py::test_opposite_offset_planes_from_front_face_opposite_ways_and_stay_upright` och `tests/test_plane_ui.py::test_opposite_offset_planes_align_to_opposite_views`.
+
 ## Emboss över skarpa hörn utan fnas — 2026-11-29 (0.9.9.80.265, rapport 20261129-101248)
 
 - Orsak: `wrap_extruded_contour` (`omacad/model/features/emboss_contour.py`) försköt hörn längs segmentnormalen `normals[i]` som hoppar diskontinuerligt vid skarpa konturhörn. Trianglar i `prism` som korsade hörnet fick sina hörn förskjutna i olika riktningar och bildade ett sicksack-mönster av skarpa kanter ("fnas") längs hörnet.
