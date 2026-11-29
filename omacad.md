@@ -1,3 +1,8 @@
+## Emboss över skarpa hörn utan fnas — 2026-11-29 (0.9.9.80.265, rapport 20261129-101248)
+
+- Orsak: `wrap_extruded_contour` (`omacad/model/features/emboss_contour.py`) försköt hörn längs segmentnormalen `normals[i]` som hoppar diskontinuerligt vid skarpa konturhörn. Trianglar i `prism` som korsade hörnet fick sina hörn förskjutna i olika riktningar och bildade ett sicksack-mönster av skarpa kanter ("fnas") längs hörnet.
+- Fix: skarpa hörn (`SHARP_CORNER_RAD = 12°`) inom skissens `x`-intervall delar `prism` med `split_by_plane((1, 0, 0), x_c)` (obs: `split_by_plane` returnerar `(>=, <=)`), varje del kläms till sitt eget segmentintervall och vinkelgapet fylls med en sektor med konstant djup (`_corner_wedges`). Regression: `tests/test_emboss_contour.py::test_sharp_corner_contour_has_no_zigzag_slivers` (`tests/data/emboss_sharp_corner_contour.omacad`) och `test_wrap_across_90_degree_box_corner`.
+
 ## Emboss på fram-/baksida och sammansatta konturer — 2026-11-29 (0.9.9.80.264, rapport 20261129-090455)
 
 - Orsak: ytsökningen antog att kroppen låg bakom skissnormalen. Sammanhängande bågar med olika radier kunde inte passas som en cylinder; en enstaka fasett vid bågens topp misstogs dessutom för en hel plan vägg. Resultatet blev flytande text eller en platt remsa.

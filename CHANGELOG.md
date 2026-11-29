@@ -1,4 +1,9 @@
-# Hybrid-experiment — 0.9.9.80.264
+# Hybrid-experiment — 0.9.9.80.265
+
+## 0.9.9.80.265 - 2026-11-29
+
+### Fixed
+- Emboss/Deboss wrapping across sharp contour corners (`> 12°`) splits the extruded prism cleanly at each corner and fills the angular gap with a constant-depth sector, eliminating jagged zig-zag slivers along the corner.
 
 ## 0.9.9.80.264 - 2026-11-29
 

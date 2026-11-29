@@ -72,3 +72,42 @@ def test_saved_report_rebuilds_without_floating_letters():
     assert not [(f.name, f.error) for f in doc.timeline.features if f.error]
     assert len(doc.bodies) == 1
     assert len(next(iter(doc.bodies.values())).manifold.decompose()) == 1
+
+
+def test_sharp_corner_contour_has_no_zigzag_slivers():
+    """Report 20261129-101248: wrapping across a sharp corner must not produce zig-zag edges."""
+    doc = Exporter.load_project(str(Path(__file__).parent / 'data' / 'emboss_sharp_corner_contour.omacad'))
+    assert not [(f.name, f.error) for f in doc.timeline.features if f.error]
+    assert len(doc.bodies) == 1
+    body = next(iter(doc.bodies.values()))
+    assert len(body.manifold.decompose()) == 1
+    sl = np.asarray(body.render_mesh.sharp_lines).reshape(-1, 2, 3)
+    # On the raised N stem straddling the x=25 corner (y > 25.05, 7 < z < 18),
+    # sharp lines should only be vertical (clean crease at x=25, no zig-zag across x=25).
+    stem = np.all(
+        (sl[:, :, 0] > 24.0) & (sl[:, :, 0] < 26.0)
+        & (sl[:, :, 1] > 25.05)
+        & (sl[:, :, 2] > 7.0) & (sl[:, :, 2] < 18.0),
+        axis=1,
+    )
+    assert stem.sum() > 0
+    crossing = np.abs(sl[stem, 0, 0] - sl[stem, 1, 0]) > 0.05
+    assert not np.any(crossing)
+
+
+@pytest.mark.parametrize('depth', [-1.0, 1.0])
+def test_wrap_across_90_degree_box_corner(depth):
+    doc = Document()
+    doc.add_box(20.0, 20.0, 20.0)
+    sk = doc.start_sketch_on_plane(SketchPlane.from_face([1.0, -1.0, 0.0], [15.0, -15.0, 10.0]))
+    sk.add_text('I', (0.0, 0.0), height=10.0, h_align='center', v_align='middle')
+    doc.finish_sketch()
+    ids = sk.text_profile_indices()
+    feature = EmbossFeature('test', 'test', sk.sketch_id, ids[0], depth, extra_profiles=ids[1:])
+    tool = feature.build_solid(doc)
+    assert tool is not None and not tool.is_empty()
+    assert len(tool.decompose()) == 1
+    body = next(iter(doc.bodies.values())).manifold
+    combined = (body + tool) if depth > 0 else (body - tool)
+    assert len(combined.decompose()) == 1
+    assert combined.volume() > body.volume() if depth > 0 else combined.volume() < body.volume()
