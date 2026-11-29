@@ -1,4 +1,9 @@
-# Hybrid-experiment — 0.9.9.80.263
+# Hybrid-experiment — 0.9.9.80.264
+
+## 0.9.9.80.264 - 2026-11-29
+
+### Fixed
+- Emboss/Deboss chooses the nearest side independently of sketch-plane normal and wraps text by arc length around extruded contours with joined arcs and straight walls, instead of leaving flat or floating letters.
 
 ## 0.9.9.80.263 - 2026-11-28
 

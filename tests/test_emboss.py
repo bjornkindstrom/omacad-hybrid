@@ -244,8 +244,10 @@ def test_text_lands_on_the_wall_and_round_corner():
     tool = EmbossFeature("t", "t", "sketch_4", 0, 1.0, extra_profiles=[1, 2, 3, 4]).build_solid(doc)
     bb = np.array(tool.bounding_box())
     assert bb[1] > -31.5
-    assert bb[3] <= 45.0 + 1e-6
-    assert (tool ^ lid).volume() > 0.5
+    # Wrapped letters continue round the corner and stand 1 mm off its side.
+    assert bb[3] <= 46.0 + 1e-6
+    assert (tool ^ lid).volume() > 0.1
+    assert len((tool + lid).decompose()) == len(lid.decompose())
     pts = np.asarray(tool.to_mesh().vert_properties)[:, :3]
     near_corner = pts[pts[:, 0] > 43.0]
     assert near_corner[:, 1].max() > -29.0

@@ -52,8 +52,29 @@ class EmbossFeature(ExtrudeFeature):
         if abs(self.dx) > 1e-9 or abs(self.dy) > 1e-9:
             region = affinity.translate(region, self.dx, self.dy)
         cs = region_cross_section(region)
-        M = sketch.plane.get_transform_matrix_3x4()
+        M = np.array(sketch.plane.get_transform_matrix_3x4(), dtype=float, copy=True)
+        if not self.flip:
+            # Keep a right-handed frame while looking out from the nearest side
+            # of the body. Reflecting u as well preserves every world-space point.
+            distances = []
+            for body in doc.bodies.values():
+                if body.visible and body.render_mesh is not None:
+                    z = (np.asarray(body.render_mesh.vertices).reshape(-1, 3) - M[:, 3]) @ M[:, 2]
+                    if len(z):
+                        distances.append((min(abs(z.min()), abs(z.max())), z.min(), z.max()))
+            if distances:
+                _, low, high = min(distances)
+                if low > 1e-6:
+                    M[:, 0] *= -1
+                    M[:, 2] *= -1
+                    region = affinity.scale(region, xfact=-1, yfact=1, origin=(0, 0))
+                    cs = region_cross_section(region)
         surface = None if self.flip else self._surface_behind(doc, M, region)
+        if self.wrap and not self.flip and (surface is None or surface["kind"] == "plane"):
+            from omacad.model.features.emboss_contour import wrap_extruded_contour
+            solid = wrap_extruded_contour(doc, M, region, self.depth)
+            if solid is not None:
+                return solid
         field = None if self.flip or surface is not None else self._height_field(doc, M, region)
         if field is not None:
             # the letters sit over faces of different kinds (a flat wall running into a rounded corner): no single
@@ -193,7 +214,7 @@ class EmbossFeature(ExtrudeFeature):
             o = (A @ np.array([cx, cy, reach, 1.0]))[:3]
             for body in doc.bodies.values():
                 mesh = body.render_mesh
-                if mesh is None or len(mesh.vertices) == 0:
+                if mesh is None or len(mesh.vertices) == 0 or not body.visible:
                     continue
                 hit = ray_mesh_hit(mesh, o, direction)
                 if hit is not None and (best is None or hit[0] < best[0]):

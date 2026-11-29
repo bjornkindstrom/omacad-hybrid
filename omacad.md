@@ -1,3 +1,9 @@
+## Emboss på fram-/baksida och sammansatta konturer — 2026-11-29 (0.9.9.80.264, rapport 20261129-090455)
+
+- Orsak: ytsökningen antog att kroppen låg bakom skissnormalen. Sammanhängande bågar med olika radier kunde inte passas som en cylinder; en enstaka fasett vid bågens topp misstogs dessutom för en hel plan vägg. Resultatet blev flytande text eller en platt remsa.
+- Fix: `EmbossFeature.build_solid` vänder vid behov arbetsramens u/normal och speglar profilens u så världsläget bevaras. `emboss_contour.wrap_extruded_contour` kontrollerar väggen under texten vid dess botten, mitt och topp (relief på motsatt sida påverkar inte kontrollen) och mappar textens bredd till båglängd med djup längs väggnormalen. Befintlig cylinder-/vasväg och projektionsreserv behålls. Dolda kroppar hoppas över i ytsökningen.
+- Regression: `tests/test_emboss_contour.py`, rapportens lilla dokument i `tests/data/emboss_front_back_contour.omacad`: båda sidor, positivt/negativt djup, varje bokstav ansluten, volym och höjd; cylinder från båda sidor med inåt-/utåtriktat plan. Den äldre hörnregressionen kontrollerar nu wrap runt siluetten i stället för klippning vid den.
+
 ## Extra tangentlinjer på kapade cylinderfacetter — 2026-11-28 (0.9.9.80.263, rapport 20261128-232449)
 
 - Orsak: när en boolesk operation (t.ex. `Extrude` med `cut`) eller skarp skissvinkel kapade en tessellerad cylinder/båge blev den yttersta avklippta facetten en platt grupp med bara en mjuk granne (`len(onward) < 2`), så `_facet_seams` (`omacad/model/faces_surfaces.py`) behandlade den som en riktig plan vägg och ritade ut en extra tangentlinje bredvid hörnkanten.
