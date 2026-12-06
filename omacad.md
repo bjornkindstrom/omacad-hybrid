@@ -1,3 +1,9 @@
+## Läskmärke: snäpp-klick i ramen och flera namn — 2026-12-06 (rapport 20261206-183353)
+
+- Bara användarskriptet `~/.config/omacad/scripts/drink_marker.py` (backup `.bak-20261206`), ingen appkod.
+- **Orsak**: (1) Ramens snäppskåror skars genom hela tjockleken `t` i `frame_2d` med raka klackar på brickan, så brickan hade inget stopp i Z och gled rakt ut. (2) `text` tog bara ett namn och byggde en enda hållare och bricka.
+- **Fix**: `_extrude_yz_along_x` skär slutna interna snäppfickor i ramen (fast bottenstopp och övre låsläpp med 45°-ramper och övre styrfas) och brickan får 45°-fasade snäppklackar som klickar fast i båda riktningarna (`intersection=0.0`, `up_hit=2.267`, `dn_hit=2.328`). `_parse_names` delar kommaseparerade namn i `text` (`ALEX, JEFF, SARA`) och lägger ut en komplett hållare + bricka per namn i ett 2D-rutnät. Kontroll: `--check-script` OK (`16` kroppar för 4 namn), 10 testfall med `Error.NoError` och offscreen-rendering i `Viewport3D` verifierad.
+
 ## Mätmått: 1 ml (krm) handtagets ovankant, mätstreck mot hällpip och exakt volym — 2026-12-06 (rapport 20261206-135617)
 
 - Bara användarskriptet `~/.config/omacad/scripts/matmatt.py` (backup `.bak-20261206-5`), ingen appkod.
