@@ -1,3 +1,9 @@
+## Läskmärke: grövre klämvägg bakom gångjärnsurtaget — 2026-12-06 (rapport 20261206-194358)
+
+- Bara användarskriptet `~/.config/omacad/scripts/drink_marker.py` (backup `.bak-20261206-2`), ingen appkod.
+- **Orsak**: `x_hinge = hg + 0.4` (`0,75 mm`) placerade gångjärnet så nära klämman att urtaget för mittleden (`x_hinge - R_hinge - hc = -2,60 mm`) bara lämnade `0,40 mm` vägg kvar i klämman vid `y = 0` (`clip_wall = 3,0 mm`), dvs. en enda sträng med 0,4 mm munstycke (och genombruten vägg vid tunnare klämma eller tjockare bricka).
+- **Fix**: `min_clip_bridge = max(1.8, min(2.2, clip_wall * 0.65))` och `x_hinge = max(hg + 0.4, R_hinge + hc - clip_wall + min_clip_bridge)` ger `1,95 mm` klämvägg vid standardmått (~5 strängar med 0,4 mm munstycke) och minst `1,80 mm` i alla kantfall. Kontroll: `--check-script` OK, 8 testfall (`Platt`, `Ihopmonterad`, `Ihopfälld`, `clip_wall` 2–5 mm, `thickness` 2–5 mm, `hinge_clearance` 0,2–0,6 mm) ger `NoError` utan kollision och offscreen-rendering i `Viewport3D` verifierad.
+
 ## Multi-objekt-export till 3MF + Läskmärke med text neråt — 2026-12-06 (0.9.9.80.267)
 
 - `Exporter.export_all_to_3mf` (`omacad/io/exporter.py`), `on_export_all_3mf` (`omacad/ui/controllers/file_session.py`) och `File → Export All as 3MF…` (`omacad/ui/controllers/menu_setup.py`): exporterar varje synlig kropp som ett eget namngivet `<object>`/`<item>` i `.3mf`, så flerfärgs- och flerkroppsmodeller öppnas som separata objekt direkt i Bambu Studio utan att behöva "Split to Objects". Regression: `tests/test_export_3mf.py`.
