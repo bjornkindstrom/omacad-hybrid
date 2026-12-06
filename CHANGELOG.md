@@ -1,4 +1,9 @@
-# Hybrid-experiment — 0.9.9.80.266
+# Hybrid-experiment — 0.9.9.80.267
+
+## 0.9.9.80.267 - 2026-12-06
+
+### Added
+- `File → Export All as 3MF…` (`Exporter.export_all_to_3mf`) exports all visible bodies as separate named objects in a `.3mf` package so multi-body/multi-color models open directly as separate objects in slicers like Bambu Studio without splitting.
 
 ## 0.9.9.80.266 - 2026-11-29
 

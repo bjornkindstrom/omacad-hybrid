@@ -1,3 +1,8 @@
+## Multi-objekt-export till 3MF + Läskmärke med text neråt — 2026-12-06 (0.9.9.80.267)
+
+- `Exporter.export_all_to_3mf` (`omacad/io/exporter.py`), `on_export_all_3mf` (`omacad/ui/controllers/file_session.py`) och `File → Export All as 3MF…` (`omacad/ui/controllers/menu_setup.py`): exporterar varje synlig kropp som ett eget namngivet `<object>`/`<item>` i `.3mf`, så flerfärgs- och flerkroppsmodeller öppnas som separata objekt direkt i Bambu Studio utan att behöva "Split to Objects". Regression: `tests/test_export_3mf.py`.
+- `~/.config/omacad/scripts/drink_marker.py`: i `Platt (utskrift)` (och `include_clip=False`) med `Infälld (plan yta)` placeras `Text` spegelvänd neråt mot byggplattan (`z = 0..text_depth`).
+
 ## Läskmärke: snäpp-klick i ramen och flera namn — 2026-12-06 (rapport 20261206-183353)
 
 - Bara användarskriptet `~/.config/omacad/scripts/drink_marker.py` (backup `.bak-20261206`), ingen appkod.

@@ -101,6 +101,63 @@ class Exporter:
         return True
 
     @staticmethod
+    def export_all_to_3mf(doc: Document, filepath: str) -> bool:
+        """Exports all visible bodies as separate named objects in a 3MF package."""
+        from xml.sax.saxutils import escape
+
+        doc = Exporter.exact_document(doc)
+        visible_bodies = [
+            b for b in doc.bodies.values()
+            if b.visible and b.render_mesh and len(b.render_mesh.vertices) > 0
+        ]
+        if not visible_bodies:
+            return False
+
+        parts = [
+            '<?xml version="1.0" encoding="UTF-8"?>\n'
+            '<model unit="millimeter" xml:lang="en-US" '
+            'xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02">\n'
+            '  <resources>\n'
+        ]
+        build_items = []
+        for idx, b in enumerate(visible_bodies, start=1):
+            m = b.manifold.to_mesh()
+            verts = m.vert_properties[:, :3]
+            tris = m.tri_verts
+            name_attr = escape(b.name or f"Body {idx}", {'"': "&quot;"})
+            parts.append(f'    <object id="{idx}" name="{name_attr}" type="model">\n      <mesh>\n        <vertices>\n')
+            parts.extend(f'          <vertex x="{v[0]:.6f}" y="{v[1]:.6f}" z="{v[2]:.6f}"/>\n' for v in verts)
+            parts.append('        </vertices>\n        <triangles>\n')
+            parts.extend(f'          <triangle v1="{int(t[0])}" v2="{int(t[1])}" v3="{int(t[2])}"/>\n' for t in tris)
+            parts.append('        </triangles>\n      </mesh>\n    </object>\n')
+            build_items.append(f'    <item objectid="{idx}"/>\n')
+
+        parts.append('  </resources>\n  <build>\n')
+        parts.extend(build_items)
+        parts.append('  </build>\n</model>\n')
+
+        content_types = (
+            '<?xml version="1.0" encoding="UTF-8"?>\n'
+            '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">\n'
+            '  <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>\n'
+            '  <Default Extension="model" ContentType="application/vnd.ms-package.3dmanufacturing-3dmodel+xml"/>\n'
+            '</Types>\n'
+        )
+        rels = (
+            '<?xml version="1.0" encoding="UTF-8"?>\n'
+            '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">\n'
+            '  <Relationship Target="/3D/3dmodel.model" Id="rel0" '
+            'Type="http://schemas.microsoft.com/3dmanufacturing/2015/06/3dmodel"/>\n'
+            '</Relationships>\n'
+        )
+
+        with zipfile.ZipFile(filepath, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+            zf.writestr("[Content_Types].xml", content_types)
+            zf.writestr("_rels/.rels", rels)
+            zf.writestr("3D/3dmodel.model", "".join(parts))
+        return True
+
+    @staticmethod
     def _mesh_to_step(body_tuples: List[Tuple[str, np.ndarray, np.ndarray]], filepath: str, title: str = "Omacad Model") -> bool:
         """
         Exports triangle meshes as standard ISO 10303-21 AP214 STEP Faceted B-Rep solids.
@@ -366,6 +423,58 @@ class Exporter:
                             imported_bodies.append(body)
 
             return imported_bodies
+
+    @staticmethod
+    def import_glb(filepath: str, doc: Document, unit: str = "mm") -> List[Body]:
+        """Imports a GLB or glTF file as one or more mesh bodies with timeline history.
+
+        `unit` may be ``"mm"`` (1:1) or ``"meter"`` (scales coordinates by 1000).
+        """
+        scales = {"mm": 1.0, "meter": 1000.0}
+        if unit not in scales:
+            raise ValueError(f"Unsupported GLB/glTF unit {unit!r}; expected 'mm' or 'meter'.")
+        scale = scales[unit]
+        from pathlib import Path
+        import trimesh
+
+        loaded = trimesh.load(filepath)
+        meshes = []
+        if isinstance(loaded, trimesh.Scene):
+            for node_name in loaded.graph.nodes_geometry:
+                transform, geom_name = loaded.graph[node_name]
+                geom = loaded.geometry.get(geom_name)
+                if not isinstance(geom, trimesh.Trimesh) or len(geom.vertices) == 0 or len(geom.faces) == 0:
+                    continue
+                verts = trimesh.transform_points(geom.vertices, transform) * scale
+                tris = np.asarray(geom.faces, dtype=int)
+                label = str(node_name or geom_name or Path(filepath).stem)
+                if len(loaded.graph.nodes_geometry) == 1 and label.startswith("geometry_"):
+                    label = Path(filepath).stem
+                meshes.append((label, verts, tris))
+        elif isinstance(loaded, trimesh.Trimesh):
+            if len(loaded.vertices) > 0 and len(loaded.faces) > 0:
+                verts = np.asarray(loaded.vertices, dtype=float) * scale
+                tris = np.asarray(loaded.faces, dtype=int)
+                meshes.append((Path(filepath).stem, verts, tris))
+
+        imported_bodies = []
+        for label, verts, tris in meshes:
+            feat = doc.import_mesh(label, verts.tolist(), tris.tolist(), source_file=filepath)
+            body = doc.bodies.get(feat.created_body_id)
+            if body:
+                imported_bodies.append(body)
+        return imported_bodies
+
+    @staticmethod
+    def import_mesh_file(filepath: str, doc: Document, unit: str = "mm") -> List[Body]:
+        """Imports a 3MF, GLB, or glTF mesh file into `doc`."""
+        from pathlib import Path
+        ext = Path(filepath).suffix.lower()
+        if ext == ".3mf":
+            return Exporter.import_3mf(filepath, doc)
+        if ext in (".glb", ".gltf"):
+            return Exporter.import_glb(filepath, doc, unit=unit)
+        raise ValueError(f"Unsupported mesh format: {ext or filepath}")
 
     @staticmethod
     def import_svg_to_sketch(filepath: str, doc: Document, plane_name: str = "XY",

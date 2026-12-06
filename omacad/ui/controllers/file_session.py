@@ -336,6 +336,20 @@ class FileSessionMixin:
                 QMessageBox.information(self, "Export STL", f"Successfully exported STL to:\n{filepath}")
                 self.status_label.setText(f"Exported STL to {filepath}")
 
+    def on_export_all_3mf(self):
+        if not self.doc.bodies:
+            QMessageBox.information(self, "Export 3MF", "No bodies to export.")
+            return
+
+        filepath, _ = QFileDialog.getSaveFileName(self, "Export All Bodies to 3MF", "", "3MF Files (*.3mf)")
+        if filepath:
+            if not filepath.lower().endswith(".3mf"):
+                filepath += ".3mf"
+            ok = busy.run("Exporting 3MF…", lambda: Exporter.export_all_to_3mf(self.doc, filepath))
+            if ok:
+                QMessageBox.information(self, "Export 3MF", f"Successfully exported 3MF to:\n{filepath}")
+                self.status_label.setText(f"Exported 3MF to {filepath}")
+
     def export_single_body_stl(self, body_id: str):
         body = self.doc.bodies.get(body_id)
         if not body:
@@ -363,17 +377,38 @@ class FileSessionMixin:
             QMessageBox.critical(self, "Import Failed", f"Could not import {filepath}:\n{e}")
 
     def on_import_3mf(self):
-        filepath, _ = QFileDialog.getOpenFileName(self, "Import 3MF Model", "", "3MF Files (*.3mf)")
+        filepath, _ = QFileDialog.getOpenFileName(
+            self,
+            "Import 3D Mesh",
+            "",
+            "3D Mesh Files (*.3mf *.glb *.gltf);;3MF Files (*.3mf);;GLB / glTF Files (*.glb *.gltf)",
+        )
         if not filepath:
             return
+        unit = "mm"
+        if Path(filepath).suffix.lower() in (".glb", ".gltf"):
+            from PySide6.QtWidgets import QInputDialog
+            choice, ok = QInputDialog.getItem(
+                self,
+                "GLB / glTF Units",
+                "Units in this file:",
+                ["Millimetres (1:1)", "Metres (× 1000)"],
+                0,
+                False,
+            )
+            if not ok:
+                return
+            unit = "meter" if choice.startswith("Metres") else "mm"
         try:
-            bodies = Exporter.import_3mf(filepath, self.doc)
+            bodies = Exporter.import_mesh_file(filepath, self.doc, unit=unit)
             if bodies:
                 self.viewport.zoom_fit()
+                self.viewport.update()
                 names = ", ".join(b.name for b in bodies)
-                self.status_label.setText(f"Imported {len(bodies)} body(s) from {Path(filepath).name}: {names}")
+                note = " (open surface mesh)" if any(b.manifold.is_empty() for b in bodies) else ""
+                self.status_label.setText(f"Imported {len(bodies)} body(s) from {Path(filepath).name}: {names}{note}")
             else:
-                QMessageBox.warning(self, "Import 3MF", "No 3D meshes found in 3MF archive.")
+                QMessageBox.warning(self, "Import Mesh", "No 3D meshes found in file.")
         except Exception as e:
             QMessageBox.critical(self, "Import Failed", f"Could not import {filepath}:\n{e}")
 

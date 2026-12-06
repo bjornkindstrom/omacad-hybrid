@@ -46,7 +46,7 @@ class MenuSetupMixin:
         act_import_svg.triggered.connect(self.on_import_svg)
         menu_file.addAction(act_import_svg)
 
-        act_import_3mf = QAction("Import 3MF…", self)
+        act_import_3mf = QAction("Import Mesh (3MF / GLB)…", self)
         act_import_3mf.triggered.connect(self.on_import_3mf)
         menu_file.addAction(act_import_3mf)
 
@@ -55,6 +55,10 @@ class MenuSetupMixin:
         act_export_stl = QAction("Export All as STL…", self)
         act_export_stl.triggered.connect(self.on_export_all_stl)
         menu_file.addAction(act_export_stl)
+
+        act_export_3mf = QAction("Export All as 3MF…", self)
+        act_export_3mf.triggered.connect(self.on_export_all_3mf)
+        menu_file.addAction(act_export_3mf)
 
         act_export_step = QAction("Export All as STEP…", self)
         act_export_step.triggered.connect(self.on_export_all_step)
@@ -175,7 +179,7 @@ class MenuSetupMixin:
         # Icons for the other menu entries (the commands have theirs); drawn from emoji at a size the menu font can't give
         icons = {
             "New Design": "📄", "Open Project": "📂", "Save Project As": "💾", "Save Project": "💾", "Export All as STL": "📤",
-            "Export All as STEP": "📤", "Import 3MF": "📥", "Exit": "🚪", "Undo": "↩️", "Redo": "↪️", "Fit View": "🔲",
+            "Export All as STEP": "📤", "Import Mesh (3MF / GLB)": "📥", "Import 3MF": "📥", "Exit": "🚪", "Undo": "↩️", "Redo": "↪️", "Fit View": "🔲",
             "Toggle Ground Grid": "📐", "Toggle Feature Edges": "🔳", "About": "ℹ️", "Settings": "⚙️",
         }
         studio_names = {"Fit View": "fit", "Toggle Ground Grid": "grid"}   # their emoji means something else in Studio
