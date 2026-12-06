@@ -1,3 +1,9 @@
+## Kortbricka (undersides-snäpp): hexagon-snäpptapp och hexagonhål vid solida väggar — 2026-12-06 (rapport 20261206-204332)
+
+- Bara användarskriptet `~/.config/omacad/scripts/card_tray_kit_v1_2_hinge_nu_vill_jag.py` (backup `.bak-20261206`), ingen appkod.
+- **Orsak**: När `pattern == "Inget"` (solida väggar) föll `_build_under_snap_pegs` ner i `else:`-grenen och byggde en rund snäpptapp, `floor_plate_cs` skar ett runt hål i `Botten` (`CrossSection.circle`), och `_solid_fold_reliefs` använde `JoinType.Round` vid projektion av urtagen i `Vänster sida`/`Höger sida`.
+- **Fix**: `_build_under_snap_pegs` bygger nu hexagon-snäpptapp även för `pattern == "Inget"`, `floor_plate_cs` skär matchande hexagonhål i `Botten`, och `_solid_fold_reliefs` använder `m3d.JoinType.Miter` så att alla snäpphål i `Botten`, `Vänster sida` och `Höger sida` får skarpa hexagonhörn som låser ihop utan att kunna vrida sig. Kontroll: `--check-script` (`RESULT: OK`), kollisionskontroll för alla 4 mönster × 1–2 tappar samt offscreen-rendering i `Viewport3D` verifierad.
+
 ## Läskmärke: grövre klämvägg bakom gångjärnsurtaget — 2026-12-06 (rapport 20261206-194358)
 
 - Bara användarskriptet `~/.config/omacad/scripts/drink_marker.py` (backup `.bak-20261206-2`), ingen appkod.
