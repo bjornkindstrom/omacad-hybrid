@@ -1,3 +1,8 @@
+## Väderstad-lykta: snöflingelyktan med utskuren logga — 2026-12-10 (rapport 20261210-212219)
+
+- Bara nytt användarskript `~/.config/omacad/scripts/vaderstad_lykta_platt.py` (kopia av `snoflinga_lykta_platt.py`), ingen appkod.
+- `logo_medallion` ersätter snöflingan i medaljongen med en tvärgående platta där `logo_text` (standard `VÄDERSTAD`, fet kursiv via `QPainterPath.addText`) skärs ut som ljusstencil; `_stencil` skär en brygga från varje bokstavsöga rakt ner genom bokstavens egen nederdel (inte genom hela höjden, annars klipps Ä-prickarna). `logo_panels` = `Alla paneler` / `Varannan (snöflinga emellan)` / `En panel`, `logo_height` krymps tills texten ryms. Ingen loggfil fanns på datorn, så det är ordmärket i ett standardtypsnitt, inte den officiella loggan. Kontroll: `--check-script` OK, 6 fall (platt/monterad, 60–150 mm, 1–2 delar, alla lägen) utan lösa bitar och `0 mm³` överlapp monterad.
+
 ## Star Brackets (script): kopplad spets- och dalvinkel — 2026-12-10 (rapport 20261210-195847, 0.9.9.80.268)
 
 - **Orsak**: `omacad/scripting/examples/star_brackets.py` (och användarens kopia `~/.config/omacad/scripts/star_brackets.py`) saknade koppling mellan `outer_angle` och `inner_angle`, så när den ena ändrades stod den andra kvar och stavarna hamnade snett mot beslaget.
