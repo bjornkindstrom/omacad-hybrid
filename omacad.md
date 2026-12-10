@@ -1,7 +1,9 @@
-## Väderstad-lykta: snöflingelyktan med utskuren logga — 2026-12-10 (rapport 20261210-212219)
+## Väderstad-lykta: snöflingelyktan med Väderstad-loggan — 2026-12-10 (rapport 20261210-212219)
 
 - Bara nytt användarskript `~/.config/omacad/scripts/vaderstad_lykta_platt.py` (kopia av `snoflinga_lykta_platt.py`), ingen appkod.
-- `logo_medallion` ersätter snöflingan i medaljongen med en tvärgående platta där `logo_text` (standard `VÄDERSTAD`, fet kursiv via `QPainterPath.addText`) skärs ut som ljusstencil; `_stencil` skär en brygga från varje bokstavsöga rakt ner genom bokstavens egen nederdel (inte genom hela höjden, annars klipps Ä-prickarna). `logo_panels` = `Alla paneler` / `Varannan (snöflinga emellan)` / `En panel`, `logo_height` krymps tills texten ryms. Ingen loggfil fanns på datorn, så det är ordmärket i ett standardtypsnitt, inte den officiella loggan. Kontroll: `--check-script` OK, 6 fall (platt/monterad, 60–150 mm, 1–2 delar, alla lägen) utan lösa bitar och `0 mm³` överlapp monterad.
+- Loggan hämtad från `media.vaderstad.com/assets/Vaderstad_logo_RGB.png` (500×82 PNG, ingen SVG/EPS publikt), uppskalad 8× med `magick` och spårad med `potrace -b geojson` till `LOGO_YELLOW` (gula delar: ovalens linje + ränder, bokstäver, Ä-prickar; ® borttaget) och `LOGO_SHAPE` (siluett), höjd 1, inbäddade som literaler sist i skriptet. Mask för gult = R·alfa.
+- `brand_logo` lägger loggan tvärs över hela fönstret (ränderna går in i ramen): platta = siluetten + `max(0,8, 0,35·rib)` mm, öppningar = gult + 0,12 mm (tunna linjer blir ≥ ~0,6 mm). `_bridge_islands` kopplar varje lös ö (ovalens insida, bokstavsögon) med en lodrät brygga från öns lägsta punkt ner till första material under, så det blir en enda brygga i ovalens nederkant i stället för en per bokstav. `logo = "Egen text"` behåller textstencilen (`logo_medallion`, `_stencil`: brygga bara nedåt från ögat, annars klipps Ä-prickarna). `logo_panels` = alla / varannan / en panel.
+- Kontroll: `--check-script` OK, 9 fall (platt/monterad, 60–225 mm, 1–3 delar, alla lägen, egen text) utan lösa bitar och `0 mm³` överlapp monterad.
 
 ## Star Brackets (script): kopplad spets- och dalvinkel — 2026-12-10 (rapport 20261210-195847, 0.9.9.80.268)
 
