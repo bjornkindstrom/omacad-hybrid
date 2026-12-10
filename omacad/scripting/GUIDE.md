@@ -147,9 +147,11 @@ all copies in one sketch is simpler and more predictable – prefer that for hol
 ### Solids built in code (manifold3d)
 
 For shapes the sketch tools can't make (threads, lattices, swept meshes, complex brackets), build a
-`manifold3d.Manifold` yourself and add it with `ctx.solid(shape, name=None, lid=False)` → `Body` (one timeline step;
-the shape is stored as a mesh, so change it by running the script again). `name` defaults to `ctx.name`; `lid=True`
-lets the Lids button in the view hide it. Useful manifold3d calls: `m3d.Manifold.cube((x, y, z), center=False)`,
+`manifold3d.Manifold` yourself and add it with `ctx.solid(shape, name=None, lid=False, part_of=None, color=None)` →
+`Body` (one timeline step; the shape is stored as a mesh, so change it by running the script again). `name` defaults
+to `ctx.name`; `lid=True` lets the Lids button in the view hide it; `part_of=body` makes it a part of that body's
+object in the 3MF export (one object with several parts, e.g. a second colour that fills cut-outs in the first);
+`color=(r, g, b)` (0..1) shows it in that colour. Useful manifold3d calls: `m3d.Manifold.cube((x, y, z), center=False)`,
 `m3d.Manifold.cylinder(height, r_bottom, r_top, circular_segments=ctx.circle_segments)`,
 `m3d.Manifold.sphere(r, circular_segments=ctx.sphere_segments)`, `m3d.Manifold.extrude(m3d.CrossSection([pts]),
 height, twist_degrees=..., scale_top=(sx, sy))`, `m3d.Manifold.revolve(m3d.CrossSection([pts]), circular_segments=...)`

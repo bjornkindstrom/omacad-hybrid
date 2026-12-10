@@ -169,6 +169,9 @@ class Document(SketchReferenceMixin):
         self.object_groups: List[dict] = []
         # Lid bodies (can be quickly hidden/shown in viewport HUD) (Björn #151)
         self.lids: set = set()
+        # Bodies printed as parts of another body's object (e.g. a yellow inlay in a black film): part id -> main id.
+        # 3MF export writes the main body and its parts as one object with one component per body.
+        self.print_parts: Dict[str, str] = {}
 
         # Active sketch when in Sketch Mode
         self.active_sketch: Optional[Sketch] = None
@@ -2717,6 +2720,7 @@ class Document(SketchReferenceMixin):
             self.bodies.pop(bid, None)
             self.body_colors.pop(bid, None)
             self.lids.discard(bid)
+            self.print_parts.pop(bid, None)
             self.construction_bodies.discard(bid)
         for oid in doomed_oids:
             self.object_history.objects.pop(oid, None)

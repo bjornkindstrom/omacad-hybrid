@@ -30,3 +30,64 @@ def test_export_all_to_3mf_writes_separate_named_objects_and_roundtrips(tmp_path
     assert [b.name for b in imported] == ["Namnbricka", "Text"]
     assert abs(imported[0].manifold.volume() - b1.manifold.volume()) < 1e-3
     assert abs(imported[1].manifold.volume() - b2.manifold.volume()) < 1e-3
+
+
+def test_body_with_print_parts_exports_as_one_object_with_named_parts_and_filament_slots(tmp_path: Path):
+    """A yellow inlay (part_of the black film) must load in Bambu Studio as one object with two parts:
+    a component object in 3dmodel.model plus part names and filament slots in Metadata/model_settings.config."""
+    import manifold3d as m3d
+    from omacad.scripting.api import ScriptContext
+
+    doc = Document()
+    ctx = ScriptContext(doc, name="Lykta")
+    film = ctx.solid(m3d.Manifold.cube((20, 10, 1)) - m3d.Manifold.cube((4, 4, 1)).translate((8, 3, 0)),
+                     "Lykta film", color=(0.08, 0.08, 0.08))
+    ctx.solid(m3d.Manifold.cube((4, 4, 1)).translate((8, 3, 0)), "Lykta gul", part_of=film, color=(1, 0.8, 0.03))
+    ctx.solid(m3d.Manifold.cube((5, 5, 5)).translate((40, 0, 0)), "Lykta botten")
+    gul_id = next(b.body_id for b in doc.bodies.values() if b.name == "Lykta gul")
+    assert doc.print_parts == {gul_id: film.id}
+    assert doc.body_colors[gul_id][:3] == [1.0, 0.8, 0.03]
+
+    out = tmp_path / "lykta.3mf"
+    assert Exporter.export_all_to_3mf(doc, str(out)) is True
+    ns = {"m": "http://schemas.microsoft.com/3dmanufacturing/core/2015/02"}
+    with zipfile.ZipFile(out) as zf:
+        model = ET.fromstring(zf.read("3D/3dmodel.model"))
+        cfg = ET.fromstring(zf.read("Metadata/model_settings.config"))
+    objs = {o.attrib["id"]: o for o in model.findall(".//m:object", ns)}
+    items = [i.attrib["objectid"] for i in model.findall(".//m:build/m:item", ns)]
+    assert len(items) == 2                                    # film+gul as one object, botten on its own
+    assembly = objs[items[0]]
+    comps = [c.attrib["objectid"] for c in assembly.findall(".//m:component", ns)]
+    assert assembly.attrib["name"] == "Lykta film"
+    assert [objs[c].attrib["name"] for c in comps] == ["Lykta film", "Lykta gul"]
+    (obj,) = cfg.findall("object")
+    assert obj.attrib["id"] == items[0]
+    parts = [(p.attrib["id"], {m.attrib["key"]: m.attrib["value"] for m in p.findall("metadata")})
+             for p in obj.findall("part")]
+    assert parts == [(comps[0], {"name": "Lykta film", "extruder": "1"}),
+                     (comps[1], {"name": "Lykta gul", "extruder": "2"})]
+
+    # the link survives saving; re-importing gives the two meshes back as bodies
+    data = Exporter.document_to_dict(doc)
+    assert data["print_parts"] == {gul_id: film.id}
+    doc2 = Document()
+    Exporter.apply_dict(doc2, data)
+    assert doc2.print_parts == {gul_id: film.id}
+    names = [b.name for b in Exporter.import_3mf(str(out), Document())]
+    assert names == ["Lykta film", "Lykta gul", "Lykta botten"]
+
+
+def test_part_whose_main_body_is_hidden_exports_as_its_own_object(tmp_path: Path):
+    doc = Document()
+    a = doc.add_box(10.0, 10.0, 1.0, name="Film")
+    b = doc.add_box(2.0, 2.0, 1.0, name="Gul")
+    doc.print_parts[b.body_id] = a.body_id
+    a.visible = False
+    out = tmp_path / "part.3mf"
+    assert Exporter.export_all_to_3mf(doc, str(out)) is True
+    with zipfile.ZipFile(out) as zf:
+        assert "Metadata/model_settings.config" not in zf.namelist()
+        model = ET.fromstring(zf.read("3D/3dmodel.model"))
+    ns = {"m": "http://schemas.microsoft.com/3dmanufacturing/core/2015/02"}
+    assert [o.attrib["name"] for o in model.findall(".//m:object", ns)] == ["Gul"]

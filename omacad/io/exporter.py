@@ -7,7 +7,7 @@ import json
 import os
 import zipfile
 import xml.etree.ElementTree as ET
-from typing import Optional, List, Tuple
+from typing import Dict, Optional, List, Tuple
 import numpy as np
 import trimesh
 from omacad.model.document import Document, Parameter, default_origin_vis
@@ -101,8 +101,29 @@ class Exporter:
         return True
 
     @staticmethod
+    def print_objects(doc: Document, bodies) -> List[Tuple[str, list]]:
+        """Groups bodies into print objects: a body listed in doc.print_parts joins its main body's object (when that
+        is exported too), so e.g. a black film and its yellow inlay load as one object with two parts in a slicer."""
+        by_id = {b.body_id: b for b in bodies}
+        parts_of = getattr(doc, "print_parts", {}) or {}
+
+        def root(bid):
+            seen = set()
+            while bid in parts_of and parts_of[bid] in by_id and bid not in seen:
+                seen.add(bid)
+                bid = parts_of[bid]
+            return bid
+
+        groups: Dict[str, list] = {}
+        for b in bodies:
+            groups.setdefault(root(b.body_id), []).append(b)
+        return [(by_id[rid].name, sorted(members, key=lambda b: b.body_id != rid)) for rid, members in groups.items()]
+
+    @staticmethod
     def export_all_to_3mf(doc: Document, filepath: str) -> bool:
-        """Exports all visible bodies as separate named objects in a 3MF package."""
+        """Exports all visible bodies as named objects in a 3MF package. A body with parts (doc.print_parts) becomes
+        one object whose components are the body and its parts (Bambu Studio/PrusaSlicer: one object, several parts,
+        each part can get its own filament)."""
         from xml.sax.saxutils import escape
 
         doc = Exporter.exact_document(doc)
@@ -113,6 +134,9 @@ class Exporter:
         if not visible_bodies:
             return False
 
+        def attr(text):
+            return escape(text, {'"': "&quot;"})
+
         parts = [
             '<?xml version="1.0" encoding="UTF-8"?>\n'
             '<model unit="millimeter" xml:lang="en-US" '
@@ -120,17 +144,37 @@ class Exporter:
             '  <resources>\n'
         ]
         build_items = []
-        for idx, b in enumerate(visible_bodies, start=1):
-            m = b.manifold.to_mesh()
-            verts = m.vert_properties[:, :3]
-            tris = m.tri_verts
-            name_attr = escape(b.name or f"Body {idx}", {'"': "&quot;"})
-            parts.append(f'    <object id="{idx}" name="{name_attr}" type="model">\n      <mesh>\n        <vertices>\n')
-            parts.extend(f'          <vertex x="{v[0]:.6f}" y="{v[1]:.6f}" z="{v[2]:.6f}"/>\n' for v in verts)
-            parts.append('        </vertices>\n        <triangles>\n')
-            parts.extend(f'          <triangle v1="{int(t[0])}" v2="{int(t[1])}" v3="{int(t[2])}"/>\n' for t in tris)
-            parts.append('        </triangles>\n      </mesh>\n    </object>\n')
-            build_items.append(f'    <item objectid="{idx}"/>\n')
+        settings = []   # Bambu Studio's per-object settings: part names and filament slot (main 1, parts 2, 3 ...)
+        next_id = 1
+        for idx, (name, members) in enumerate(Exporter.print_objects(doc, visible_bodies), start=1):
+            mesh_ids = []
+            for b in members:
+                m = b.manifold.to_mesh()
+                verts = m.vert_properties[:, :3]
+                tris = m.tri_verts
+                oid, next_id = next_id, next_id + 1
+                mesh_ids.append(oid)
+                parts.append(f'    <object id="{oid}" name="{attr(b.name or f"Body {idx}")}" type="model">\n'
+                             '      <mesh>\n        <vertices>\n')
+                parts.extend(f'          <vertex x="{v[0]:.6f}" y="{v[1]:.6f}" z="{v[2]:.6f}"/>\n' for v in verts)
+                parts.append('        </vertices>\n        <triangles>\n')
+                parts.extend(f'          <triangle v1="{int(t[0])}" v2="{int(t[1])}" v3="{int(t[2])}"/>\n' for t in tris)
+                parts.append('        </triangles>\n      </mesh>\n    </object>\n')
+            if len(mesh_ids) == 1:
+                build_items.append(f'    <item objectid="{mesh_ids[0]}"/>\n')
+                continue
+            oid, next_id = next_id, next_id + 1
+            settings.append(f'  <object id="{oid}">\n    <metadata key="name" value="{attr(name or f"Body {idx}")}"/>\n'
+                            '    <metadata key="extruder" value="1"/>\n')
+            for slot, (mid, b) in enumerate(zip(mesh_ids, members), start=1):
+                settings.append(f'    <part id="{mid}" subtype="normal_part">\n'
+                                f'      <metadata key="name" value="{attr(b.name or f"Body {idx}")}"/>\n'
+                                f'      <metadata key="extruder" value="{slot}"/>\n    </part>\n')
+            settings.append('  </object>\n')
+            parts.append(f'    <object id="{oid}" name="{attr(name or f"Body {idx}")}" type="model">\n      <components>\n')
+            parts.extend(f'        <component objectid="{mid}"/>\n' for mid in mesh_ids)
+            parts.append('      </components>\n    </object>\n')
+            build_items.append(f'    <item objectid="{oid}"/>\n')
 
         parts.append('  </resources>\n  <build>\n')
         parts.extend(build_items)
@@ -155,6 +199,9 @@ class Exporter:
             zf.writestr("[Content_Types].xml", content_types)
             zf.writestr("_rels/.rels", rels)
             zf.writestr("3D/3dmodel.model", "".join(parts))
+            if settings:
+                zf.writestr("Metadata/model_settings.config",
+                            '<?xml version="1.0" encoding="UTF-8"?>\n<config>\n' + "".join(settings) + '</config>\n')
         return True
 
     @staticmethod
@@ -386,41 +433,51 @@ class Exporter:
 
                     objects_map[oid] = (oname, verts, tris)
 
-                # Check build items with optional affine transforms
+                # Components: an object made of other objects (e.g. a two-colour print object), with transforms
+                components = {}
+                for obj in objs:
+                    comps = obj.findall("./m:components/m:component", ns) or obj.findall("./components/component")
+                    if comps:
+                        components[obj.attrib.get("id")] = [(c.attrib.get("objectid"), c.attrib.get("transform"))
+                                                           for c in comps]
+
+                def matrix(t_str, oname):
+                    """3MF transform (row vectors: p' = p * M) as a 4x4 matrix; identity when missing/unreadable."""
+                    m = np.eye(4)
+                    if t_str:
+                        try:
+                            t_vals = [float(v) for v in t_str.strip().split()]
+                            if len(t_vals) == 12:
+                                m[:3, :3] = np.array(t_vals[:9]).reshape(3, 3)
+                                m[3, :3] = np.array(t_vals[9:]) * scale
+                        except ValueError as e:
+                            applog.log("ERROR", f"3MF {oname}: unreadable transform {t_str!r} ({e}); imported untransformed")
+                    return m
+
+                def meshes(oid, m, depth=0):
+                    """(name, verts, tris) of every mesh under object `oid`, placed with the combined transform."""
+                    if oid in objects_map:
+                        oname, verts, tris = objects_map[oid]
+                        return [(oname, verts @ m[:3, :3] + m[3, :3], tris)]
+                    out = []
+                    for cid, t_str in components.get(oid, []) if depth < 16 else []:
+                        out += meshes(cid, matrix(t_str, cid) @ m, depth + 1)
+                    return out
+
                 build_items = tree.findall(".//m:build/m:item", ns) or tree.findall(".//build/item")
                 if build_items:
+                    placed = []
                     for item in build_items:
                         oid = item.attrib.get("objectid")
-                        if oid not in objects_map:
-                            continue
-                        oname, verts, tris = objects_map[oid]
-                        # Apply transform if present
-                        t_str = item.attrib.get("transform")
-                        if t_str:
-                            try:
-                                t_vals = [float(v) for v in t_str.strip().split()]
-                                if len(t_vals) == 12:
-                                    rot = np.array([
-                                        [t_vals[0], t_vals[1], t_vals[2]],
-                                        [t_vals[3], t_vals[4], t_vals[5]],
-                                        [t_vals[6], t_vals[7], t_vals[8]],
-                                    ])
-                                    trans = np.array([t_vals[9] * scale, t_vals[10] * scale, t_vals[11] * scale])
-                                    verts = verts @ rot + trans     # 3MF uses row vectors: p' = p * M
-                            except ValueError as e:
-                                applog.log("ERROR", f"3MF {oname}: unreadable transform {t_str!r} ({e}); imported untransformed")
-
-                        feat = doc.import_mesh(oname, verts.tolist(), tris.tolist(), source_file=filepath)
-                        body = doc.bodies.get(feat.created_body_id)
-                        if body:
-                            imported_bodies.append(body)
+                        placed += meshes(oid, matrix(item.attrib.get("transform"), oid))
                 else:
-                    # No build items: import all resource objects directly
-                    for oname, verts, tris in objects_map.values():
-                        feat = doc.import_mesh(oname, verts.tolist(), tris.tolist(), source_file=filepath)
-                        body = doc.bodies.get(feat.created_body_id)
-                        if body:
-                            imported_bodies.append(body)
+                    # No build items: import all mesh objects directly
+                    placed = list(objects_map.values())
+                for oname, verts, tris in placed:
+                    feat = doc.import_mesh(oname, verts.tolist(), tris.tolist(), source_file=filepath)
+                    body = doc.bodies.get(feat.created_body_id)
+                    if body:
+                        imported_bodies.append(body)
 
             return imported_bodies
 
@@ -533,6 +590,7 @@ class Exporter:
                 for g in getattr(doc, "object_groups", [])
             ],
             "lids": sorted(getattr(doc, "lids", ())),
+            **({"print_parts": dict(doc.print_parts)} if getattr(doc, "print_parts", None) else {}),
             "curve_segments": quality.circle_segments(),   # how finely circles were cut when profiles were numbered
         }
 
@@ -634,6 +692,7 @@ class Exporter:
             for g in data.get("object_groups", []) if g.get("id") and g.get("name")
         ]
         doc.lids = set(data.get("lids", []))
+        doc.print_parts = {str(k): str(v) for k, v in data.get("print_parts", {}).items()}
 
         # Load sketches
         for s_data in data.get("sketches", []):

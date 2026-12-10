@@ -1,4 +1,12 @@
-# Hybrid-experiment — 0.9.9.80.268
+# Hybrid-experiment — 0.9.9.80.269
+
+## 0.9.9.80.269 - 2026-12-10
+
+### Added
+- Multi-part print objects: `doc.print_parts` (part body → main body, saved in `.omacad`) and `ctx.solid(..., part_of=body, color=(r, g, b))` in the script API. `Export All as 3MF` writes a body and its parts as one object built from components plus `Metadata/model_settings.config` with part names and filament slots (main part 1, extra parts 2, 3 …), so e.g. a black film with a yellow inlay loads in Bambu Studio as one object with two parts on two filaments (verified with Bambu Studio's CLI).
+
+### Fixed
+- `Exporter.import_3mf` follows `<components>` (with their transforms) instead of dropping objects that are only reachable through a component object.
 
 ## 0.9.9.80.268 - 2026-12-10
 

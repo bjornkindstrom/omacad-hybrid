@@ -621,9 +621,12 @@ class ScriptContext:
         return Body(self, body_id, step)
 
     # ---- finished solids and groups ------------------------------------------------------------------------------
-    def solid(self, shape, name: Optional[str] = None, lid: bool = False) -> Body:
+    def solid(self, shape, name: Optional[str] = None, lid: bool = False, part_of: Optional["Body"] = None,
+              color: Optional[Sequence[float]] = None) -> Body:
         """Adds a finished manifold3d.Manifold (built by the script itself) as a body, as one timeline step.
-        `name` defaults to ctx.name. lid=True marks it as a lid (the Lids button in the view shows/hides it)."""
+        `name` defaults to ctx.name. lid=True marks it as a lid (the Lids button in the view shows/hides it).
+        part_of=<Body>: exported to 3MF as a part of that body's object (one object, several parts, e.g. a second
+        colour). color=(r, g, b) with 0..1 values shows the body in that colour."""
         import manifold3d as m3d
         if not isinstance(shape, m3d.Manifold):
             raise ScriptError(f"ctx.solid needs a manifold3d.Manifold, got {type(shape).__name__}.")
@@ -641,6 +644,15 @@ class ScriptContext:
                 self._doc.bodies[bid].is_lid = True
         if name:
             self._name_body(bid, label)
+        if part_of is not None:
+            if not isinstance(part_of, Body):
+                raise ScriptError("ctx.solid(part_of=...) needs a Body returned by ctx.solid or another ctx call.")
+            self._doc.print_parts[bid] = part_of.id
+        if color is not None:
+            rgb = [float(c) for c in color]
+            if len(rgb) not in (3, 4) or not all(0.0 <= c <= 1.0 for c in rgb):
+                raise ScriptError("ctx.solid(color=...) needs (r, g, b) with values from 0 to 1.")
+            self._doc.set_body_color(bid, rgb)
         return Body(self, bid, step)
 
     def group(self, name: str, bodies: Sequence[Body]) -> None:
