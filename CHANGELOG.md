@@ -1,4 +1,9 @@
-# Hybrid-experiment — 0.9.9.80.267
+# Hybrid-experiment — 0.9.9.80.268
+
+## 0.9.9.80.268 - 2026-12-10
+
+### Fixed
+- `Star Brackets (script)` (`omacad/scripting/examples/star_brackets.py`) now keeps `outer_angle` and `inner_angle` coupled (`inner_angle = outer_angle + 72°`) via `ctx.changed` / `ctx.adjust`, matching the built-in Star Brackets tool so the tubes always align with both bracket sockets.
 
 ## 0.9.9.80.267 - 2026-12-06
 

@@ -144,3 +144,23 @@ def test_preview_never_touches_the_model():
     assert star.volume() == pytest.approx(sum(b.manifold.volume() for b in built.bodies.values()), rel=1e-4)
     with pytest.raises(ScriptRunError):
         preview_solid(EX / "jar_with_lid.py", {"neck_diameter": 39.0})
+
+
+def test_star_brackets_script_couples_angles():
+    res1 = run_script(Document(), EX / "star_brackets.py",
+                      {"outer_angle": 40.0, "inner_angle": 108.0, "tube_length": 500.0, "assembled": True},
+                      changed="outer_angle")
+    assert res1.adjusted == {"inner_angle": 112.0}
+    assert res1.values["inner_angle"] == 112.0
+
+    doc2 = Document()
+    res2 = run_script(doc2, EX / "star_brackets.py",
+                      {"outer_angle": 36.0, "inner_angle": 100.0, "tube_length": 500.0, "assembled": True},
+                      changed="inner_angle")
+    assert res2.adjusted == {"outer_angle": 28.0}
+    assert res2.values["outer_angle"] == 28.0
+
+    built = Document()
+    built.add_star_brackets(outer_angle=28.0, inner_angle=100.0, tube_length=500.0, assembled=True)
+    for (va, ba), (vb, bb) in zip(_solids(built), _solids(doc2)):
+        assert vb == pytest.approx(va, rel=1e-5) and bb == pytest.approx(ba, abs=1e-3)

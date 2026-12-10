@@ -1,3 +1,8 @@
+## Star Brackets (script): kopplad spets- och dalvinkel — 2026-12-10 (rapport 20261210-195847, 0.9.9.80.268)
+
+- **Orsak**: `omacad/scripting/examples/star_brackets.py` (och användarens kopia `~/.config/omacad/scripts/star_brackets.py`) saknade koppling mellan `outer_angle` och `inner_angle`, så när den ena ändrades stod den andra kvar och stavarna hamnade snett mot beslaget.
+- **Fix**: `run()` i `omacad/scripting/examples/star_brackets.py` kopplar nu `inner_angle = outer_angle + 72°` åt båda håll via `ctx.changed` och `ctx.adjust` (klampad till parameterramens gränser), synkat till `~/.config/omacad/scripts/star_brackets.py`. Regression: `test_star_brackets_script_couples_angles` i `tests/test_builtin_scripts.py`.
+
 ## Stjärnkula: hel rund lampbricka ovanifrån utan ändring av halsen — 2026-12-10 (rapport 20261210-183025)
 
 - Bara användarskriptet `~/.config/omacad/scripts/stjarnkula.py`, ingen appkod.

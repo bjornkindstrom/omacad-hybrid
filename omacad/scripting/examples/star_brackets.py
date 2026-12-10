@@ -407,6 +407,17 @@ class Bracket:
 
 def run(ctx, params):
     p = dict(params)
+    changed = getattr(ctx, "changed", None)
+    adjust = getattr(ctx, "adjust", None)
+    if abs(p["inner_angle"] - (p["outer_angle"] + 72.0)) > 1e-6:
+        if changed == "inner_angle":
+            outer_val = max(10.0, min(160.0, round(p["inner_angle"] - 72.0, 2)))
+            msg = f"Point angle set to {outer_val:g}° to match valley angle ({p['inner_angle']:g}° - 72°)"
+            p["outer_angle"] = adjust("outer_angle", outer_val, msg) if adjust else outer_val
+        else:
+            inner_val = max(10.0, min(170.0, round(p["outer_angle"] + 72.0, 2)))
+            msg = f"Valley angle set to {inner_val:g}° to match point angle ({p['outer_angle']:g}° + 72°)"
+            p["inner_angle"] = adjust("inner_angle", inner_val, msg) if adjust else inner_val
     inner_s = p["tube_size"] + p["clearance"]
     span_outer = (inner_s / 2.0) / math.tan(math.radians(max(10.0, p["outer_angle"]) / 2.0)) + p["socket_depth"] + 10.0
     span_inner = (inner_s / 2.0) / math.tan(math.radians(max(10.0, p["inner_angle"]) / 2.0)) + p["socket_depth"] + 10.0
