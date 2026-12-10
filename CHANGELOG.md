@@ -1,4 +1,9 @@
-# Hybrid-experiment — 0.9.9.80.269
+# Hybrid-experiment — 0.9.9.80.270
+
+## 0.9.9.80.270 - 2026-12-10
+
+### Changed
+- `Export All as 3MF`: filament slots of multi-part objects follow body colour, so the same colour gets the same slot in every object (main colour first). Before, slots followed part order, so a film piece with only a white part put white on the yellow filament.
 
 ## 0.9.9.80.269 - 2026-12-10
 

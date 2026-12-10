@@ -123,7 +123,8 @@ class Exporter:
     def export_all_to_3mf(doc: Document, filepath: str) -> bool:
         """Exports all visible bodies as named objects in a 3MF package. A body with parts (doc.print_parts) becomes
         one object whose components are the body and its parts (Bambu Studio/PrusaSlicer: one object, several parts,
-        each part can get its own filament)."""
+        each part on its own filament). Filament slots follow body colour: the same colour gets the same slot in every
+        object, in order of first use (main body first); a part without a colour gets a slot of its own."""
         from xml.sax.saxutils import escape
 
         doc = Exporter.exact_document(doc)
@@ -144,7 +145,19 @@ class Exporter:
             '  <resources>\n'
         ]
         build_items = []
-        settings = []   # Bambu Studio's per-object settings: part names and filament slot (main 1, parts 2, 3 ...)
+        settings = []   # Bambu Studio's per-object settings: part names and filament slot per part
+        slots: Dict[object, int] = {}   # colour -> filament slot, the same over all objects (main colour first)
+        body_colors = getattr(doc, "body_colors", {}) or {}
+
+        def slot(b):
+            rgba = body_colors.get(b.body_id)
+            key = tuple(round(float(c), 3) for c in rgba[:3]) if rgba else ("default", b.body_id)
+            return slots.setdefault(key, len(slots) + 1)
+
+        for _name, members in Exporter.print_objects(doc, visible_bodies):
+            if len(members) > 1:
+                for b in members:
+                    slot(b)
         next_id = 1
         for idx, (name, members) in enumerate(Exporter.print_objects(doc, visible_bodies), start=1):
             mesh_ids = []
@@ -165,11 +178,11 @@ class Exporter:
                 continue
             oid, next_id = next_id, next_id + 1
             settings.append(f'  <object id="{oid}">\n    <metadata key="name" value="{attr(name or f"Body {idx}")}"/>\n'
-                            '    <metadata key="extruder" value="1"/>\n')
-            for slot, (mid, b) in enumerate(zip(mesh_ids, members), start=1):
+                            f'    <metadata key="extruder" value="{slot(members[0])}"/>\n')
+            for mid, b in zip(mesh_ids, members):
                 settings.append(f'    <part id="{mid}" subtype="normal_part">\n'
                                 f'      <metadata key="name" value="{attr(b.name or f"Body {idx}")}"/>\n'
-                                f'      <metadata key="extruder" value="{slot}"/>\n    </part>\n')
+                                f'      <metadata key="extruder" value="{slot(b)}"/>\n    </part>\n')
             settings.append('  </object>\n')
             parts.append(f'    <object id="{oid}" name="{attr(name or f"Body {idx}")}" type="model">\n      <components>\n')
             parts.extend(f'        <component objectid="{mid}"/>\n' for mid in mesh_ids)

@@ -91,3 +91,29 @@ def test_part_whose_main_body_is_hidden_exports_as_its_own_object(tmp_path: Path
         model = ET.fromstring(zf.read("3D/3dmodel.model"))
     ns = {"m": "http://schemas.microsoft.com/3dmanufacturing/core/2015/02"}
     assert [o.attrib["name"] for o in model.findall(".//m:object", ns)] == ["Gul"]
+
+
+def test_filament_slots_follow_colour_across_objects(tmp_path: Path):
+    """Two film pieces: the first has a yellow and a white part, the second only white. White must get the same
+    slot on both (slot order would put it on the yellow filament on the second piece)."""
+    import manifold3d as m3d
+    from omacad.scripting.api import ScriptContext
+
+    doc = Document()
+    ctx = ScriptContext(doc, name="L")
+    black, yellow, white = (0.08, 0.08, 0.08), (1, 0.8, 0.03), (0.96, 0.96, 0.94)
+    f1 = ctx.solid(m3d.Manifold.cube((10, 10, 1)), "film 1", color=black)
+    ctx.solid(m3d.Manifold.cube((2, 2, 1)).translate((10, 0, 0)), "gul 1", part_of=f1, color=yellow)
+    ctx.solid(m3d.Manifold.cube((2, 2, 1)).translate((10, 4, 0)), "vit 1", part_of=f1, color=white)
+    f2 = ctx.solid(m3d.Manifold.cube((10, 10, 1)).translate((30, 0, 0)), "film 2", color=black)
+    ctx.solid(m3d.Manifold.cube((2, 2, 1)).translate((40, 0, 0)), "vit 2", part_of=f2, color=white)
+
+    out = tmp_path / "slots.3mf"
+    assert Exporter.export_all_to_3mf(doc, str(out)) is True
+    with zipfile.ZipFile(out) as zf:
+        cfg = ET.fromstring(zf.read("Metadata/model_settings.config"))
+    slots = {}
+    for p in cfg.iter("part"):
+        meta = {m.attrib["key"]: m.attrib["value"] for m in p.findall("metadata")}
+        slots[meta["name"]] = meta["extruder"]
+    assert slots == {"film 1": "1", "gul 1": "2", "vit 1": "3", "film 2": "1", "vit 2": "3"}
