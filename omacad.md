@@ -1,3 +1,49 @@
+## Stjärnkula: hel rund lampbricka ovanifrån utan ändring av halsen — 2026-12-10 (rapport 20261210-183025)
+
+- Bara användarskriptet `~/.config/omacad/scripts/stjarnkula.py`, ingen appkod.
+- **Orsak**: `make_lamp_washer` byggde bajonettöron med `ear_mask` vid 90°/270° och `make_ledge(..., bayonet=True)` skar två 22°-urtag i halsens kant.
+- **Lösning**: `make_lamp_washer` roterar nu hela 360°-profilen (`r_wing = r_in - 0,5` med 45°-kona runt om och genomgående sladdspår till `r_wing + 2,0`) så brickan läggs i uppifrån på den obrutna 45°-kanten, och `make_ledge` återställdes utan `bayonet`-urtag (`sector` borttagen). Kontroll: `app.py --check-script` OK, kollisions- och uppifrån-nedsläppskontroll (`< 1e-6 mm3` överlapp) för `Löstagbar`/`Fast på klotet`, `250`/`90 mm` klot, med/utan sladdspår samt `Utskrift`-utläggning.
+
+## Stjärnkula: bajonett-lampbricka underifrån med vänd fas i mitthålet — 2026-12-10 (rapport 20261210-181807)
+
+- Bara användarskriptet `~/.config/omacad/scripts/stjarnkula.py` (backup `.bak-lampbricka`), ingen appkod.
+- **Lösning**: Ersatte ja/nej-valet för batterihållaren med `battery_holder` ("Insats i halsen": `Lampbricka` / `Batterihållare` / `Ingen`, standard `Lampbricka`, bakåtkompatibel med `"Ja"`/`"Nej"` i förval) samt `lamp_hole` (`25,0 mm`) och `lamp_slot` (`8,0 mm`). `make_ledge(..., bayonet=True)` skär två motstående bajonetturtag i halsens kant och `make_lamp_washer` bygger en bricka med bajonettöron som förs in **underifrån** (jämns med halsens underkant), vrids 90° och vilar på 45°-kanten, med `2,5 mm` 45°-fas i mitthålet vänd nedåt (`30 mm` nertill → `25 mm` upptill) samt radiellt sladdspår (skrivs ut upp-och-ner `(180, 0, 0)` utan stöd). Kontroll: `app.py --check-script` OK, införande underifrån + 90°-vridning på plats ger `< 1e-6 mm3` överlapp för både `Löstagbar` och `Fast på klotet`.
+
+## Läskmärke: skavfötters-utläggning för flera namn — 2026-12-07
+
+- Bara användarskriptet `~/.config/omacad/scripts/drink_marker.py`, ingen appkod.
+- **Fix**: `build_parts` lägger nu ut flera exemplar med klämma skavfötters (varannan rad roterad 180° runt Z med `5 mm` marginal och automatiskt kolumnantal som minimerar maxdimensionen på byggplattan). Kontroll: `app.py --check-script` OK, kollisionskontroll för `2–6` namn × `clip_dia` `27–75 mm` (`< 1e-6 mm3` överlapp) samt offscreen-rendering i `Viewport3D` verifierad.
+
+## Läskmärke: 0,5 mm kantradie på gångjärnsknogar och ramens gångjärnsurtag — 2026-12-07 (rapport 20261207-174314)
+
+- Bara användarskriptet `~/.config/omacad/scripts/drink_marker.py`, ingen appkod.
+- **Orsak**: Gångjärnsknogarna (`clip_neck`, `frame_neck`) extruderades rakt längs Y utan ändradie, vilket gav vassa 90°-kanter på knogarnas ändytor och ett skarpt steg vid övergången mot klämmans `0,5 mm`-fillet vid `y = ±frame_w_y`; dessutom skars ramens knogurtag (`cut_2d`) rakt ur en rektangulär `_rounded_rect_fillet_slab` så ramens framkant mot de yttre knogarna fick vassa 90°-kanter.
+- **Fix**: Delad `_loft_profile_rings` loftar nu även `_frame_ring_pts` (ramens trappstegade ytterkontur runt knogurtagen med `0,5 mm` ovan-/underradie) och `_hinge_neck_ring_pts` (gångjärnsknogarna med `0,5 mm` ändradie längs Y, begränsad vid tunna mått så dropphålet inte bryter igenom). Kontroll: `app.py --check-script` OK, 6 testfall (`Platt (utskrift)`, `Ihopmonterad`, `Ihopfälld` + kantfall `clip_dia` 18–75 mm, `thickness` 2–5 mm, `hinge_clearance` 0,2–0,6 mm) med `Error.NoError` och `< 1e-6 mm3` överlapp samt offscreen-rendering i `Viewport3D` verifierad.
+
+## Läskmärke: mjuk hörnövergång och 0,5 mm kantradie på klämman — 2026-12-07 (rapport 20261207-173820)
+
+- Bara användarskriptet `~/.config/omacad/scripts/drink_marker.py`, ingen appkod.
+- **Orsak**: Klämmans gångjärnsbrygga (`_rect(-clip_wall * 0.5, -frame_w_y, x_hinge - hg, frame_w_y)`) började vid fast `x = -1,5 mm` medan klämmans yttercirkel vid `y = ±frame_w_y` (`±7,8 mm`) ligger längre bak (`x ≈ -1,96 mm` för 27 mm klämma), vilket gav ett skarpt hack i båda hörnen; dessutom extruderades klämman med vassa 90°-kanter i stället för `0,5 mm` radie som ramen.
+- **Fix**: `_clip_ring_pts` och `_clip_fillet_slab` (delar `_fillet_z_profile` med `_rounded_rect_fillet_slab`) bygger klämma + brygga med exakt tangentfillet mellan yttercirkeln och `y = ±frame_w_y` (med avsmalning om `frame_w_y >= r_out`) samt `0,5 mm` radie på ovan- och undersidan innan mittledsfickan skärs ur. Kontroll: `app.py --check-script` OK, kollisionskontroll (`Platt (utskrift)`, `Ihopmonterad`, `Ihopfälld` + 7 kantfall `clip_dia` 18–75 mm) med `Error.NoError` och `< 1e-6 mm3` överlapp samt offscreen-rendering i `Viewport3D` verifierad.
+
+## Kortbricka (undersides-snäpp): separat mönster för Botten och Rygg — 2026-12-06 (rapport 20261206-210337)
+
+- Bara användarskriptet `~/.config/omacad/scripts/card_tray_kit_v1_2_hinge_nu_vill_jag.py`, ingen appkod.
+- **Orsak**: `pattern` ("Väggmönster") styrde alla plattor gemensamt, så med solida sidor (`pattern="Inget"`) gick det inte att ha hexagonmönster på `Botten` och `Rygg`.
+- **Fix**: Lade till `pattern_floor` ("Mönster botten") och `pattern_back` ("Mönster rygg") med standardval `"Som väggmönster"` (samt `"Hexagon"`, `"Cirkel"`, `"Kvadrat"`, `"Inget"`). `peg_pattern` väljs från `pattern_floor` (om inte `"Inget"`) så snäpp-tapparna linjerar med bottens hålmönster, `_peg_hole_2d` delas mellan `floor_plate_cs` och `_solid_fold_reliefs`, och `_solid_fold_reliefs` körs när någon av `pattern` eller `pattern_floor` är `"Inget"` så solida sidor fortfarande får rena genomgående hål. Kontroll: `--check-script` (`RESULT: OK`), `Platt (utskrift)` (`0.0 mm3` kollision), `Ihopfälld (180°)` (`Botten ^ Rygg == 0.0 mm3`) för 1–2 tappar och textetikett, samt 2D-snittverifiering.
+
+## Kortbricka (undersides-snäpp): rena hexagonhål i Sida A och Sida B — 2026-12-06 (rapport 20261206-205354)
+
+- Bara användarskriptet `~/.config/omacad/scripts/card_tray_kit_v1_2_hinge_nu_vill_jag.py`, ingen appkod.
+- **Orsak**: `_solid_fold_reliefs` projicerade ett tunt Z-snitt av `pegs_w` (som har en `1,4 mm` bred slits genom mitten) och använde `.offset(1.0, Miter).offset(c - 1.0, Miter)` för att stänga slitsen. Vid spetsarna av hexagonen klipptes miter-utskjutningen och lämnade ett V-format hack (`len=20` hörn i stället för en ren 6-kantig hexagon) i både `Sida A` och `Sida B`.
+- **Fix**: `_solid_fold_reliefs` bygger nu hålprofilen `foot` direkt från `d["peg_centers_floor"]` med samma exakta hexagon (`r_hex = cell / math.sqrt(3.0)`) som `floor_plate_cs` skär i `Botten`. Kontroll: `--check-script` (`RESULT: OK`), `Sida A`, `Sida B` och `Botten` har identiska rena hexagonhål (`x`-bredd `12,0 mm`, `y`-höjd `13,856 mm`) utan hack, och kollisionskontroll i `Platt (utskrift)` samt `Ihopfälld (180°)` för 1 och 2 tappar ger `0.0 mm3`.
+
+## Kortbricka (undersides-snäpp): borttagna gångjärnsurtag på Rygg — 2026-12-06 (rapport 20261206-204907)
+
+- Bara användarskriptet `~/.config/omacad/scripts/card_tray_kit_v1_2_hinge_nu_vill_jag.py`, ingen appkod.
+- **Orsak**: `_solid_fold_reliefs` skar två `0,85 mm` djupa, `1,3 mm` breda frigångsspår i `Rygg`s ovansida bredvid snäpptungan (`x >= t + c`) för `Sida A`:s gångjärnsknogar i `Ihopfälld (180°)`.
+- **Fix**: Tog bort `back_plain_w` / `pockets`-utskärningen ur `_solid_fold_reliefs` så `Rygg` förblir slät i `Platt (utskrift)` och `Monterad`, medan genomgående snäpphål i `Botten`, `Vänster sida` och `Höger sida` behålls. Kontroll: `--check-script` (`RESULT: OK`), `Platt (utskrift)` och `Ihopfälld (180°)` (`Botten ^ Rygg == 0.0 mm3`) samt rapportfallet (`Inget`, `66×91`, `H53`, `Discard`) ger `NoError`.
+
 ## Kortbricka (undersides-snäpp): hexagon-snäpptapp och hexagonhål vid solida väggar — 2026-12-06 (rapport 20261206-204332)
 
 - Bara användarskriptet `~/.config/omacad/scripts/card_tray_kit_v1_2_hinge_nu_vill_jag.py` (backup `.bak-20261206`), ingen appkod.
