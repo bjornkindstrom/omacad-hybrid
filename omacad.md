@@ -2,6 +2,7 @@
 
 - `Exporter.export_all_to_3mf`: `slot(b)` = färgens plats (nyckel = avrundad RGB ur `doc.body_colors`, okänd färg = egen plats), numrerad i ordning över alla flerdelsobjekt med huvudkroppen först; objektets `extruder` = huvudkroppens plats. Förut efter delens ordning, så en filmdel med bara vit del lade vitt på gula filamentet. Test: `tests/test_export_3mf.py::test_filament_slots_follow_colour_across_objects`.
 - Skriptet `~/.config/omacad/scripts/vaderstad_lykta_platt.py`: ny parameter `flakes` (`Vita (egen färg)` standard / `Samma färg som filmen`). `panel_lattice(flake_out=)` ger snöflingans egen yta (flingan minus ring, stag och ram, inom panelens material); `film_pieces` lägger den i alla paneler utan logga, utom skarvzoner och loggplattor, drar den ur filmen och ger varje del `{"gul": …, "vit": …}`. Kropp `<namn> vit[ nr]` med `part_of=film`. Volymen bevaras (svart + vit = gamla svarta). Kontroll: 26 fall OK, överlapp 0, svart+gul+vit en bit per filmdel; Bambu läser film 1, gul 2, vit 3.
+- **Värmeljushållare** (2026-12-11, samma skript): `candle_d` (innermått, min 40 mm, standard 40) och `candle_h` (5 mm, 0 = av). `candle_holder` revolverar en 1,6 mm vägg på bottenplattan med 0,8 mm införingsfas inuti (utan support). Kräver `floor`; ryms den inte innanför bottenringens innervägg krymps den via `ctx.adjust` (aldrig under 40). Kontroll: Ø50–82 mm lyktor, Ø40/58/70 mm hållare, monterad 0 mm³ överlapp.
 
 ## Tvåfärgade utskriftsobjekt i 3MF + Väderstad-lyktan från officiell vektorlogga — 2026-12-10 (0.9.9.80.269)
 
