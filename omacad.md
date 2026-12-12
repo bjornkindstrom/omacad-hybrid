@@ -100,6 +100,17 @@ Kör aldrig tester på den riktiga skärmen (Björns regel, `~/.claude/CLAUDE.md
 
 Användarskript i `~/.config/omacad/scripts/` (Läskmärke, Kortbricka, Mätmått, Stjärnkula, Star Brackets m.fl.): äldre rättningar finns i `SOLUTIONS_LOG.md`, sök på skriptets filnamn.
 
+## IKEA-lampa (Ø75×147): polkagris-skärm som platt film + vridlås — 2026-12-12 (rapport 20261212-183301)
+
+- Bara nytt användarskript `~/.config/omacad/scripts/ikea_lampa_polkagris.py`, ingen appkod.
+- **Lösning**:
+  - Samma princip som `vaderstad_lykta_platt.py`: 0,6 mm platt film (1–3 delar med laxstjärtsfogar; standard 2 delar ca 120 × 147 mm som ryms på en Bambu P1S-platta) som rullas ihop och låses med bajonett/vridlås i botten- och toppring.
+  - Måttanpassat för Ø75 mm × 147 mm cylinderlampa (`lamp_diameter=75.0`, `lamp_clearance=1.0` → inner-Ø76 mm, `height=147.0`).
+  - Sömlöst spiralmönster (`_polkagris_stripes`) som möts exakt runt omkretsen och över skarvar: `Klassisk polkagris (bred + smal rand)`, `Enkla ränder (50/50)`, `Trippelfärg (röd / vit / grön)` och `Röd med vita ränder`, med ställbart antal spiraler, vinkel och riktning (`Höger`/`Vänster`).
+  - Hullingar i mittlagret (`_barbs`, 0,2–0,4 mm) låser ränderna i grundfilmen utan överlapp.
+  - Bottenring med valbar öppning (`Öppen ring (sladd/brytare)`, `Ring med kant (stöd)`, `Hel botten`) och toppring (`Slät`, `Bågar (klassisk)`, `Krona (spetsig)`).
+- Kontroll: `--check-script` OK (`0.73 s`), 12 testfall (platt/monterad, alla 4 mönsterstilar, 1–3 delar, höger/vänster, ringvarianter) med `0.0000 mm³` överlapp och 1 sammanhängande del per filmdel.
+
 ## Väderstad-lykta: ramteman, panoramascen, färgade hörn, toppring & fler julmotiv — 2026-12-12 (rapport 20261212-171524)
 
 - Bara användarskriptet `~/.config/omacad/scripts/vaderstad_lykta_platt.py` (backup `.bak-tema`), ingen appkod.
