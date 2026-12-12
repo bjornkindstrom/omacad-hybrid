@@ -1,7 +1,7 @@
 """The panel rule (Björn 2026-11-08): docked tool panels group short values two per row to save room, but never cut a
 label, a choice or a check box's text."""
 import pytest
-from PySide6.QtWidgets import QAbstractSpinBox, QApplication, QCheckBox, QComboBox, QLabel, QWidget
+from PySide6.QtWidgets import QAbstractSpinBox, QApplication, QCheckBox, QComboBox, QLabel, QPushButton, QWidget
 
 from omacad.ui.dialogs.base import auto_pair_rows
 from omacad.ui.main_window import MainWindow
@@ -22,7 +22,7 @@ def win():
 def _cut(dlg):
     QApplication.processEvents()
     bad = []
-    for kind in (QLabel, QComboBox, QAbstractSpinBox, QCheckBox):
+    for kind in (QLabel, QComboBox, QAbstractSpinBox, QCheckBox, QPushButton):
         for w in dlg.findChildren(kind):
             if not w.isVisible() or (isinstance(w, QLabel) and w.wordWrap()):
                 continue
@@ -77,3 +77,30 @@ def test_a_pair_that_got_too_wide_is_split_when_docked(win):
     assert not any(getattr(c, "omacad_pair", False) for c in dlg.findChildren(QWidget))
     assert _cut(dlg) == []
     dlg.reject()
+
+
+def test_script_preset_buttons_never_cut_text(win, tmp_path):
+    from omacad.scripting.loader import read_info, resolve_values
+    from omacad.ui.scripts_ui import ScriptParamsDialog
+    p = tmp_path / "presets.py"
+    p.write_text(
+        'NAME = "Presets"\n'
+        'PARAMS = [{"name": "d", "type": "float", "default": 80.0}]\n'
+        'PRESETS = [\n'
+        '    {"label": "Liten 60 mm", "values": {"d": 60.0}},\n'
+        '    {"label": "P1S max, 1 del", "values": {"d": 85.0}},\n'
+        '    {"label": "Tema: Julkrubba (Röd/Vit, Gotisk)", "values": {"d": 82.0}},\n'
+        '    {"label": "Tema: 3 separata filmväggar", "values": {"d": 82.0}},\n'
+        ']\n'
+        'def run(ctx, params): pass\n'
+    )
+    info = read_info(p)
+    dlg = ScriptParamsDialog(info, resolve_values(info.params, {}), win)
+    win.dock(dlg)
+    assert _cut(dlg) == []
+    # The two short buttons share row 0; the two wide theme buttons each span both columns
+    assert dlg.preset_buttons[0].y() == dlg.preset_buttons[1].y()
+    assert dlg.preset_buttons[2].width() > dlg.preset_buttons[0].width()
+    assert dlg.preset_buttons[3].width() > dlg.preset_buttons[0].width()
+    dlg.reject()
+

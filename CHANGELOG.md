@@ -1,4 +1,9 @@
-# Hybrid-experiment — 0.9.9.80.278
+# Hybrid-experiment — 0.9.9.80.279
+
+## 0.9.9.80.279 - 2026-12-12
+
+### Fixed
+- Script parameter panels (`ScriptParamsDialog`) no longer cut the text of wide preset buttons: short preset buttons still share a row two (or three) across, while buttons wider than half the docked panel span the full row (`test_panel_rule.py`).
 
 ## 0.9.9.80.278 - 2026-12-12
 

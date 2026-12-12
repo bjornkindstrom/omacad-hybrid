@@ -513,20 +513,19 @@ class ScriptParamsDialog(BaseFeatureDialog):
         self.mode.addItems(["Advanced", "Easy"])
         self.main_layout.addWidget(self.mode)
         self.preset_buttons = []
+        self.preset_grid = None
         if getattr(info, "presets", None):
-            grid = QGridLayout()
-            grid.setSpacing(6)
-            cols = 2 if len(info.presets) != 3 else 3
-            for idx, preset in enumerate(info.presets):
+            self.preset_grid = QGridLayout()
+            self.preset_grid.setSpacing(6)
+            for preset in info.presets:
                 btn = QPushButton(preset["label"])
                 btn.setAutoDefault(False)
-                if preset.get("help"):
-                    btn.setToolTip(preset["help"])
+                btn.setToolTip(preset.get("help") or preset["label"])
                 vals = dict(preset["values"])
                 btn.clicked.connect(lambda _=False, v=vals: self._apply_preset(v))
-                grid.addWidget(btn, idx // cols, idx % cols)
                 self.preset_buttons.append(btn)
-            self.main_layout.addLayout(grid)
+            self._layout_presets()
+            self.main_layout.addLayout(self.preset_grid)
         form = QFormLayout()
         self.edt_name = QLineEdit(name or info.default_name)
         self.edt_name.setPlaceholderText(info.default_name)
@@ -549,6 +548,49 @@ class ScriptParamsDialog(BaseFeatureDialog):
         self.main_layout.addWidget(self.lbl_note)
         self.add_buttons()
         self.btn_ok.setText("Run")
+
+    def _layout_presets(self) -> None:
+        """Pack short preset buttons two (or three) per row, but give wide labels a full row so text is never cut."""
+        grid = self.preset_grid
+        btns = self.preset_buttons
+        if grid is None or not btns:
+            return
+        from omacad.ui.dialogs.base import PANEL_CONTENT_WIDTH, _label_width
+        while grid.count():
+            grid.takeAt(0)
+        for c in range(3):
+            grid.setColumnStretch(c, 0)
+        widths = []
+        for b in btns:
+            b.ensurePolished()
+            widths.append(max(b.minimumSizeHint().width(), b.sizeHint().width(), _label_width(b) + 26))
+        third = (PANEL_CONTENT_WIDTH - 2 * grid.spacing()) // 3
+        if len(btns) == 3 and all(w <= third for w in widths):
+            for c, b in enumerate(btns):
+                grid.addWidget(b, 0, c)
+                grid.setColumnStretch(c, 1)
+            return
+        half = (PANEL_CONTENT_WIDTH - grid.spacing()) // 2
+        grid.setColumnStretch(0, 1)
+        grid.setColumnStretch(1, 1)
+        row, pending = 0, None
+        for b, w in zip(btns, widths):
+            if w > half:
+                if pending is not None:
+                    grid.addWidget(pending, row, 0, 1, 2)
+                    row += 1
+                    pending = None
+                grid.addWidget(b, row, 0, 1, 2)
+                row += 1
+            elif pending is None:
+                pending = b
+            else:
+                grid.addWidget(pending, row, 0)
+                grid.addWidget(b, row, 1)
+                row += 1
+                pending = None
+        if pending is not None:
+            grid.addWidget(pending, row, 0, 1, 2)
 
     def _set_mode(self, mode):
         form = self.param_form

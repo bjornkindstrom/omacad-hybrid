@@ -136,6 +136,8 @@ def auto_pair_rows(dlg) -> None:
     if not getattr(dlg, "auto_pair", True) or getattr(dlg, "_auto_paired", False):
         return
     dlg._auto_paired = True
+    if hasattr(dlg, "_layout_presets"):
+        dlg._layout_presets()
 
     def label_fits(lab) -> bool:
         return lab is not None and hasattr(lab, "text") and not _label_too_wide(lab)

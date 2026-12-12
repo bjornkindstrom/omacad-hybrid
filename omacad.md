@@ -100,6 +100,12 @@ Kör aldrig tester på den riktiga skärmen (Björns regel, `~/.claude/CLAUDE.md
 
 Användarskript i `~/.config/omacad/scripts/` (Läskmärke, Kortbricka, Mätmått, Stjärnkula, Star Brackets m.fl.): äldre rättningar finns i `SOLUTIONS_LOG.md`, sök på skriptets filnamn.
 
+## Snabbknappar i skriptpanelen aldrig avklippta + olika texter per filmvägg — 2026-12-12 (0.9.9.80.279)
+
+- **Orsak (snabbknappar)**: `ScriptParamsDialog` (`omacad/ui/scripts_ui.py`) lade alltid `PRESETS`-knappar i 2 (eller 3) kolumner (`~162 px`/knapp i sidopanelen), så knappar med längre etiketter (`194–265 px`) klipptes; `tests/test_panel_rule.py` kontrollerade heller inte `QPushButton`.
+- **Lösning (appkod)**: `ScriptParamsDialog._layout_presets` (anropas i `__init__` och igen från `auto_pair_rows` när panelens QSS är satt) packar korta knappar 2 (eller 3) i bredd men ger varje knapp bredare än halva panelen en hel rad (`columnSpan=2`). `QPushButton` tillagd i `_cut(dlg)` + regressionstest `test_script_preset_buttons_never_cut_text` i `tests/test_panel_rule.py`.
+- **Lösning (`~/.config/omacad/scripts/vaderstad_lykta_platt.py`)**: nya parametrar `logo_text_2` (`Egen text (vägg 2)`) och `logo_text_3` (`Egen text (vägg 3)`): tom = ärver vägg 1, `-` = ingen text/logga på den väggen, annars egen text på respektive vägg i *Tre separata filmväggar* (och per sida i *Liten i varje panel*). Preseten *Tema: 3 separata filmväggar* sätter nu tre olika texter (*God Jul*, *Gott Nytt År*, *Merry Christmas*).
+
 ## Snabbare skriptförhandsvisning/rendering + Väderstad-lykta med 3 väggar/teman — 2026-12-12 (0.9.9.80.278)
 
 - **Orsak (prestanda)**:
