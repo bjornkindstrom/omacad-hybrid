@@ -8,7 +8,7 @@ from omacad.model.features.base import Feature, Body
 
 class LidFeature(Feature):
     PARAMS = ("clearance", "thickness", "overlap", "direction", "edge_kind", "edge_size",
-              "grip", "grip_size", "grip_height", "groove")
+              "grip", "grip_size", "grip_height", "groove", "grip_count", "grip_length", "grip_points")
     # Ways of holding the lid on when the part is turned upside down. They reach `grip_size` past the body's wall
     # and flex the skirt. With `groove`, a matching groove is cut into the source body (barbs and bead), so they
     # click in instead of only pressing on a smooth wall.
@@ -23,7 +23,8 @@ class LidFeature(Feature):
 
     def __init__(self, feature_id, name, target_body_id, clearance=0.25,
                  thickness=2.0, overlap=5.0, direction="+Z", edge_kind="none", edge_size=0.5,
-                 grip="none", grip_size=0.3, grip_height=2.0, groove=False):
+                 grip="none", grip_size=0.3, grip_height=2.0, groove=False,
+                 grip_count=0, grip_length=0.0, grip_points=()):
         super().__init__(feature_id, "lid", name)
         self.target_body_id = target_body_id
         self.clearance, self.thickness, self.overlap = map(float, (clearance, thickness, overlap))
@@ -33,20 +34,25 @@ class LidFeature(Feature):
         self.grip = grip
         self.grip_size, self.grip_height = float(grip_size), float(grip_height)
         self.groove = bool(groove)
+        # 0 = automatic: barbs one per side a third of its length, ribs about every RIB_SPACING mm, RIB_WIDTH wide
+        self.grip_count, self.grip_length = int(grip_count), float(grip_length)
+        # world points clicked on the body: one grip at each, on the nearest place of the outline (replaces count)
+        self.grip_points = [[float(c) for c in p] for p in grip_points]
 
     def build(self, source):
-        """The lid alone (previews); `parts` also gives the groove cut into the source."""
+        """The lid alone; `parts` also gives the groove cut into the source."""
         return self.parts(source)[0]
 
     def checked(self, source):
-        """The lid for a preview, after making sure its groove (if any) can be cut into the source."""
-        lid, groove = self.parts(source)
+        """(lid, where the grips go) for a preview, after making sure the groove (if any) can be cut into the
+        source; the second solid is the groove when there is one, else the grips themselves."""
+        lid, groove, grips = self.parts(source)
         if groove is not None:
             self.cut_groove(source, groove)
-        return lid
+        return lid, (groove if groove is not None else grips)
 
     def parts(self, source):
-        """(lid, groove tool or None), both in world coordinates."""
+        """(lid, groove tool or None, grips or None), all in world coordinates."""
         if (not all(math.isfinite(v) for v in (self.clearance, self.thickness, self.overlap))
                 or self.clearance < 0 or self.thickness <= 0 or self.overlap <= 0):
             raise ValueError("Clearance must be nonnegative; thickness and overlap must be positive.")
@@ -63,11 +69,14 @@ class LidFeature(Feature):
         if self.grip != "none" and not (math.isfinite(self.grip_size) and math.isfinite(self.grip_height)
                                          and self.grip_size > 0 and self.grip_height > 0):
             raise ValueError("Grip size and height must be positive.")
+        if self.grip_count < 0 or not math.isfinite(self.grip_length) or self.grip_length < 0:
+            raise ValueError("Grip count and length cannot be negative.")
         n = np.array(self.DIRECTIONS[self.direction], dtype=float)
         u = np.cross((0, 1, 0) if abs(n[1]) < .9 else (1, 0, 0), n)
         v = np.cross(n, u)
         rotation = np.array([u, v, n])
         local = source.transform(np.column_stack((rotation, np.zeros(3))))
+        self._local_points = [tuple((rotation @ np.asarray(p))[:2]) for p in self.grip_points]
         bounds = local.bounding_box()
         if self.overlap >= bounds[5] - bounds[2]:
             raise ValueError("Overlap must be smaller than the body height in the lid direction.")
@@ -112,15 +121,17 @@ class LidFeature(Feature):
                 if tool.is_empty():
                     raise ValueError("Cannot finish this lid's top edge at the requested size.")
                 lid = lid - tool
-        groove = None
+        groove = grips = None
         if self.grip != "none":
-            lid = lid + self._grips(inside, bottom)
+            grips = self._grips(inside, bottom)
+            lid = lid + grips
             if self.cuts_groove():
                 groove = self._groove(profile, inside, bottom)
         if lid.is_empty() or lid.status() != m3d.Error.NoError or len(lid.decompose()) != 1:
             raise ValueError("Cannot create a connected lid with these dimensions.")
         back = np.column_stack((rotation.T, np.zeros(3)))
-        return lid.transform(back), (groove.transform(back) if groove is not None else None)
+        world = lambda solid: solid.transform(back) if solid is not None else None
+        return world(lid), world(groove), world(grips)
 
     def cuts_groove(self):
         # ribs run straight up to the roof: a groove for them would be a channel that holds nothing
@@ -215,23 +226,28 @@ class LidFeature(Feature):
         return result
 
     def _grip_mask(self, inside, widen=0.0):
-        """Where along the outline the grips sit: barbs in the middle third of each side (short pieces flex more
-        easily than a ring), ribs as narrow strips about every RIB_SPACING mm, the bead all the way round."""
-        x0, y0, x1, y1 = inside.bounds()
-        pad = self.thickness + self.GRIP_ROOT + 1
-        w = widen   # the groove is longer than its barb by the clearance at both ends
-        if self.grip == "barbs":
-            strips = [(x0 + (x1 - x0) / 3 - w, x1 - (x1 - x0) / 3 + w, True),
-                      (y0 + (y1 - y0) / 3 - w, y1 - (y1 - y0) / 3 + w, False)]
-        elif self.grip == "ribs":
-            strips = []
-            for lo, hi, along_x in ((x0, x1, True), (y0, y1, False)):
-                count = max(1, int((hi - lo) // self.RIB_SPACING))
-                for i in range(count):
-                    c = lo + (hi - lo) * (i + 1) / (count + 1)
-                    strips.append((c - self.RIB_WIDTH / 2 - w, c + self.RIB_WIDTH / 2 + w, along_x))
-        else:
+        """Where along the outline the grips sit (None = all round, the bead). Clicked points: one grip on the
+        outline nearest each. Otherwise `grip_count` per side, evenly spaced, as strips through the outline (a
+        rectangle gets them in matching places on opposite sides): barbs short pieces (they flex more easily than
+        a ring), ribs narrow. `widen` lengthens each at both ends (the groove, by the clearance)."""
+        if self.grip == "bead":
             return None
+        x0, y0, x1, y1 = inside.bounds()
+        if self._local_points:
+            return self._point_mask(inside, widen, min(x1 - x0, y1 - y0))
+        pad = self.thickness + self.GRIP_ROOT + 1
+        strips = []
+        for lo, hi, along_x in ((x0, x1, True), (y0, y1, False)):
+            side = hi - lo
+            if self.grip == "barbs":
+                count = self.grip_count or 1
+                length = self.grip_length or side / (2 * count + 1)
+            else:
+                count = self.grip_count or max(1, int(side // self.RIB_SPACING))
+                length = self.grip_length or self.RIB_WIDTH
+            for i in range(count):
+                c = lo + side * (i + 1) / (count + 1)
+                strips.append((c - length / 2 - widen, c + length / 2 + widen, along_x))
         mask = m3d.CrossSection()
         for lo, hi, along_x in strips:
             if along_x:
@@ -241,11 +257,24 @@ class LidFeature(Feature):
             mask = mask + box
         return mask
 
+    def _point_mask(self, inside, widen, short_side):
+        """A disc around the outline point nearest each clicked point; its chord across the thin grip ring is about
+        the grip's length on a side of any direction."""
+        from shapely.geometry import Point
+        from shapely.ops import unary_union
+        outline = unary_union([Polygon(r) for r in inside.to_polygons()]).boundary
+        length = self.grip_length or (short_side / 3 if self.grip == "barbs" else self.RIB_WIDTH)
+        mask = m3d.CrossSection()
+        for x, y in self._local_points:
+            near = outline.interpolate(outline.project(Point(x, y)))
+            mask = mask + m3d.CrossSection.circle(length / 2 + widen, 48).translate((near.x, near.y))
+        return mask
+
     def execute(self, doc):
         if self.target_body_id not in doc.bodies:
             raise ValueError("The source body for this lid is missing.")
         source = doc.bodies[self.target_body_id]
-        lid, groove = self.parts(source.manifold)
+        lid, groove, _ = self.parts(source.manifold)
         if groove is not None:   # checked before anything changes, so a refused groove leaves the body whole
             grooved = self.cut_groove(source.manifold, groove)
             source.manifold = grooved

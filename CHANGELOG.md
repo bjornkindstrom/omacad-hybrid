@@ -1,4 +1,9 @@
-# Hybrid-experiment — 0.9.9.80.272
+# Hybrid-experiment — 0.9.9.80.273
+
+## 0.9.9.80.273 - 2026-12-12
+
+### Added
+- Make a lid: **Grips per side** and **Grip length** (both Auto by default), and **Click to place grips**: click on the body's wall or rim where each grip should go (click it again to remove it); the grip and its groove land on the nearest place of the outline. The preview shows the grips (or their grooves) in red.
 
 ## 0.9.9.80.272 - 2026-12-12
 

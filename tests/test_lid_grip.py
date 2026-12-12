@@ -124,7 +124,7 @@ def test_groove_in_the_body_takes_the_grip_with_clearance_all_round(grip):
     doc = Exporter.load_project(REPORT)
     box = doc.bodies["body_box_1"].manifold
     feat = LidFeature("x", "x", "x", grip=grip, groove=True)
-    lid, groove = feat.parts(box)
+    lid, groove, _ = feat.parts(box)
     grooved = feat.cut_groove(box, groove)
     assert box.volume() - grooved.volume() > 0
     assert grooved.genus() == box.genus() and len(grooved.decompose()) == 1
@@ -174,3 +174,65 @@ def test_document_cuts_groove_and_undo_restores_the_body():
     doc.redo()
     owners = doc.object_history.owners
     assert owners[feat.feature_id] != owners[doc.timeline.features[0].feature_id]
+
+
+@pytest.mark.parametrize("grip", ["barbs", "ribs"])
+def test_grips_per_side_and_their_length(grip):
+    box = m3d.Manifold.cube((60, 30, 20))
+    lid = _lid(box, grip=grip, grip_count=3, grip_length=4.0)
+    touch = (lid ^ box).decompose()
+    assert len(touch) == 12                              # three on each of the four sides
+    for piece in touch:
+        x0, y0, _, x1, y1, _ = piece.bounding_box()
+        assert min(x1 - x0, y1 - y0) < 1 and max(x1 - x0, y1 - y0) == pytest.approx(4.0, abs=0.05)
+
+
+def test_grips_where_they_were_clicked_and_their_grooves_follow():
+    doc = Exporter.load_project(REPORT)
+    box = doc.bodies["body_box_1"].manifold          # 50 x 50 x 25
+    clicks = [[25, 10, 24], [-10, -25, 22.5]]          # on the +X wall near y=10, on the -Y wall near x=-10
+    feat = LidFeature("x", "x", "x", grip="barbs", groove=True, grip_points=clicks, grip_length=6.0)
+    lid, groove, grips = feat.parts(box)
+    touch = (lid ^ box).decompose()
+    assert len(touch) == 2
+    centres = sorted(tuple(round(c, 1) for c in ((b[0] + b[3]) / 2, (b[1] + b[4]) / 2))
+                     for b in (p.bounding_box() for p in touch))
+    assert centres[0][0] == pytest.approx(-10, abs=0.2) and centres[0][1] < -24
+    assert centres[1][1] == pytest.approx(10, abs=0.2) and centres[1][0] > 24
+    assert len(groove.decompose()) == 2
+    grooved = feat.cut_groove(box, groove)
+    assert (lid ^ grooved).volume() == pytest.approx(0, abs=1e-9)
+    # a click on the rim top, off the wall, still lands on the nearest wall
+    rim = LidFeature("x", "x", "x", grip="barbs", grip_points=[[24.5, 0, 25]], grip_length=6.0)
+    piece = (rim.build(box) ^ box).bounding_box()
+    assert piece[3] == pytest.approx(25, abs=1e-6) and (piece[1] + piece[4]) / 2 == pytest.approx(0, abs=0.2)
+
+
+def test_clicking_in_the_panel_adds_and_removes_grips():
+    from PySide6.QtWidgets import QApplication
+    from omacad.ui.main_window import MainWindow
+    app = QApplication.instance() or QApplication([])
+    win = MainWindow()
+    try:
+        win.doc.add_box(30, 20, 20)
+        win.prompt_make_lid()
+        dlg = win.inspector.current_tool_dlg
+        dlg.grip.setCurrentIndex(dlg.grip.findData("barbs"))
+        dlg.btn_place.setChecked(True)
+        assert win.viewport.pick_step_mode
+        win.viewport.step_point_clicked.emit([15, 10, 19])
+        win.viewport.step_point_clicked.emit([0, 20, 19])
+        assert len(dlg.grip_points) == 2 and not dlg.grip_count.isEnabled()
+        win.viewport.step_point_clicked.emit([15.5, 10.5, 19])      # near the first: removes it
+        assert dlg.grip_points == [[0.0, 20.0, 19.0]]
+        assert dlg.btn_ok.isEnabled()
+        dlg.accept()
+        assert not win.viewport.pick_step_mode
+        lid = win.doc.timeline.features[-1]
+        assert lid.grip_points == [[0.0, 20.0, 19.0]] and lid.groove
+        again = Document()
+        Exporter.apply_dict(again, Exporter.document_to_dict(win.doc))
+        assert next(f for f in again.timeline.features if f.feature_type == "lid").grip_points == lid.grip_points
+    finally:
+        win.close()
+        app.processEvents()

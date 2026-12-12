@@ -710,14 +710,18 @@ def _edit_feature(win, doc, index: int, states: dict, commit) -> bool:
         dlg.edge_kind.setCurrentIndex(dlg.edge_kind.findData(feat.edge_kind))
         dlg.grip.setCurrentIndex(dlg.grip.findData(feat.grip))
         dlg.groove.setChecked(feat.groove)
+        dlg.grip_count.setValue(feat.grip_count)
+        dlg.set_points(feat.grip_points)
+        if vp is not None:
+            dlg.attach(vp)
         for key, field in dlg.fields.items():
             field.setValue(getattr(feat, key))
 
         def preview_lid():
             try:
                 bid, params = dlg.values()
-                shape = LidFeature("preview", "Lid", bid, **params).checked(state_before[bid])
-                vp.set_preview(shape, "new_body")
+                shape, marks = LidFeature("preview", "Lid", bid, **params).checked(state_before[bid])
+                vp.set_preview(shape, "new_body", extra=marks, extra_op="cut")
                 dlg.btn_ok.setEnabled(True)
                 dlg.message.setText("Separate slip-over lid. Clearance is per side.")
             except (ValueError, RuntimeError, KeyError) as exc:

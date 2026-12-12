@@ -31,13 +31,14 @@ class BodyPromptsMixin:
             QMessageBox.information(self, "Make a lid", "Create or import a body first.")
             return
         dlg = LidDialog(self.doc, self)
+        dlg.attach(self.viewport)
         self.dock(dlg)
 
         def preview():
             bid, params = dlg.values()
             try:
-                shape = LidFeature("preview", "Lid", bid, **params).checked(self.doc.bodies[bid].manifold)
-                self.viewport.set_preview(shape, "new_body")
+                shape, marks = LidFeature("preview", "Lid", bid, **params).checked(self.doc.bodies[bid].manifold)
+                self.viewport.set_preview(shape, "new_body", extra=marks, extra_op="cut")
                 dlg.btn_ok.setEnabled(True)
                 dlg.message.setText("Separate slip-over lid. Clearance is per side. "
                                     + ("A matching groove is cut into the body." if params.get("groove")
