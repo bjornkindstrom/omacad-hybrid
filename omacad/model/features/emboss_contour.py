@@ -114,7 +114,8 @@ def wrap_extruded_contour(doc, M, region, depth):
             return None
 
         def warp(pts):
-            x_clamped = np.clip(pts[:, 0], px0 + 1e-9, px1 - 1e-9)
+            eps = min(1e-5, 0.25 * (px1 - px0))   # pick the segment robustly: split vertices may sit a hair past the plane
+            x_clamped = np.clip(pts[:, 0], px0 + eps, px1 - eps)
             s = (origin + direction * x_clamped) % L
             i = np.clip(np.searchsorted(cumulative, s, side='right') - 1, 0, n_segs - 1)
             s_exact = (origin + direction * pts[:, 0]) % L

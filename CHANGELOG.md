@@ -1,4 +1,9 @@
-# Hybrid-experiment — 0.9.9.80.275
+# Hybrid-experiment — 0.9.9.80.276
+
+## 0.9.9.80.276 - 2026-12-12
+
+### Fixed
+- Emboss across a sharp contour corner: no zig-zag edges on other machines either. Points the corner split leaves a hair past the cut were wrapped with the neighbouring side's direction; the side is now picked with a 0.00001 mm margin.
 
 ## 0.9.9.80.275 - 2026-12-12
 
