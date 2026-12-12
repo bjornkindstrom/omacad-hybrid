@@ -24,11 +24,21 @@ class LidDialog(BaseFeatureDialog):
         for label, value in (("None", "none"), ("Chamfer", "chamfer"), ("Fillet", "fillet")):
             self.edge_kind.addItem(label, value)
         form.addRow("Top outer edge", self.edge_kind)
+        self.grip = QComboBox()
+        for label, value in (("None", "none"), ("Barbs (one per side)", "barbs"),
+                             ("Bead (all round)", "bead"), ("Crush ribs", "ribs")):
+            self.grip.addItem(label, value)
+        self.grip.setToolTip("Holds the lid on when the part is turned upside down. Barbs: short ramps in the middle "
+                             "of each side, easy on and harder off. Bead: one ridge all round. Crush ribs: narrow "
+                             "vertical ribs. Grip size is how far they reach past the body's wall.")
+        form.addRow("Grip", self.grip)
         self.fields = {}
         for key, label, value, minimum in (("clearance", "Fit clearance", .25, 0),
                                          ("thickness", "Lid / wall thickness", 2, .05),
                                          ("overlap", "Overlap", 5, .05),
-                                         ("edge_size", "Chamfer size / fillet radius", .5, .01)):
+                                         ("edge_size", "Chamfer size / fillet radius", .5, .01),
+                                         ("grip_size", "Grip size", .3, .01),
+                                         ("grip_height", "Grip height", 2, .05)):
             spin = QDoubleSpinBox()
             spin.setRange(minimum, 10000)
             spin.setDecimals(2)
@@ -47,6 +57,14 @@ class LidDialog(BaseFeatureDialog):
         self.edge_kind.currentIndexChanged.connect(self.changed)
         self.edge_kind.currentIndexChanged.connect(lambda: self.fields["edge_size"].setEnabled(self.edge_kind.currentData() != "none"))
         self.fields["edge_size"].setEnabled(False)
+        self.grip.currentIndexChanged.connect(self.changed)
+        self.grip.currentIndexChanged.connect(self._grip_fields)
+        self._grip_fields()
+
+    def _grip_fields(self):
+        on = self.grip.currentData() != "none"
+        for key in ("grip_size", "grip_height"):
+            self.fields[key].setEnabled(on)
 
     def select_body(self, bid):
         index = self.body.findData(bid)
@@ -55,4 +73,5 @@ class LidDialog(BaseFeatureDialog):
 
     def values(self):
         return self.body.currentData(), dict(direction=self.direction.currentText(), edge_kind=self.edge_kind.currentData(),
+                                            grip=self.grip.currentData(),
                                             **{k: w.value() for k, w in self.fields.items()})

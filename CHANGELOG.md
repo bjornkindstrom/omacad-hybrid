@@ -1,4 +1,9 @@
-# Hybrid-experiment — 0.9.9.80.270
+# Hybrid-experiment — 0.9.9.80.271
+
+## 0.9.9.80.271 - 2026-12-12
+
+### Added
+- Make a lid: **Grip** option that holds the lid on when the part is turned upside down: *Barbs* (a ramp in the middle of each side, easy on and harder off), *Bead* (one ridge all round) or *Crush ribs* (narrow vertical ribs), with grip size (how far past the body's wall) and height. Lid only, printable roof-down (no face steeper than 45°), saved and editable in the timeline.
 
 ## 0.9.9.80.270 - 2026-12-10
 

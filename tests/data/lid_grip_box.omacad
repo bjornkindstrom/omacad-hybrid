@@ -1,0 +1,127 @@
+{
+  "format_version": 2,
+  "object_history": {
+    "owners": {
+      "box_1": "object_box_1",
+      "lid_2": "object_lid_2"
+    },
+    "names": {},
+    "outputs": {
+      "box_1": [
+        "body_box_1"
+      ],
+      "lid_2": [
+        "body_lid_2"
+      ]
+    },
+    "dependencies": {
+      "box_1": [],
+      "lid_2": [
+        "box_1"
+      ]
+    },
+    "markers": {},
+    "active_id": "object_lid_2"
+  },
+  "name": "Omacad - Untitled",
+  "units": "mm",
+  "parameters": [],
+  "timeline": [
+    {
+      "feature_id": "box_1",
+      "feature_type": "box",
+      "name": "Box 1",
+      "suppressed": false,
+      "length": 50.0,
+      "width": 50.0,
+      "height": 25.0,
+      "center": "bottom_center",
+      "plane_origin": null,
+      "plane_normal": null,
+      "plane_u": null,
+      "plane_v": null,
+      "translation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "taper_angle": 0.0,
+      "wall_thickness": 1.0,
+      "outer_round": 0.0,
+      "outer_round_kind": "fillet",
+      "inner_round": 0.0,
+      "inner_round_kind": "fillet",
+      "lip_height": 0.0,
+      "lip_step": 0.0,
+      "bottom_thickness": 0.0,
+      "honeycomb": false,
+      "honeycomb_size": 4.0,
+      "honeycomb_wall": 1.2,
+      "honeycomb_margin": 2.0,
+      "is_lid": false,
+      "clearance": 0.2,
+      "lid_top": 2.0,
+      "tab_size": 4.0,
+      "snap_size": 0.6,
+      "slot_length": 0.0,
+      "slot_width": 0.0,
+      "exprs": {},
+      "target_body_ids": null
+    },
+    {
+      "feature_id": "lid_2",
+      "feature_type": "lid",
+      "name": "Box 1 lid",
+      "suppressed": false,
+      "target_body_id": "body_box_1",
+      "clearance": 0.25,
+      "thickness": 2.0,
+      "overlap": 5.0,
+      "direction": "+Z",
+      "edge_kind": "none",
+      "edge_size": 0.5,
+      "exprs": {},
+      "target_body_ids": null
+    }
+  ],
+  "sketches": [],
+  "construction_planes": {},
+  "sections": {
+    "section_1": {
+      "name": "Section 1",
+      "origin": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "normal": [
+        1.0,
+        0.0,
+        0.0
+      ],
+      "offset": 0.0,
+      "flip": false,
+      "active": true
+    }
+  },
+  "origin_vis": {
+    "all": true,
+    "axes": {
+      "X": true,
+      "Y": true,
+      "Z": true
+    },
+    "planes": {
+      "XY": false,
+      "XZ": false,
+      "YZ": false
+    }
+  },
+  "body_colors": {},
+  "construction_bodies": [],
+  "canvases": {},
+  "favorites": [],
+  "object_groups": [],
+  "lids": [],
+  "curve_segments": 72
+}

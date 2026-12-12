@@ -708,6 +708,7 @@ def _edit_feature(win, doc, index: int, states: dict, commit) -> bool:
         dlg.body.setEnabled(False)
         dlg.direction.setCurrentText(feat.direction)
         dlg.edge_kind.setCurrentIndex(dlg.edge_kind.findData(feat.edge_kind))
+        dlg.grip.setCurrentIndex(dlg.grip.findData(feat.grip))
         for key, field in dlg.fields.items():
             field.setValue(getattr(feat, key))
 
