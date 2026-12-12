@@ -1,4 +1,9 @@
-# Hybrid-experiment — 0.9.9.80.276
+# Hybrid-experiment — 0.9.9.80.277
+
+## 0.9.9.80.277 - 2026-12-12
+
+### Fixed
+- Tests: the sharp-corner emboss test is skipped (with the reason) on machines whose fallback fonts draw the report's letters elsewhere. Its text font has no letters, so the installed fallback font decides where they land; on CI (DejaVu) they missed the corner the test checks.
 
 ## 0.9.9.80.276 - 2026-12-12
 

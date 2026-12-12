@@ -74,8 +74,23 @@ def test_saved_report_rebuilds_without_floating_letters():
     assert len(next(iter(doc.bodies.values())).manifold.decompose()) == 1
 
 
+def _report_text_width():
+    """Width of the report's text at 100 px. Its font (Font Awesome) has no letters, so the machine's fallback
+    fonts draw them and the letter positions depend on what is installed (CI's DejaVu puts them elsewhere)."""
+    from PySide6.QtGui import QFont, QPainterPath
+    from omacad.model import text_layout
+    text_layout._ensure_app()
+    font = QFont('Font Awesome 7 Free Solid')
+    font.setPixelSize(100)
+    path = QPainterPath()
+    path.addText(0, 0, font, 'Texterna')
+    return path.boundingRect().width()
+
+
 def test_sharp_corner_contour_has_no_zigzag_slivers():
     """Report 20261129-101248: wrapping across a sharp corner must not produce zig-zag edges."""
+    if abs(_report_text_width() - 562.44) > 0.5:
+        pytest.skip("the report's letters depend on the installed fallback fonts; this machine draws them elsewhere")
     doc = Exporter.load_project(str(Path(__file__).parent / 'data' / 'emboss_sharp_corner_contour.omacad'))
     assert not [(f.name, f.error) for f in doc.timeline.features if f.error]
     assert len(doc.bodies) == 1
