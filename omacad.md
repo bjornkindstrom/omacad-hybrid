@@ -100,6 +100,12 @@ Kör aldrig tester på den riktiga skärmen (Björns regel, `~/.claude/CLAUDE.md
 
 Användarskript i `~/.config/omacad/scripts/` (Läskmärke, Kortbricka, Mätmått, Stjärnkula, Star Brackets m.fl.): äldre rättningar finns i `SOLUTIONS_LOG.md`, sök på skriptets filnamn.
 
+## Väderstad-lykta: "God Jul" i skrivstil – överlappande bokstäver, mjuk platta och julstjärnor — 2026-12-12 (rapport 20261212-162441)
+
+- Bara användarskriptet `~/.config/omacad/scripts/vaderstad_lykta_platt.py` (backup `.bak-godjul`), ingen appkod.
+- **Orsak**: `_text_polys` förenklade Qt-sökvägen med standardregeln OddEven, så där skrivstilens bokstäver överlappar (d/o, l/u i "God Jul") blev det hål i texten: plattans röda färg syntes i stället för vitt. Plattan var en fast rundad rektangel runt hela textrutan (85×31 mm), stor och fyrkantig.
+- **Lösning**: `path.setFillRule(WindingFill)` före `simplified()` (överlapp slås ihop). Plattan för stor text = texten (+ stjärnor) buffrad med marginal och stängd med en bred rund buffert (`c = max(rib, 0,35·höjd)`), så den följer texten som ett mjukt moln. Ny parameter `text_deco` (`Julstjärnor` standard / `Ingen`): två stora och två små femuddiga stjärnor (`_star`, rundade spetsar, radie `STAR` 0,25 × bokstavshöjd) i textens färg på var sida; texten krymps så text + stjärnor ryms i samma bredd. Kontroll: `--check-script` OK, 8 fall (skrivstil/sans/kalligrafi, med/utan stjärnor, stencil, två loggor 120 mm/2 delar, monterad, liten i panel) med 0 mm³ överlapp och en enhet per filmdel.
+
 ## Väderstad-lykta: egen text med typsnitt, centrering och flerfärg — 2026-12-12 (rapport 20261212-161729)
 
 - Bara användarskriptet `~/.config/omacad/scripts/vaderstad_lykta_platt.py` (backup `.bak-egentext`), ingen appkod.
