@@ -91,3 +91,45 @@ def test_crossings_are_x_and_t_junctions_not_plain_corners():
     assert line_crossings(sk) == []
     sk.add_line((10.0, -5.0), (10.0, 25.0))                          # cuts through top and bottom
     assert sorted(c[0] for c in line_crossings(sk)) == [pytest.approx((10.0, 0.0)), pytest.approx((10.0, 20.0))]
+
+
+def test_near_miss_open_corner_is_found_and_filleted_from_true_intersection(view, monkeypatch):
+    """Report 20261212-224048: closing a 5-sided chain left a 0.043 mm gap at the last corner; Fillet must find and
+    round that corner along the true lines so the outline closes cleanly."""
+    import math
+    from omacad.model.sketch_gaps import open_ends
+
+    doc, vp = view
+    sk = doc.start_sketch("XY")
+    l1 = sk.add_line((-29.191635131835938, 17.09738540649414), (-1.4352996261918394, 39.59570821230923))
+    l2 = sk.add_line((12.950687646427841, 40.85196616420538), (48.10223973362922, 21.330534723289517))
+    l3 = sk.add_line((51.57776757196457, 1.592985643102434), (47.89915433758714, -2.641604782612852))
+    l4 = sk.add_line((39.74788113589813, -6.9836402590649005), (-12.410588545036774, -13.45062363834515))
+    l5 = sk.add_line((-26.79984366206987, -2.235930723381447), (-29.191635131835938, 17.054699164211815))
+    sk.add_arc(l1.p2, (5.565437963924115, 42.42544954776902), l2.p1)
+    sk.add_arc(l2.p2, (54.543754098597944, 12.290029972547599), l3.p1)
+    sk.add_arc(l3.p2, (44.22541288588768, -5.56709750771569), l4.p1)
+    sk.add_arc(l4.p2, (-21.927855055167033, -10.823389491824079), l5.p1)
+    sk.solve_profiles()
+    assert sk.profiles == [] and len(open_ends(sk)) == 2
+
+    u1_before = ((l1.p2[0] - l1.p1[0]) / math.dist(l1.p1, l1.p2), (l1.p2[1] - l1.p1[1]) / math.dist(l1.p1, l1.p2))
+    u5_before = ((l5.p2[0] - l5.p1[0]) / math.dist(l5.p1, l5.p2), (l5.p2[1] - l5.p1[1]) / math.dist(l5.p1, l5.p2))
+
+    corners = sk.find_corners()
+    assert len(corners) == 1
+    pt, ca, cb, _ea, _eb = corners[0]
+    assert {ca.entity_id, cb.entity_id} == {l1.entity_id, l5.entity_id}
+
+    vp.set_sketch_tool("FILLET")
+    monkeypatch.setattr(type(vp), "prompt_dimension_value", lambda self, *a, on_change=None, **k: (on_change(12.9), (12.9, None))[1])
+    vp._fillet_toggle_corner(pt, ca.entity_id, cb.entity_id)
+
+    assert len(sk.profiles) == 1 and open_ends(sk) == []
+    l1_after, l5_after = sk.get_entity(l1.entity_id), sk.get_entity(l5.entity_id)
+    u1_after = ((l1_after.p2[0] - l1_after.p1[0]) / math.dist(l1_after.p1, l1_after.p2),
+                (l1_after.p2[1] - l1_after.p1[1]) / math.dist(l1_after.p1, l1_after.p2))
+    u5_after = ((l5_after.p2[0] - l5_after.p1[0]) / math.dist(l5_after.p1, l5_after.p2),
+                (l5_after.p2[1] - l5_after.p1[1]) / math.dist(l5_after.p1, l5_after.p2))
+    assert u1_before[0] * u1_after[0] + u1_before[1] * u1_after[1] == pytest.approx(1.0, abs=1e-12)
+    assert u5_before[0] * u5_after[0] + u5_before[1] * u5_after[1] == pytest.approx(1.0, abs=1e-12)

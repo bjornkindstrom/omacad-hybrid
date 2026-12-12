@@ -945,22 +945,71 @@ class SketchEditingMixin:
         t = ((lb.p1[0] - la.p1[0]) * db[1] - (lb.p1[1] - la.p1[1]) * db[0]) / den
         return (la.p1[0] + t * da[0], la.p1[1] + t * da[1])
 
+    NEAR_CORNER_TOL = 0.5  # free ends closer than this that meet at an angle count as one corner too
+
+    def _free_end_keys(self, tol: float = 1e-4) -> set:
+        """{(entity_id, end_name)} of line/arc ends that do not already meet another non-construction end."""
+        all_ends = [
+            (e.entity_id, en, pt)
+            for e in self.entities
+            if isinstance(e, (SketchLine, SketchArc)) and not e.is_construction
+            for en, pt in fillet_ends(e)
+        ]
+        return {
+            (eid, en)
+            for i, (eid, en, pt) in enumerate(all_ends)
+            if not any(j != i and math.hypot(pt[0] - q[0], pt[1] - q[1]) <= tol for j, (_, _, q) in enumerate(all_ends))
+        }
+
+    def _near_corner_vertex(self, la, ea, pa, lb, eb, pb, near_tol: float = NEAR_CORNER_TOL) -> Optional[Tuple[float, float]]:
+        """True corner vertex when two free ends nearly meet (within `near_tol`), or None."""
+        if math.hypot(pa[0] - pb[0], pa[1] - pb[1]) > near_tol:
+            return None
+        mid = ((pa[0] + pb[0]) * 0.5, (pa[1] + pb[1]) * 0.5)
+        V = corner_point(la, ea, lb, eb, mid)
+        if V is None or math.hypot(V[0] - pa[0], V[1] - pa[1]) > near_tol or math.hypot(V[0] - pb[0], V[1] - pb[1]) > near_tol:
+            return None
+        ta, tb = end_tangent(la, ea, V), end_tangent(lb, eb, V)
+        if ta is None or tb is None or abs(float(np.dot(ta, tb))) >= 0.9999:
+            return None
+        return V
+
     def find_corners(self, entities: Optional[List[SketchEntity]] = None) -> List[Tuple[Tuple[float, float], SketchEntity, SketchEntity, str, str]]:
         """Returns all corner vertices (point, ent_a, ent_b, end_a, end_b) where two lines or arcs meet at an angle
-        (not tangentially)."""
+        (not tangentially), including free ends that stop within NEAR_CORNER_TOL of their corner."""
         corners = []
         cands = [e for e in (entities or self.entities) if isinstance(e, (SketchLine, SketchArc)) and not e.is_construction]
         tol = 1e-3
+        free = None
         for i in range(len(cands)):
             for j in range(i + 1, len(cands)):
                 la, lb = cands[i], cands[j]
+                matched = False
                 for ea, pa in fillet_ends(la):
                     for eb, pb in fillet_ends(lb):
                         if math.hypot(pa[0] - pb[0], pa[1] - pb[1]) < tol:
                             ta, tb = end_tangent(la, ea, pa), end_tangent(lb, eb, pa)
                             if ta is not None and tb is not None and abs(float(np.dot(ta, tb))) < 0.9999:
                                 corners.append((pa, la, lb, ea, eb))
+                            matched = True
                             break
+                    if matched:
+                        break
+                if matched:
+                    continue
+                for ea, pa in fillet_ends(la):
+                    for eb, pb in fillet_ends(lb):
+                        if math.hypot(pa[0] - pb[0], pa[1] - pb[1]) <= self.NEAR_CORNER_TOL:
+                            if free is None:
+                                free = self._free_end_keys()
+                            if (la.entity_id, ea) in free and (lb.entity_id, eb) in free:
+                                V = self._near_corner_vertex(la, ea, pa, lb, eb, pb)
+                                if V is not None:
+                                    corners.append((V, la, lb, ea, eb))
+                                    matched = True
+                                    break
+                    if matched:
+                        break
         return corners
 
     def fillet_corner(self, line_a: SketchLine, line_b: SketchLine, radius: float,
@@ -994,6 +1043,21 @@ class SketchEditingMixin:
                         break
                 if end_a:
                     break
+        if end_a is None:
+            free = self._free_end_keys()
+            best_d = 1e9
+            for ea, pa in fillet_ends(line_a):
+                if (line_a.entity_id, ea) not in free:
+                    continue
+                for eb, pb in fillet_ends(line_b):
+                    if (line_b.entity_id, eb) not in free:
+                        continue
+                    V_cand = self._near_corner_vertex(line_a, ea, pa, line_b, eb, pb)
+                    if V_cand is not None:
+                        d_c = math.hypot(V_cand[0] - corner_pt[0], V_cand[1] - corner_pt[1]) if corner_pt is not None else math.hypot(pa[0] - pb[0], pa[1] - pb[1])
+                        if d_c < best_d:
+                            best_d = d_c
+                            end_a, end_b, V = ea, eb, V_cand
 
         if end_a is None or V is None:
             return None, "The lines do not meet in a common corner."

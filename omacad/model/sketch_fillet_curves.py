@@ -61,6 +61,12 @@ def _curve(side, V, n, r):
 
 
 def _intersect(c1, c2):
+    if c1[0] == "line" and c2[0] == "line":
+        (_, n1, d1), (_, n2, d2) = c1, c2
+        det = float(n1[0] * n2[1] - n1[1] * n2[0])
+        if abs(det) < 1e-12:
+            return []
+        return [np.array([(d1 * n2[1] - d2 * n1[1]) / det, (n1[0] * d2 - n2[0] * d1) / det])]
     if c1[0] == "circle" and c2[0] == "line":
         c1, c2 = c2, c1
     if c1[0] == "line" and c2[0] == "circle":
@@ -99,11 +105,12 @@ def corner_point(ent_a, end_a, ent_b, end_b, near) -> Optional[Tuple[float, floa
     near = np.array(near, dtype=float)
     curves = []
     for ent, end in ((ent_a, end_a), (ent_b, end_b)):
-        side = _side(ent, end, near)
+        tip = np.array(dict(ends(ent))[end], dtype=float)
+        side = _side(ent, end, tip)
         if side is None:
             return None
         n = np.array([-side["t"][1], side["t"][0]])
-        curves.append(("line", n, float(np.dot(near, n))) if "C" not in side else ("circle", side["C"], side["R"]))
+        curves.append(("line", n, float(np.dot(tip, n))) if "C" not in side else ("circle", side["C"], side["R"]))
     hits = _intersect(*curves)
     if not hits:
         return None

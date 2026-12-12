@@ -119,3 +119,22 @@ def test_overlay_draws_a_centre_dot_per_circle_and_arc():
     win.deleteLater()
 
 
+def test_angle_inference_landing_within_snap_distance_of_endpoint_snaps_to_endpoint():
+    """Report 20261212-224048: a 90° angle snap + vertical inference from the chain's start point landed 0.043 mm
+    short of the start point when the mouse was just outside snap_distance; it must snap to the endpoint instead."""
+    sk = _named_sketch("XY")
+    c1 = (-29.191635131835938, 17.09738540649414)
+    c2 = (5.333436012268066, 45.082210540771484)
+    c3 = (62.01288986206055, 13.605248451232915)
+    c4 = (44.65583038330078, -6.3751173019409215)
+    c5 = (-25.21256256103517, -15.037904739379846)
+    sk.add_line(c1, c2)
+    sk.add_line(c2, c3)
+    sk.add_line(c3, c4)
+    sk.add_line(c4, c5)
+    r = SketchSnapper.snap((-29.19, 16.53), sk, start_uv=c5, snap_distance=0.55,
+                           grid_step=0.0, enable_grid_snap=False, enable_geom_snap=True, infer=True)
+    assert r.snap_type == "ENDPOINT"
+    assert r.uv == c1
+
+

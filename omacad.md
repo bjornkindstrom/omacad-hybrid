@@ -100,6 +100,16 @@ Kör aldrig tester på den riktiga skärmen (Björns regel, `~/.claude/CLAUDE.md
 
 Användarskript i `~/.config/omacad/scripts/` (Läskmärke, Kortbricka, Mätmått, Stjärnkula, Star Brackets m.fl.): äldre rättningar finns i `SOLUTIONS_LOG.md`, sök på skriptets filnamn.
 
+## Skiss-fillet på nästan stängt hörn + snäpp vid 90°-inferens — 2026-12-12 (0.9.9.80.280, rapport 20261212-224048)
+
+- **Orsak**:
+  1. När sista linjen (`line_5`) drogs tillbaka mot startpunkten (`line_1.p1`) var den nästan 90° mot `line_4`; när musen låg strax utanför `snap_distance` (~0,55 mm) från `line_1.p1` kombinerade `SketchSnapper` `90°`-vinkelsnäpp med vertikal inferenslinje (`_infer`) från `line_1.p1` och satte punkten på skärningen `0,043 mm` under `line_1.p1` i stället för på själva ändpunkten.
+  2. `Sketch.find_corners`, `Sketch.fillet_corner` och `chamfer_plan` krävde `< 1e-3 mm` mellan ändpunkterna, så ett nästan stängt hörn med `0,043 mm` glipa varken hittades vid hovring eller kunde rundas genom att klicka på de två linjerna.
+- **Lösning**:
+  - `SketchSnapper` (`omacad/model/sketch_snap.py`): om en `ANGLE`/`ORTHO_H`/`ORTHO_V`/`INFER`-skärning hamnar inom `snap_distance` från en befintlig ändpunkt snäpper den direkt till `ENDPOINT`.
+  - `Sketch.find_corners` & `Sketch.fillet_corner` (`omacad/model/sketch_editing.py`), `corner_point` (`omacad/model/sketch_fillet_curves.py`, nu även linje–linje utifrån varje ändes egen riktning) samt `chamfer_plan` (`omacad/model/sketch_extend.py`): två fria ändar inom `NEAR_CORNER_TOL = 0,5 mm` som möts i vinkel räknas som ett hörn vid sin sanna skärningspunkt `V` och rundas/fasas längs linjernas ursprungliga riktningar så konturen sluts utan knick.
+  - Tester: `test_near_miss_open_corner_is_found_and_filleted_from_true_intersection` i `tests/test_sketch_fillet_multi_click.py` och `test_angle_inference_landing_within_snap_distance_of_endpoint_snaps_to_endpoint` i `tests/test_sketch_inference.py`.
+
 ## Väderstad-lykta: avklippta snabbknappar och för långa val — 2026-12-12 (rapport 20261212-210609)
 
 - Rapporten gjordes på 0.9.9.80.277; snabbknapparna (*Tema: …*) rättades redan i 0.9.9.80.279 (`ScriptParamsDialog._layout_presets`). Kontroll med det riktiga skriptet dockat: alla 10 knappar får plats (breda får hel rad).

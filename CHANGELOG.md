@@ -1,4 +1,9 @@
-# Hybrid-experiment — 0.9.9.80.279
+# Hybrid-experiment — 0.9.9.80.280
+
+## 0.9.9.80.280 - 2026-12-12
+
+### Fixed
+- Sketch Fillet (and Chamfer) now finds and rounds corners where two free ends stop within `0.5 mm` of their intersection (closing the near-miss gap cleanly instead of refusing the corner), and angle/ortho inference crossings in `SketchSnapper` that land within `snap_distance` of an existing endpoint snap directly to that endpoint instead of leaving a hair-thin gap when closing a line chain.
 
 ## 0.9.9.80.279 - 2026-12-12
 

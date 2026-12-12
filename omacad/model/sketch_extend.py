@@ -133,16 +133,24 @@ def chamfer_plan(sketch, corner, line_a_id: str, line_b_id: str, distance: float
     la, lb = sketch.get_entity(line_a_id), sketch.get_entity(line_b_id)
     if not (isinstance(la, SketchLine) and isinstance(lb, SketchLine)) or distance <= 1e-6:
         return None
-    ends = []
-    for ln in (la, lb):
-        end = min(("p1", "p2"), key=lambda n: math.dist(getattr(ln, n), corner))
-        if math.dist(getattr(ln, end), corner) > 1e-3:
+    ea = min(("p1", "p2"), key=lambda n: math.dist(getattr(la, n), corner))
+    eb = min(("p1", "p2"), key=lambda n: math.dist(getattr(lb, n), corner))
+    pa, pb = getattr(la, ea), getattr(lb, eb)
+    if math.dist(pa, corner) > 1e-3 or math.dist(pb, corner) > 1e-3:
+        free = sketch._free_end_keys() if hasattr(sketch, "_free_end_keys") else set()
+        if (la.entity_id, ea) not in free or (lb.entity_id, eb) not in free:
             return None
-        tip, far = getattr(ln, end), getattr(ln, "p2" if end == "p1" else "p1")
-        L = math.dist(tip, far)
+        V = sketch._near_corner_vertex(la, ea, pa, lb, eb, pb) if hasattr(sketch, "_near_corner_vertex") else None
+        if V is None or math.dist(V, corner) > sketch.NEAR_CORNER_TOL:
+            return None
+        corner = V
+    ends = []
+    for ln, end in ((la, ea), (lb, eb)):
+        far = getattr(ln, "p2" if end == "p1" else "p1")
+        L = math.dist(corner, far)
         if distance >= L - 1e-3:
             return None
-        ends.append((end, (tip[0] + (far[0] - tip[0]) / L * distance, tip[1] + (far[1] - tip[1]) / L * distance)))
+        ends.append((end, (corner[0] + (far[0] - corner[0]) / L * distance, corner[1] + (far[1] - corner[1]) / L * distance)))
     return la, ends[0][0], lb, ends[1][0], ends[0][1], ends[1][1]
 
 

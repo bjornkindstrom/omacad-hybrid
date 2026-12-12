@@ -75,8 +75,10 @@ def _best_align(ru, rv, anchors, axis, tol):
     return best[1] if best else None
 
 
-def _infer(res: "SnapResult", ru, rv, anchors, tol) -> "SnapResult":
-    """Adds inference lines to a start-point snap (H/V/angle), moving it onto a crossing if one is near."""
+def _infer(res: "SnapResult", ru, rv, anchors, tol, endpoints=()) -> "SnapResult":
+    """Adds inference lines to a start-point snap (H/V/angle), moving it onto a crossing if one is near.
+    When that crossing lands right on an existing endpoint, snap directly to the endpoint so closing a chain
+    near a 90°/H/V corner never stops a hair short of it."""
     u, v = res.uv
     if res.snap_type == "ORTHO_H":           # slide along the horizontal until a vertical inference
         p = _best_align(ru, rv, anchors, 0, tol)
@@ -105,6 +107,10 @@ def _infer(res: "SnapResult", ru, rv, anchors, tol) -> "SnapResult":
         if best is not None:
             res.uv = best[2]
             res.inferences = ((best[1], best[2]),)
+    if res.inferences and endpoints:
+        near_ep = min(endpoints, key=lambda ep: math.hypot(res.uv[0] - ep[0], res.uv[1] - ep[1]))
+        if math.hypot(res.uv[0] - near_ep[0], res.uv[1] - near_ep[1]) <= tol:
+            return SnapResult(uv=near_ep, snap_type="ENDPOINT", target_uv=near_ep)
     return res
 
 
@@ -166,8 +172,8 @@ class SketchSnapper:
                 return SnapResult(uv=(0.0, 0.0), snap_type="ORIGIN", target_uv=(0.0, 0.0))
 
         # 2. Geometry Endpoints & Centers
+        endpoints: List[Tuple[float, float]] = []
         if enable_geom_snap and sketch:
-            endpoints: List[Tuple[float, float]] = []
             midpoints: List[Tuple[float, float]] = []
 
             for ent in sketch.entities:
@@ -285,7 +291,7 @@ class SketchSnapper:
                 if axes and abs(ru) <= snap_distance:
                     u_coord = 0.0                       # where the horizontal line crosses the vertical axis
                 res = SnapResult(uv=(u_coord, sv), snap_type="ORTHO_H", target_uv=(su, sv), guide_line=guide)
-                return _infer(res, ru, rv, inference_anchors(sketch, start_uv), snap_distance) if infer and enable_geom_snap else res
+                return _infer(res, ru, rv, inference_anchors(sketch, start_uv), snap_distance, endpoints) if infer and enable_geom_snap else res
 
             # Check vertical alignment (u == su)
             if abs(ru - su) <= snap_distance:
@@ -294,7 +300,7 @@ class SketchSnapper:
                 if axes and abs(rv) <= snap_distance:
                     v_coord = 0.0
                 res = SnapResult(uv=(su, v_coord), snap_type="ORTHO_V", target_uv=(su, sv), guide_line=guide)
-                return _infer(res, ru, rv, inference_anchors(sketch, start_uv), snap_distance) if infer and enable_geom_snap else res
+                return _infer(res, ru, rv, inference_anchors(sketch, start_uv), snap_distance, endpoints) if infer and enable_geom_snap else res
 
         if axes:
             res = _axis_snap(ru, rv, axes, snap_distance, grid_step if enable_grid_snap else 0.0)
@@ -332,7 +338,7 @@ class SketchSnapper:
                 guide = ((su - 500.0 * du, sv - 500.0 * dv), (su + 500.0 * du, sv + 500.0 * dv))
                 res = SnapResult(uv=(su + t * du, sv + t * dv), snap_type="ANGLE", target_uv=(su, sv),
                                  guide_line=guide, label=label)
-                return _infer(res, ru, rv, inference_anchors(sketch, start_uv), snap_distance) if infer and enable_geom_snap else res
+                return _infer(res, ru, rv, inference_anchors(sketch, start_uv), snap_distance, endpoints) if infer and enable_geom_snap else res
 
         # 3b. Inference: line up with existing points horizontally and/or vertically
         if infer and enable_geom_snap:
@@ -343,6 +349,10 @@ class SketchSnapper:
                 step = grid_step if enable_grid_snap and grid_step > 0 else 0.0
                 u = pv[0] if pv is not None else (round(ru / step) * step if step else ru)
                 v = ph[1] if ph is not None else (round(rv / step) * step if step else rv)
+                if endpoints:
+                    near_ep = min(endpoints, key=lambda ep: math.hypot(u - ep[0], v - ep[1]))
+                    if math.hypot(u - near_ep[0], v - near_ep[1]) <= snap_distance:
+                        return SnapResult(uv=near_ep, snap_type="ENDPOINT", target_uv=near_ep)
                 lines = tuple((p, (u, v)) for p in (pv, ph) if p is not None)
                 return SnapResult(uv=(u, v), snap_type="INFER", inferences=lines)
 
