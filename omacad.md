@@ -100,10 +100,17 @@ Kör aldrig tester på den riktiga skärmen (Björns regel, `~/.claude/CLAUDE.md
 
 Användarskript i `~/.config/omacad/scripts/` (Läskmärke, Kortbricka, Mätmått, Stjärnkula, Star Brackets m.fl.): äldre rättningar finns i `SOLUTIONS_LOG.md`, sök på skriptets filnamn.
 
-## Väderstad-lykta: ramteman och fler julmotiv inkl. julkrubba — 2026-12-12 (rapport 20261212-171524)
+## Väderstad-lykta: ramteman, panoramascen, färgade hörn, toppring & fler julmotiv — 2026-12-12 (rapport 20261212-171524)
 
 - Bara användarskriptet `~/.config/omacad/scripts/vaderstad_lykta_platt.py` (backup `.bak-tema`), ingen appkod.
-- **Lösning**: ny parameter `frame_theme` (`Mönstertema (ram)`) i `PARAMS`/`EASY_PARAMS` som styr både loggpanelernas och motivpanelernas omgivande ram/hörndekor (`_gothic_arch`, `_corner_decor`): `Klassisk (krusiduller)` (standard, befintliga C-krusiduller), `Gotisk båge (kyrkfönster)` (spetsbåge + rosetter i övre hörnen + strävpelare), `Stjärnhimmel` (hörnstjärnor med strålar), `Grangirlang` (hörngirlanger med julkulor) och `Minimalistisk`. `motif` (`Julmotiv (bakstycke)`) utökades med `Julkrubba` (`_nativity_scene`: stall med sadeltak, Betlehemsstjärna, Josef, Maria och krubba), `Julängel` (`_christmas_angel`), `Julklockor` (`_christmas_bells`) och `Ren` (`_reindeer`). Kontroll: `--check-script` OK och 27 fall (alla 4 nya motiv × Ø60 `Egen text`/Ø82 enfärgad/Ø225 3 delar, samt alla 5 ramteman × `Egen text`/`Väderstad-loggan`/`Monterad`) med `≤ 0,0178 mm³` överlapp och 1 sammanhängande del per filmdel.
+- **Lösning**:
+  - `frame_theme` (`Mönstertema (ram)`): `Klassisk (krusiduller)` (standard), `Gotisk båge (kyrkfönster)`, `Stjärnhimmel`, `Grangirlang` och `Minimalistisk` för både logg- och motivpaneler.
+  - `back_layout` (`Bakstycke`): `Enskilda paneler` (standard) eller `Panoramascen (bred)` (`_panorama_scene`: sammanhängande bred scen över angränsande bakpaneler per filmdel).
+  - `accent_corners` (`Hörndekor (färg)`): `Samma som filmen` eller `Motivets färg` (hörnstjärnor, kulor och gotiska rosetter blir egna färgdelar med mittlager-hullingar; `_barbs` validerar mellanresultat med `_area` för att undvika GEOS-topologifel).
+  - `top_edge` (`Toppringens kant`): `Bågar (klassisk)`, `Krona (spetsig)`, `Stjärnspetsar` eller `Slät`.
+  - Nya motiv i `MOTIFS`: `Julkrubba`, `Julängel`, `Julklockor`, `Ren`, `Tomtesläde`, `Snögubbe`, `Pepparkakshus`, `Adventsljusstake` och `Kyrka`.
+  - 4 färdiga tema-presets i `PRESETS` (*Julkrubba Röd/Vit Gotisk*, *Stjärnhimmel Blå/Guld*, *Julgran Mörkgrön/Guld/Röd*, *Klassisk Väderstad*).
+- Kontroll: `--check-script` OK, 30 testfall för nya motiv/panorama/hörnfärg/toppring + alla 4 tema-presets med `≤ 0,0043 mm³` överlapp och 1 sammanhängande del per filmdel.
 
 ## Väderstad-lykta: flera julmotiv (bakstycken) och fler färger — 2026-12-12 (rapport 20261212-165330)
 
