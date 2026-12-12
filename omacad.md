@@ -100,6 +100,12 @@ Kör aldrig tester på den riktiga skärmen (Björns regel, `~/.claude/CLAUDE.md
 
 Användarskript i `~/.config/omacad/scripts/` (Läskmärke, Kortbricka, Mätmått, Stjärnkula, Star Brackets m.fl.): äldre rättningar finns i `SOLUTIONS_LOG.md`, sök på skriptets filnamn.
 
+## Väderstad-lykta: loggans text flöt ut på liten lykta — 2026-12-12 (rapport 20261212-121442)
+
+- Bara användarskriptet `~/.config/omacad/scripts/vaderstad_lykta_platt.py` (backup `.bak-rentext`), ingen appkod.
+- **Orsak**: `_barbs` gav föräldrens svarta remsor tunnare än `BARB_WALL` (1,0 mm) intill barnet till barnet i *alla* lager. För `gul` → `logga` var det mellanrummen mellan bokstäverna, kring Ä-prickarna och i bokstävernas hål, som på en liten logga (86 mm, bokstäver 7,7 mm) är < 1 mm: gult växte 10,7 mm² ut i synliga lager och texten flöt ihop.
+- **Lösning**: paret `gul`/`logga` har `exact=True`, så de gula ytterlagren blir exakt loggans former; hullingen (0,5 mm) och tunna remsor till barnet gäller bara mittlagret. Film/vit/logga oförändrade. Kontroll: Ø45/60/82 mm, gult ytterlager = inlägg (0,0 mm² tillväxt), överlapp 0, alla delar en enhet per filmdel.
+
 ## Väderstad-lykta: friställd loggplatta, egen färg per del och hullingar mellan alla delar — 2026-12-12 (rapport 20261212-111555)
 
 - Bara användarskriptet `~/.config/omacad/scripts/vaderstad_lykta_platt.py` (backup `.bak-friloggan`), ingen appkod.
