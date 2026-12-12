@@ -100,6 +100,12 @@ Kör aldrig tester på den riktiga skärmen (Björns regel, `~/.claude/CLAUDE.md
 
 Användarskript i `~/.config/omacad/scripts/` (Läskmärke, Kortbricka, Mätmått, Stjärnkula, Star Brackets m.fl.): äldre rättningar finns i `SOLUTIONS_LOG.md`, sök på skriptets filnamn.
 
+## Väderstad-lykta: egen text med typsnitt, centrering och flerfärg — 2026-12-12 (rapport 20261212-161729)
+
+- Bara användarskriptet `~/.config/omacad/scripts/vaderstad_lykta_platt.py` (backup `.bak-egentext`), ingen appkod.
+- **Orsak**: `Egen text` hade hårdkodat `Arial` fet kursiv, använde inte `overlays` i `En stor logga`/`Två stora loggor` (hamnade i vänstra panelen `k == 0` i stället för mitt på remsan `L/2`), och `two_colour` var spärrat till `brand` så egen text alltid blev ljusstencil.
+- **Lösning**: ny parameter `logo_font` (`TEXT_FONTS` med 9 installerade typsnitt: sans, serif, Bookman, Chancery, Honey Script, Condensed, Mono); `_text_polys` centrerar nu exakt på polygonernas `bounds`; `text_logo` skapar `(plate, holes)` för `overlays` i både stora lägen (centrerat på `L/2` respektive `L/4, 3L/4`) och panellägen; `two_colour` gäller nu även `Egen text` så `plate_colour` och `logo_colour` med hullingar fungerar likadant som Väderstad-loggan (och ljusstencil använder `_stencil`). Kontroll: användarens fall (`L/2 = 95,19`, `gul_cx = 95,19`, `H/2 = 35,00`, `gul_cy = 35,00`), alla 9 typsnitt och alla 4×2 placerings-/färglägen med `clash = 0,0000 mm³` och 1 sammanhängande del per filmdel.
+
 ## Väderstad-lykta: loggans text flöt ut på liten lykta — 2026-12-12 (rapport 20261212-121442)
 
 - Bara användarskriptet `~/.config/omacad/scripts/vaderstad_lykta_platt.py` (backup `.bak-rentext`), ingen appkod.
