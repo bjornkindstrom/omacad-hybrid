@@ -1,4 +1,9 @@
-# Hybrid-experiment — 0.9.9.80.271
+# Hybrid-experiment — 0.9.9.80.272
+
+## 0.9.9.80.272 - 2026-12-12
+
+### Added
+- Make a lid: **Cut a matching groove in the body** (on by default for Barbs and Bead). The grip clicks into a groove in the box's wall with the fit clearance all round, so the lid stays on upside down; the groove's ceiling is at most 45° so the box still prints without support. A wall too thin for the groove is refused before anything changes.
 
 ## 0.9.9.80.271 - 2026-12-12
 

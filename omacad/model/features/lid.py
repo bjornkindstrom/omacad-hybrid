@@ -8,9 +8,10 @@ from omacad.model.features.base import Feature, Body
 
 class LidFeature(Feature):
     PARAMS = ("clearance", "thickness", "overlap", "direction", "edge_kind", "edge_size",
-              "grip", "grip_size", "grip_height")
-    # Ways of holding the lid on when the part is turned upside down; all are on the lid only, so the source body
-    # stays intact. They reach `grip_size` past the body's wall (interference) and flex the skirt.
+              "grip", "grip_size", "grip_height", "groove")
+    # Ways of holding the lid on when the part is turned upside down. They reach `grip_size` past the body's wall
+    # and flex the skirt. With `groove`, a matching groove is cut into the source body (barbs and bead), so they
+    # click in instead of only pressing on a smooth wall.
     GRIPS = ("none", "barbs", "bead", "ribs")
     GRIP_START = 0.4   # land between the skirt's open edge and the grip, so the lid starts on squarely
     GRIP_STEP = 0.1    # height of one step of a sloped grip face (about one printed layer)
@@ -22,7 +23,7 @@ class LidFeature(Feature):
 
     def __init__(self, feature_id, name, target_body_id, clearance=0.25,
                  thickness=2.0, overlap=5.0, direction="+Z", edge_kind="none", edge_size=0.5,
-                 grip="none", grip_size=0.3, grip_height=2.0):
+                 grip="none", grip_size=0.3, grip_height=2.0, groove=False):
         super().__init__(feature_id, "lid", name)
         self.target_body_id = target_body_id
         self.clearance, self.thickness, self.overlap = map(float, (clearance, thickness, overlap))
@@ -31,8 +32,21 @@ class LidFeature(Feature):
         self.edge_size = float(edge_size)
         self.grip = grip
         self.grip_size, self.grip_height = float(grip_size), float(grip_height)
+        self.groove = bool(groove)
 
     def build(self, source):
+        """The lid alone (previews); `parts` also gives the groove cut into the source."""
+        return self.parts(source)[0]
+
+    def checked(self, source):
+        """The lid for a preview, after making sure its groove (if any) can be cut into the source."""
+        lid, groove = self.parts(source)
+        if groove is not None:
+            self.cut_groove(source, groove)
+        return lid
+
+    def parts(self, source):
+        """(lid, groove tool or None), both in world coordinates."""
         if (not all(math.isfinite(v) for v in (self.clearance, self.thickness, self.overlap))
                 or self.clearance < 0 or self.thickness <= 0 or self.overlap <= 0):
             raise ValueError("Clearance must be nonnegative; thickness and overlap must be positive.")
@@ -98,11 +112,19 @@ class LidFeature(Feature):
                 if tool.is_empty():
                     raise ValueError("Cannot finish this lid's top edge at the requested size.")
                 lid = lid - tool
+        groove = None
         if self.grip != "none":
             lid = lid + self._grips(inside, bottom)
+            if self.cuts_groove():
+                groove = self._groove(profile, inside, bottom)
         if lid.is_empty() or lid.status() != m3d.Error.NoError or len(lid.decompose()) != 1:
             raise ValueError("Cannot create a connected lid with these dimensions.")
-        return lid.transform(np.column_stack((rotation.T, np.zeros(3))))
+        back = np.column_stack((rotation.T, np.zeros(3)))
+        return lid.transform(back), (groove.transform(back) if groove is not None else None)
+
+    def cuts_groove(self):
+        # ribs run straight up to the roof: a groove for them would be a channel that holds nothing
+        return self.groove and self.grip in ("barbs", "bead")
 
     def grip_profile(self):
         """Inward reach (fraction of the full reach) of a grip, as (height from its start, fraction) points; up is
@@ -118,6 +140,50 @@ class LidFeature(Feature):
         lead = max(self.grip_height, depth)  # ribs: lead-in, then full reach up to the roof
         return [(0.0, 0.0), (lead, 1.0), (self.overlap + self.clearance - self.GRIP_START, 1.0)]
 
+    def groove_profile(self):
+        """How deep the groove reaches into the body's wall, as (height from the grip's start, mm) points: the
+        grip's own profile grown by the fit clearance all round. Below the grip's peak the groove keeps its full
+        depth (a flat floor); above it, it follows the grip's face toward the roof, which is at most 45 degrees, so
+        the groove's ceiling prints without support with the body standing on its base."""
+        c = self.clearance
+        depth = c + self.grip_size
+        points = self.grip_profile()
+        peak = next(i for i, (_, f) in enumerate(points) if f == 1.0)
+        full = self.grip_size + c
+        out = [(-c, full), (points[peak][0] + c, full)]
+        out += [(z + c, depth * f) for z, f in points[peak + 1:]]
+        return out
+
+    def _staircase(self, outline, points, root):
+        """Rings reaching `reach(z)` mm inward from `outline` (and `root` mm outward, to fuse with the wall they
+        stand on), stacked in GRIP_STEP-high steps; `points` = (z, reach) from the first to the last height. Each
+        step covers the profile over its height, so a peak reaches its full size."""
+        heights, reaches = zip(*points)
+        z0, top = heights[0], heights[-1]
+        steps = max(4, math.ceil((top - z0) / self.GRIP_STEP))
+        h = (top - z0) / steps
+        outer = outline.offset(root, m3d.JoinType.Miter)
+
+        def step_reach(a):
+            return max(float(np.interp(a, heights, reaches)), float(np.interp(min(a + h, top), heights, reaches)))
+        layers, z = [], z0
+        while z < top - 1e-9:
+            reach = step_reach(z)
+            end = z + h
+            while end < top - 1e-9 and abs(step_reach(end) - reach) < 1e-9:  # one extrusion for a straight part
+                end += h
+            if reach > 1e-4:
+                ring = outer - outline.offset(-reach, m3d.JoinType.Miter)
+                layers.append(ring.extrude(end - z).translate((0, 0, z)))
+            z = end
+        return m3d.Manifold.batch_boolean(layers, m3d.OpType.Add)
+
+    def _masked(self, solid, inside, widen, z0, z1):
+        mask = self._grip_mask(inside, widen)
+        if mask is not None:
+            solid = solid ^ mask.extrude(z1 - z0 + 2).translate((0, 0, z0 - 1))
+        return solid
+
     def _grips(self, inside, bottom):
         """The grip solid in the lid's local frame (open edge at `bottom`, roof up)."""
         depth = self.clearance + self.grip_size
@@ -126,47 +192,44 @@ class LidFeature(Feature):
         if self.GRIP_START + top > self.overlap + self.clearance + 1e-9:
             raise ValueError(f"The grip needs {self.GRIP_START + top:.2f} mm of overlap. Make the overlap larger "
                              "or the grip lower.")
-        heights, fractions = zip(*points)
-        steps = max(4, math.ceil(top / self.GRIP_STEP))
-        root = inside.offset(self.GRIP_ROOT, m3d.JoinType.Miter)
-        layers, z = [], 0.0
-        while z < top - 1e-9:
-            # merge equal neighbouring steps (a rib's straight part becomes one extrusion)
-            h = top / steps
-
-            def step_reach(a):  # a step covers the profile over its height, so the peak reaches the full size
-                return depth * max(float(np.interp(a, heights, fractions)),
-                                   float(np.interp(min(a + h, top), heights, fractions)))
-            reach = step_reach(z)
-            end = z + h
-            while end < top - 1e-9 and abs(step_reach(end) - reach) < 1e-9:
-                end += h
-            if reach > 1e-4:
-                ring = root - inside.offset(-reach, m3d.JoinType.Miter)
-                layers.append(ring.extrude(end - z).translate((0, 0, z)))
-            z = end
-        grips = m3d.Manifold.batch_boolean(layers, m3d.OpType.Add)
-        mask = self._grip_mask(inside)
-        if mask is not None:
-            grips = grips ^ mask.extrude(top + 2).translate((0, 0, -1))
+        grips = self._staircase(inside, [(z, depth * f) for z, f in points], self.GRIP_ROOT)
+        grips = self._masked(grips, inside, 0.0, 0.0, top)
         if grips.is_empty():
             raise ValueError("The grip does not fit on this outline.")
         return grips.translate((0, 0, bottom + self.GRIP_START))
 
-    def _grip_mask(self, inside):
+    def _groove(self, profile, inside, bottom):
+        """The groove tool in the lid's local frame: the body's wall is at `profile`."""
+        points = self.groove_profile()
+        tool = self._staircase(profile, points, self.clearance + self.GRIP_ROOT)
+        tool = self._masked(tool, inside, self.clearance, points[0][0], points[-1][0])
+        return tool.translate((0, 0, bottom + self.GRIP_START))
+
+    def cut_groove(self, source, groove):
+        """The source body with the groove cut in; refuses a groove that would break through its wall."""
+        result = source - groove
+        if (result.status() != m3d.Error.NoError or len(result.decompose()) != len(source.decompose())
+                or result.genus() != source.genus()):
+            raise ValueError(f"The body's wall is too thin for a {self.grip_size + self.clearance:.2f} mm deep "
+                             "groove. Make the grip smaller or turn the groove off.")
+        return result
+
+    def _grip_mask(self, inside, widen=0.0):
         """Where along the outline the grips sit: barbs in the middle third of each side (short pieces flex more
         easily than a ring), ribs as narrow strips about every RIB_SPACING mm, the bead all the way round."""
         x0, y0, x1, y1 = inside.bounds()
         pad = self.thickness + self.GRIP_ROOT + 1
+        w = widen   # the groove is longer than its barb by the clearance at both ends
         if self.grip == "barbs":
-            strips = [(x0 + (x1 - x0) / 3, x1 - (x1 - x0) / 3, True), (y0 + (y1 - y0) / 3, y1 - (y1 - y0) / 3, False)]
+            strips = [(x0 + (x1 - x0) / 3 - w, x1 - (x1 - x0) / 3 + w, True),
+                      (y0 + (y1 - y0) / 3 - w, y1 - (y1 - y0) / 3 + w, False)]
         elif self.grip == "ribs":
             strips = []
             for lo, hi, along_x in ((x0, x1, True), (y0, y1, False)):
                 count = max(1, int((hi - lo) // self.RIB_SPACING))
                 for i in range(count):
                     c = lo + (hi - lo) * (i + 1) / (count + 1)
-                    strips.append((c - self.RIB_WIDTH / 2, c + self.RIB_WIDTH / 2, along_x))
+                    strips.append((c - self.RIB_WIDTH / 2 - w, c + self.RIB_WIDTH / 2 + w, along_x))
         else:
             return None
         mask = m3d.CrossSection()
@@ -181,7 +244,13 @@ class LidFeature(Feature):
     def execute(self, doc):
         if self.target_body_id not in doc.bodies:
             raise ValueError("The source body for this lid is missing.")
-        body = Body("body_" + self.feature_id, self.name, self.build(doc.bodies[self.target_body_id].manifold))
+        source = doc.bodies[self.target_body_id]
+        lid, groove = self.parts(source.manifold)
+        if groove is not None:   # checked before anything changes, so a refused groove leaves the body whole
+            grooved = self.cut_groove(source.manifold, groove)
+            source.manifold = grooved
+            source.update_render_mesh()
+        body = Body("body_" + self.feature_id, self.name, lid)
         body.is_lid = True
         body.update_render_mesh()
         doc.bodies[body.body_id] = body

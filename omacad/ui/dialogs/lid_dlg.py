@@ -1,6 +1,6 @@
 """Settings for a fitted slip-over lid."""
 from PySide6.QtCore import Signal
-from PySide6.QtWidgets import QFormLayout, QComboBox, QDoubleSpinBox, QLabel
+from PySide6.QtWidgets import QFormLayout, QComboBox, QDoubleSpinBox, QLabel, QCheckBox
 from omacad.ui.dialogs.base import BaseFeatureDialog
 from omacad.model.features.lid import LidFeature
 
@@ -47,6 +47,12 @@ class LidDialog(BaseFeatureDialog):
             spin.valueChanged.connect(self.changed)
             self.fields[key] = spin
             form.addRow(label, spin)
+        self.groove = QCheckBox("Cut a matching groove in the body")
+        self.groove.setChecked(True)
+        self.groove.setToolTip("Barbs and bead click into a groove cut into the body's wall (fit clearance all "
+                               "round), so the lid stays on upside down. Crush ribs only press on the wall.")
+        self.groove.toggled.connect(self.changed)
+        form.addRow(self.groove)
         self.message = QLabel("A separate slip-over lid. Choose the opening direction; the source stays intact.")
         self.message.setWordWrap(True)
         form.addRow(self.message)
@@ -65,6 +71,7 @@ class LidDialog(BaseFeatureDialog):
         on = self.grip.currentData() != "none"
         for key in ("grip_size", "grip_height"):
             self.fields[key].setEnabled(on)
+        self.groove.setEnabled(self.grip.currentData() in ("barbs", "bead"))
 
     def select_body(self, bid):
         index = self.body.findData(bid)
@@ -74,4 +81,5 @@ class LidDialog(BaseFeatureDialog):
     def values(self):
         return self.body.currentData(), dict(direction=self.direction.currentText(), edge_kind=self.edge_kind.currentData(),
                                             grip=self.grip.currentData(),
+                                            groove=self.groove.isEnabled() and self.groove.isChecked(),
                                             **{k: w.value() for k, w in self.fields.items()})

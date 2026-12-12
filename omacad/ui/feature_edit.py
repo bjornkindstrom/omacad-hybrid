@@ -709,13 +709,14 @@ def _edit_feature(win, doc, index: int, states: dict, commit) -> bool:
         dlg.direction.setCurrentText(feat.direction)
         dlg.edge_kind.setCurrentIndex(dlg.edge_kind.findData(feat.edge_kind))
         dlg.grip.setCurrentIndex(dlg.grip.findData(feat.grip))
+        dlg.groove.setChecked(feat.groove)
         for key, field in dlg.fields.items():
             field.setValue(getattr(feat, key))
 
         def preview_lid():
             try:
                 bid, params = dlg.values()
-                shape = LidFeature("preview", "Lid", bid, **params).build(state_before[bid])
+                shape = LidFeature("preview", "Lid", bid, **params).checked(state_before[bid])
                 vp.set_preview(shape, "new_body")
                 dlg.btn_ok.setEnabled(True)
                 dlg.message.setText("Separate slip-over lid. Clearance is per side.")

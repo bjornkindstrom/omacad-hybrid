@@ -36,10 +36,12 @@ class BodyPromptsMixin:
         def preview():
             bid, params = dlg.values()
             try:
-                shape = LidFeature("preview", "Lid", bid, **params).build(self.doc.bodies[bid].manifold)
+                shape = LidFeature("preview", "Lid", bid, **params).checked(self.doc.bodies[bid].manifold)
                 self.viewport.set_preview(shape, "new_body")
                 dlg.btn_ok.setEnabled(True)
-                dlg.message.setText("Separate slip-over lid. Clearance is per side. The source stays intact.")
+                dlg.message.setText("Separate slip-over lid. Clearance is per side. "
+                                    + ("A matching groove is cut into the body." if params.get("groove")
+                                       and params.get("grip") in ("barbs", "bead") else "The source stays intact."))
             except (ValueError, RuntimeError, KeyError) as exc:
                 self.viewport.set_preview(None)
                 dlg.btn_ok.setEnabled(False)
