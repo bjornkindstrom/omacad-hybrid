@@ -100,6 +100,13 @@ Kör aldrig tester på den riktiga skärmen (Björns regel, `~/.claude/CLAUDE.md
 
 Användarskript i `~/.config/omacad/scripts/` (Läskmärke, Kortbricka, Mätmått, Stjärnkula, Star Brackets m.fl.): äldre rättningar finns i `SOLUTIONS_LOG.md`, sök på skriptets filnamn.
 
+## Väderstad-lykta: tjockare linjer för Handskriven (Script) — 2026-12-12 (rapport 20261212-202526)
+
+- Bara användarskriptet `~/.config/omacad/scripts/vaderstad_lykta_platt.py`, ingen appkod.
+- **Orsak**: `TEXT_FONTS["Handskriven (Script)"]` använde `Honey Script` med `bold=False` (`HoneyScript-Light`, snittbredd ~0,49 mm och bara 22 % > 0,4 mm för 16 mm text), och flerfärgad text fick ingen extra marginal i `text_logo`, så munstycket (0,4 mm) inte fyllde de tunna strecken och röd platta blödde in i det vita.
+- **Lösning**: `bold=True` (`HoneyScript-SemiBold`, snittbredd 0,77 mm) i `TEXT_FONTS`, plus `letters.buffer(0.12, join_style=1, quad_segs=8)` i `text_logo` för `Handskriven (Script)` i flerfärgsläge (snittbredd ~1,05 mm, 62 % > 0,4 mm, med öppna hål i `e`/`a`).
+- Kontroll: `check_script` OK (`rc=0`), 6 testfall (`Merry Christmas`, `God Jul`, liten i varje panel, två stora loggor, ljusstencil, standard Väderstad) utan fel.
+
 ## IKEA-lampa (Ø75×147): polkagris-skärm som platt film + vridlås — 2026-12-12 (rapport 20261212-183301)
 
 - Bara nytt användarskript `~/.config/omacad/scripts/ikea_lampa_polkagris.py`, ingen appkod.
