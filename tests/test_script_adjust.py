@@ -57,3 +57,27 @@ def test_panel_takes_adjusted_values_without_a_new_preview(tmp_path):
     assert dlg.lbl_note.isHidden()
     dlg.close()
     app.processEvents()
+
+
+def test_preview_run_skips_eager_body_analysis_and_sets_preview_flag(tmp_path, monkeypatch):
+    from omacad.model.features import base as feat_base
+    analysed = []
+    orig = feat_base.analyse_bodies
+    monkeypatch.setattr(feat_base, "analyse_bodies", lambda doc: (analysed.append(len(doc.bodies)), orig(doc)))
+    path = tmp_path / "prev_check.py"
+    path.write_text(
+        'NAME = "Prev"\n'
+        'PARAMS = []\n'
+        'def run(ctx, params):\n'
+        '    ctx.log("preview=" + str(ctx.preview))\n'
+        '    ctx.solid(__import__("manifold3d").Manifold.cube((10, 10, 10)), "box")\n'
+    )
+    solid, res = preview_run(path, {})
+    assert solid is not None and abs(solid.volume() - 1000.0) < 1e-6
+    assert res.messages == ["preview=True"]
+    assert analysed == []
+    doc = Document()
+    res_full = run_script(doc, path, {})
+    assert res_full.messages == ["preview=False"]
+    assert len(doc.bodies) == 1
+

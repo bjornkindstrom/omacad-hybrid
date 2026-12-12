@@ -1037,20 +1037,20 @@ class CadKernel:
                 seed = np.unique(sm_adj[mask[sm_adj]])
                 if len(seed):
                     cop_m = coplanar_adj[mask[coplanar_adj[:, 0]] & mask[coplanar_adj[:, 1]]]
-                    nbrs = {}
-                    for a, b in cop_m:
-                        a, b = int(a), int(b)
-                        nbrs.setdefault(a, []).append(b)
-                        nbrs.setdefault(b, []).append(a)
-                    stack = [int(s) for s in seed]
-                    for s in stack:
-                        mask[s] = False
-                    while stack:
-                        cur = stack.pop()
-                        for nb in nbrs.get(cur, ()):
-                            if mask[nb]:
-                                mask[nb] = False
-                                stack.append(nb)
+                    if len(cop_m):
+                        u, w = cop_m[:, 0], cop_m[:, 1]
+                        drop = np.zeros(len(f), dtype=bool)
+                        drop[seed] = True
+                        while True:
+                            du, dw = drop[u], drop[w]
+                            grow = du ^ dw
+                            if not grow.any():
+                                break
+                            drop[w[grow & du]] = True
+                            drop[u[grow & dw]] = True
+                        mask[drop] = False
+                    else:
+                        mask[seed] = False
             return mask
         parent = np.arange(len(f))
 

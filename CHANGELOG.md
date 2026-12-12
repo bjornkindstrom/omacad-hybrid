@@ -1,4 +1,11 @@
-# Hybrid-experiment — 0.9.9.80.277
+# Hybrid-experiment — 0.9.9.80.278
+
+## 0.9.9.80.278 - 2026-12-12
+
+### Fixed
+- Script live preview (`preview_run`) no longer runs eager face, edge, and smooth-normal analysis on the throwaway preview document (where only the combined solid is drawn), and sets `ctx.preview = True` so scripts can skip heavy post-checks while sliders or choices are adjusted.
+- Viewport preview rendering now caches solid and thick-edge VAO/VBO buffers on the GPU across frames (like bodies) instead of rebuilding and uploading triangle and quad arrays on every repaint.
+- Faster face/edge and flat-patch analysis on dense meshes (`_loop_edges` and `_flat_triangles` vectorized with NumPy).
 
 ## 0.9.9.80.277 - 2026-12-12
 

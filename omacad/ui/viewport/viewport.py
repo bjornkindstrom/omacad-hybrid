@@ -679,6 +679,7 @@ class Viewport3D(DimensionOverlayMixin, ViewportEventsMixin, MeasureMixin, Conte
         self.vbo_pos = GL.glGenBuffers(1)
         self.vbo_norm = GL.glGenBuffers(1)
         self._body_gpu_cache = {}  # (body_id, mesh_id) -> {"vao_solid", "vbo_pos", "vbo_norm", "vert_count", "vao_lines", "vbo_lines", "line_count"}
+        self._preview_gpu_cache = {}
 
         # Compile solid shader
         try:

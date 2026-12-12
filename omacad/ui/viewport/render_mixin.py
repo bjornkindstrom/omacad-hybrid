@@ -133,8 +133,16 @@ class RenderGLMixin:
 
     def render_preview(self, mvp: np.ndarray):
         """Translucent preview of a pending feature (e.g. extrude)."""
-        if getattr(self, "preview_extra", None) is not None:
-            mesh2, op2 = self.preview_extra
+        extra = getattr(self, "preview_extra", None)
+        cache = getattr(self, "_preview_gpu_cache", None)
+        if cache is not None:
+            live = {getattr(m, "mesh_id", id(m)) for m in (self.preview_mesh, extra[0] if extra is not None else None)
+                    if m is not None}
+            for k in list(cache.keys()):
+                if k[0] not in live:
+                    self._delete_gpu_cache_entry(cache.pop(k))
+        if extra is not None:
+            mesh2, op2 = extra
             self._render_preview_mesh(mvp, mesh2, op2)
         self._render_preview_mesh(mvp, self.preview_mesh, self.preview_op)
 
@@ -151,10 +159,39 @@ class RenderGLMixin:
         lit = (not inside and self.prog_solid is not None
                and len(getattr(mesh, "normals", ())) == len(mesh.vertices))
         prog = self.prog_solid if lit else self.prog_flat
+        cache = getattr(self, "_preview_gpu_cache", None)
+        entry = None
+        if cache is not None:
+            key = (getattr(mesh, "mesh_id", id(mesh)), lit, len(mesh.vertices), len(mesh.sharp_lines))
+            entry = cache.get(key)
+            if entry is None:
+                vao_solid = GL.glGenVertexArrays(1)
+                vbo_pos = GL.glGenBuffers(1)
+                vbo_norm = GL.glGenBuffers(1)
+                GL.glBindVertexArray(vao_solid)
+                pos_data = np.ascontiguousarray(mesh.vertices, dtype=np.float32)
+                GL.glBindBuffer(GL.GL_ARRAY_BUFFER, vbo_pos)
+                GL.glBufferData(GL.GL_ARRAY_BUFFER, pos_data.nbytes, pos_data, GL.GL_STATIC_DRAW)
+                loc_pos_b = GL.glGetAttribLocation(prog, "in_pos")
+                if loc_pos_b >= 0:
+                    GL.glEnableVertexAttribArray(loc_pos_b)
+                    GL.glVertexAttribPointer(loc_pos_b, 3, GL.GL_FLOAT, GL.GL_FALSE, 0, None)
+                if lit:
+                    norm_data = np.ascontiguousarray(mesh.normals, dtype=np.float32)
+                    GL.glBindBuffer(GL.GL_ARRAY_BUFFER, vbo_norm)
+                    GL.glBufferData(GL.GL_ARRAY_BUFFER, norm_data.nbytes, norm_data, GL.GL_STATIC_DRAW)
+                    loc_norm_b = GL.glGetAttribLocation(prog, "in_normal")
+                    if loc_norm_b >= 0:
+                        GL.glEnableVertexAttribArray(loc_norm_b)
+                        GL.glVertexAttribPointer(loc_norm_b, 3, GL.GL_FLOAT, GL.GL_FALSE, 0, None)
+                GL.glBindVertexArray(0)
+                GL.glBindBuffer(GL.GL_ARRAY_BUFFER, 0)
+                entry = {"vao_solid": vao_solid, "vbo_pos": vbo_pos, "vbo_norm": vbo_norm,
+                         "vert_count": pos_data.size // 3}
+                cache[key] = entry
         GL.glUseProgram(prog)
         GL.glUniformMatrix4fv(GL.glGetUniformLocation(prog, "u_mvp"), 1, GL.GL_TRUE, mvp.flatten())
         loc_col = GL.glGetUniformLocation(prog, "u_color")
-        loc_pos = GL.glGetAttribLocation(prog, "in_pos")
         GL.glDepthMask(GL.GL_FALSE)
         if inside:
             GL.glDisable(GL.GL_DEPTH_TEST)
@@ -163,14 +200,21 @@ class RenderGLMixin:
             az, el = math.radians(getattr(self, "azimuth", 0.0)), math.radians(getattr(self, "elevation", 0.0))
             GL.glUniform3f(GL.glGetUniformLocation(prog, "u_eye_dir"),
                            math.cos(el) * math.sin(az), -math.cos(el) * math.cos(az), math.sin(el))
-            self.draw_buffer_arrays(GL.GL_TRIANGLES, loc_pos, mesh.vertices,
+        if entry is not None:
+            GL.glBindVertexArray(entry["vao_solid"])
+            GL.glDrawArrays(GL.GL_TRIANGLES, 0, entry["vert_count"])
+            GL.glBindVertexArray(0)
+        elif lit:
+            self.draw_buffer_arrays(GL.GL_TRIANGLES, GL.glGetAttribLocation(prog, "in_pos"), mesh.vertices,
                                     GL.glGetAttribLocation(prog, "in_normal"), mesh.normals)
         else:
-            self.draw_buffer_arrays(GL.GL_TRIANGLES, loc_pos, mesh.vertices)
+            self.draw_buffer_arrays(GL.GL_TRIANGLES, GL.glGetAttribLocation(prog, "in_pos"), mesh.vertices)
         GL.glDepthMask(GL.GL_TRUE)
         GL.glUseProgram(0)
         if len(mesh.sharp_lines) > 0:
-            self.draw_thick_lines(mvp, mesh.sharp_lines, (r * 0.8, g * 0.8, b * 0.8, 1.0), 2.0, halo=False)
+            edge_rgba = (r * 0.8, g * 0.8, b * 0.8, 1.0)
+            if entry is None or not self._draw_cached_thick_edges(mvp, entry, mesh.sharp_lines, edge_rgba, 2.0):
+                self.draw_thick_lines(mvp, mesh.sharp_lines, edge_rgba, 2.0, halo=False)
         if inside:
             GL.glEnable(GL.GL_DEPTH_TEST)
 

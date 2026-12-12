@@ -100,6 +100,22 @@ Kör aldrig tester på den riktiga skärmen (Björns regel, `~/.claude/CLAUDE.md
 
 Användarskript i `~/.config/omacad/scripts/` (Läskmärke, Kortbricka, Mätmått, Stjärnkula, Star Brackets m.fl.): äldre rättningar finns i `SOLUTIONS_LOG.md`, sök på skriptets filnamn.
 
+## Snabbare skriptförhandsvisning/rendering + Väderstad-lykta med 3 väggar/teman — 2026-12-12 (0.9.9.80.278)
+
+- **Orsak (prestanda)**:
+  1. `preview_run` (`omacad/scripting/runner.py`) körde `undoable(...)` på ett tillfälligt `Document()`, vilket gjorde full `analyse_bodies` (ytor, loop-kanter, cirkelkanter och mjuka normaler: **20,9 s av 25,9 s**) på kroppar som sedan kastades bort.
+  2. `_render_preview_mesh` (`omacad/ui/viewport/render_mixin.py`) saknade GPU-VAO/VBO-cache och byggde om + laddade upp trianglar och tjocka kantlinjer på varje `paintGL`.
+  3. `_loop_edges` (`faces_edges.py`) och `_flat_triangles` (`kernel.py`) hade Python-loopar över 100k+ triangelpar, och `vaderstad_lykta_platt.py` saknade topologisk förenkling i flerfärgsläget + hade `quad_segs=16` på mittlagrets hullingar (`226 846` trianglar).
+- **Lösning (appkod)**:
+  - `run_script(..., preview=True)` + `ScriptContext.preview`: hoppar över snapshot och `analyse_bodies` på det temporära preview-dokumentet (lat analys fungerar fortfarande om skriptet läser `.edges`).
+  - `_preview_gpu_cache` i `Viewport3D` / `render_preview`: cachar VAO/VBO för preview-soliden och dess tjocka kantlinjer precis som `_body_gpu_cache`.
+  - Vektoriserad NumPy i `_loop_edges` och `_flat_triangles`.
+  - Test: `tests/test_script_adjust.py::test_preview_run_skips_eager_body_analysis_and_sets_preview_flag`.
+- **Lösning (`~/.config/omacad/scripts/vaderstad_lykta_platt.py`)**:
+  - Topologisk förenkling med `shapely.coverage_simplify` över alla färgregioner (`0,03` / `0,04 mm`, bevarar `0,0000 mm³` överlapp), `quad_segs=4` på mittlagrets hullingar och hoppar över 3D-kontrollunionen under `ctx.preview` → förhandsvisning **25,9 s → 2,16 s** (~12× snabbare), full körning inkl. analys **25,9 s → 4,70 s** (~5,5× snabbare) och **~60k–96k** trianglar i stället för **227k**.
+  - Nytt val `multi_theme_mode` (`Temaläge (flera väggar)`): `Ett tema (standard)`, `Olika teman per sida (1 lykta, 3 sidor)` och `Tre separata filmväggar (3 utbytbara skärmar)` med `motif_2`/`frame_theme_2`/`flake_colour_2` och `motif_3`/`frame_theme_3`/`flake_colour_3`, plus `Logga = Ingen (bara julmotiv)` och 2 nya presets.
+  - Kontroll: `check_script` OK (`rc=0`), både 3 sidor på 1 lykta (med/utan logga, 3 motivfärger) och 3 separata filmväggar (platt/monterad) med `0,0000 mm³` överlapp.
+
 ## Väderstad-lykta: tjockare linjer för Handskriven (Script) — 2026-12-12 (rapport 20261212-202526)
 
 - Bara användarskriptet `~/.config/omacad/scripts/vaderstad_lykta_platt.py`, ingen appkod.

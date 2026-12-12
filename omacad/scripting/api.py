@@ -275,6 +275,7 @@ class ScriptContext:
         params: Optional[Dict[str, Any]] = None,
         group_id: Optional[str] = None,
         changed: Optional[str] = None,
+        preview: bool = False,
     ):
         self._doc = doc
         self.changed = changed        # the value the person changed last in the panel (None when unknown)
@@ -283,6 +284,7 @@ class ScriptContext:
         self._log_fn = log
         self.messages: List[str] = []
         self.checking = checking      # True while Omacad test-runs the script on an empty model
+        self.preview = preview        # True while Omacad builds the live preview in the script panel
         self.name = str(name).strip() or "Script"   # what the user called the things this run makes (the Name field)
         self._named: set = set()      # body ids the script named itself
         self._objects_before = set(self._object_ids())

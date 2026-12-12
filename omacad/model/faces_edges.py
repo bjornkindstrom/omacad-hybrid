@@ -50,27 +50,46 @@ def _loop_edges(v, f, normals, find, adj, adj_edges, angles, planar, claimed=Non
     roots = roots_array(find, len(f))
     ra_all, rb_all = (roots[adj_a[:, 0]], roots[adj_a[:, 1]]) if len(adj_a) else (np.zeros(0, np.int64),) * 2
     planar_ids = np.fromiter(planar, dtype=np.int64)
-    wanted = (ra_all != rb_all) & ~(np.asarray(angles) < np.radians(1.0)) \
-        & (np.isin(ra_all, planar_ids) | np.isin(rb_all, planar_ids))
-    for k in np.flatnonzero(wanted):
-        (a_idx, b_idx), (e0, e1) = adj_a[k], adj_edges[k]
-        ra, rb = int(ra_all[k]), int(rb_all[k])
-        for pl_tri, nb_tri, pr, nr in ((a_idx, b_idx, ra, rb), (b_idx, a_idx, rb, ra)):
-            if pr not in planar:
-                continue
-            n_pl = normals[pl_tri]
-            third_nb = v[[i for i in f[nb_tri] if i not in (e0, e1)][0]]
-            third_pl = v[[i for i in f[pl_tri] if i not in (e0, e1)][0]]
-            if tri_area[nb_tri] < 1e-9 * diag * diag:
-                # a needle in the face's plane (the spike of a wing tip in a traced logo) has no normal worth
-                # reading: it is a piece of the outline whose wall is whatever its neighbours' walls are (#240)
-                by_face.setdefault(pr, []).append((int(e0), int(e1), None, None, third_pl, n_pl, None, None))
-                continue
-            lean = abs(float(normals[nb_tri] @ n_pl))
-            side = float(n_pl @ (third_nb - v[e0]))
-            # +1: the wall falls away below the face (an outer rim), -1: the wall rises from the face (the foot of a block)
-            ok = (1 if side < -1e-9 else -1 if side > 1e-9 else 0) if lean < LOOP_WALL_LEAN else 0
-            by_face.setdefault(pr, []).append((int(e0), int(e1), ok, nr in planar, third_pl, n_pl, normals[nb_tri], lean))
+    a_is_pl = np.isin(ra_all, planar_ids)
+    b_is_pl = np.isin(rb_all, planar_ids)
+    wanted = (ra_all != rb_all) & ~(np.asarray(angles) < np.radians(1.0)) & (a_is_pl | b_is_pl)
+    w_idx = np.flatnonzero(wanted)
+    if len(w_idx):
+        f_sum = f[:, 0] + f[:, 1] + f[:, 2]
+        wa, wb = adj_a[w_idx, 0], adj_a[w_idx, 1]
+        we = np.asarray(adj_edges)[w_idx]
+        we0, we1 = we[:, 0], we[:, 1]
+        wra, wrb = ra_all[w_idx], rb_all[w_idx]
+        wa_pl, wb_pl = a_is_pl[w_idx], b_is_pl[w_idx]
+        ve0 = v[we0]
+        third_a = v[f_sum[wa] - we0 - we1]
+        third_b = v[f_sum[wb] - we0 - we1]
+        na, nb = normals[wa], normals[wb]
+        lean_ab = np.abs(np.einsum("ij,ij->i", na, nb))
+        side_ab = np.einsum("ij,ij->i", na, third_b - ve0)
+        side_ba = np.einsum("ij,ij->i", nb, third_a - ve0)
+        tiny_area = 1e-9 * diag * diag
+        area_a, area_b = tri_area[wa], tri_area[wb]
+        for idx in range(len(w_idx)):
+            e0_i, e1_i = int(we0[idx]), int(we1[idx])
+            if wa_pl[idx]:
+                pr = int(wra[idx])
+                if area_b[idx] < tiny_area:
+                    # a needle in the face's plane (the spike of a wing tip in a traced logo) has no normal worth
+                    # reading: it is a piece of the outline whose wall is whatever its neighbours' walls are (#240)
+                    by_face.setdefault(pr, []).append((e0_i, e1_i, None, None, third_a[idx], na[idx], None, None))
+                else:
+                    ln, sd = float(lean_ab[idx]), float(side_ab[idx])
+                    ok = (1 if sd < -1e-9 else -1 if sd > 1e-9 else 0) if ln < LOOP_WALL_LEAN else 0
+                    by_face.setdefault(pr, []).append((e0_i, e1_i, ok, bool(wb_pl[idx]), third_a[idx], na[idx], nb[idx], ln))
+            if wb_pl[idx]:
+                pr = int(wrb[idx])
+                if area_a[idx] < tiny_area:
+                    by_face.setdefault(pr, []).append((e0_i, e1_i, None, None, third_b[idx], nb[idx], None, None))
+                else:
+                    ln, sd = float(lean_ab[idx]), float(side_ba[idx])
+                    ok = (1 if sd < -1e-9 else -1 if sd > 1e-9 else 0) if ln < LOOP_WALL_LEAN else 0
+                    by_face.setdefault(pr, []).append((e0_i, e1_i, ok, bool(wa_pl[idx]), third_b[idx], nb[idx], na[idx], ln))
     out = []
     for pr, segs in by_face.items():
         comp: dict = {}

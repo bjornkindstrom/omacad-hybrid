@@ -46,9 +46,11 @@ def _describe(exc: BaseException, path: Path) -> (str, str, Optional[int]):
 
 def run_script(doc, path, values: Optional[Dict[str, Any]] = None, log: Optional[Callable[[str], None]] = None,
                checking: bool = False, name: Optional[str] = None, group_id: Optional[str] = None,
-               changed: Optional[str] = None) -> RunResult:
+               changed: Optional[str] = None, preview: bool = False) -> RunResult:
     """Runs the script's run(ctx, params) on `doc` as one undo step "Script: <NAME>". Any error puts the document back
-    exactly as it was and raises ScriptRunError (its .result says what and where)."""
+    exactly as it was and raises ScriptRunError (its .result says what and where). With `preview=True` (a private
+    throwaway document) undo snapshots and eager face/edge analysis of the finished bodies are skipped."""
+    from omacad.model import quality
     from omacad.model.document import undoable
     path = Path(path)
     info = read_info(path)
@@ -68,6 +70,7 @@ def run_script(doc, path, values: Optional[Dict[str, Any]] = None, log: Optional
         params=params,
         group_id=group_id,
         changed=changed,
+        preview=preview,
     )
     start = time.monotonic()
 
@@ -77,7 +80,17 @@ def run_script(doc, path, values: Optional[Dict[str, Any]] = None, log: Optional
         ctx.finish()
 
     try:
-        undoable(f"Script: {info.name}")(body)(doc)
+        if preview:
+            was_interactive = quality.is_interactive_mode()
+            quality.set_interactive_mode(False)
+            doc._undo_depth += 1
+            try:
+                body(doc)
+            finally:
+                doc._undo_depth -= 1
+                quality.set_interactive_mode(was_interactive)
+        else:
+            undoable(f"Script: {info.name}")(body)(doc)
     except Exception as e:
         result.error, result.details, result.line = _describe(e, path)
         result.messages = list(ctx.messages)
@@ -105,7 +118,7 @@ def preview_run(path, values: Optional[Dict[str, Any]] = None, name: Optional[st
     from omacad.model.document import Document
     doc = Document()
     with busy.inline():
-        res = run_script(doc, path, values, name=name, changed=changed)
+        res = run_script(doc, path, values, name=name, changed=changed, preview=True)
     parts = [b.manifold for b in doc.bodies.values() if b.manifold is not None and not b.manifold.is_empty()]
     return (m3d.Manifold.compose(parts) if parts else None), res
 
