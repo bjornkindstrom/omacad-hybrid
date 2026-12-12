@@ -1,4 +1,10 @@
-# Hybrid-experiment — 0.9.9.80.274
+# Hybrid-experiment — 0.9.9.80.275
+
+## 0.9.9.80.275 - 2026-12-12
+
+### Fixed
+- Typing a new name into a sketch field (Tab input) and clicking instead of pressing Enter makes it a parameter again (#229; broken since 0.9.9.80.261, where the click stopped at the "not a number" check).
+- CI pins numpy, trimesh and manifold3d to the tested versions (manifold3d 4.0 and a numpy release candidate broke the test job).
 
 ## 0.9.9.80.274 - 2026-12-12
 

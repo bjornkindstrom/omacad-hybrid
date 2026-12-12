@@ -319,6 +319,10 @@ class SketchToolsMixin:
 
     def _commit_sketch_point(self, p2: Tuple[float, float]):
         """Second (or later) click of the active tool: create/advance the shape."""
+        if self.dyn.active:   # a new name typed into a field becomes a parameter on click too, like Enter (#229)
+            for i in range(len(self.dyn.names)):
+                if self.dyn.invalid(i) and self._dyn_new_parameter(i):
+                    self._refresh_dyn()
         error = next((self.dyn.error(i) for i in range(len(self.dyn.names)) if self.dyn.invalid(i)), "") if self.dyn.active else ""
         error = error or self._sketch_point_error(p2)
         if error:
