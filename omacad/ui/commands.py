@@ -72,7 +72,7 @@ _ALL = [
     _c("canvas", "Canvas (Image)", "🖼️", "A reference image on a plane or flat body face: calibrate it and trace over it",
        signal="canvas_clicked"),
     _c("import_svg", "Import SVG", "📐", "Import 2D vector curves from an SVG file into a sketch", signal="import_svg_clicked", modes=("model", "sketch")),
-    _c("import_3mf", "Import 3MF", "📥", "Bring in the bodies of a 3MF file", signal="import_3mf_clicked"),
+    _c("import_3mf", "Import Mesh", "📥", "Bring in bodies from a 3MF, GLB or glTF file", signal="import_3mf_clicked"),
     # --- SOLID: MODIFY -------------------------------------------------------------------------------------------
     _c("fillet", "Fillet", "🔘", "Round edges (outside and inside corners): pick edges, type a radius",
        signal="fillet_clicked"),
@@ -186,7 +186,7 @@ REVOLVE_SWEEP = ("revolve", "Revolve", "🔄", "Revolve, Sweep, Loft, Pipe",
                  ["revolve", "sweep", "loft", "pipe"])
 HOLE_THREAD = ("hole", "Hole", "🕳️", "Hole, Thread / Coil, Thread Pin, Cut Thread",
                ["hole", "thread", "thread_pin", "cut_thread"])
-INSERT = ("insert", "Insert", "🖼️", "Offset Plane, Canvas (Image), Import SVG and Import 3MF",
+INSERT = ("insert", "Insert", "🖼️", "Offset Plane, Canvas (Image), Import SVG and Import Mesh (3MF / GLB)",
           ["offset_plane", "canvas", "import_svg", "import_3mf"])
 FILLET_SOLID = ("fillet", "Fillet", "🔘", "Fillet and Chamfer edges",
                 ["fillet", "chamfer"])

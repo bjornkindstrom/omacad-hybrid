@@ -1,4 +1,12 @@
-# Hybrid-experiment — 0.9.9.80.273
+# Hybrid-experiment — 0.9.9.80.274
+
+## 0.9.9.80.274 - 2026-12-12
+
+### Changed
+- Insert > **Import Mesh** (was Import 3MF) brings in 3MF, GLB or glTF files.
+
+### Fixed
+- Imported meshes that are open surfaces (not watertight, common in GLB/glTF) no longer vanish: duplicate vertices are merged first, and a mesh that still isn't solid is shown as a surface body. The Inspector shows its size and triangle count instead of volume.
 
 ## 0.9.9.80.273 - 2026-12-12
 

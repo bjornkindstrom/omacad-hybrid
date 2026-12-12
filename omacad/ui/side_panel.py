@@ -328,23 +328,30 @@ class InspectorPanel(QWidget):
             form.setContentsMargins(0, 4, 0, 0)
             form.setSpacing(6)
 
-            vol = body.manifold.volume()
-            area = body.manifold.surface_area()
-            bbox = body.manifold.bounding_box()
-            dx = bbox[3] - bbox[0]
-            dy = bbox[4] - bbox[1]
-            dz = bbox[5] - bbox[2]
+            if body.manifold.is_empty() and body.render_mesh is not None and len(body.render_mesh.vertices):
+                b_min, b_max = body.render_mesh.bounds_min, body.render_mesh.bounds_max
+                dx, dy, dz = float(b_max[0] - b_min[0]), float(b_max[1] - b_min[1]), float(b_max[2] - b_min[2])
+                form.addRow("Mesh:", QLabel("Surface mesh (open)"))
+                form.addRow("Size:", QLabel(f"{dx:.1f} × {dy:.1f} × {dz:.1f} mm"))
+                form.addRow("Triangles:", QLabel(f"{len(body.render_mesh.vertices) // 3:,}".replace(",", " ")))
+            else:
+                vol = body.manifold.volume()
+                area = body.manifold.surface_area()
+                bbox = body.manifold.bounding_box()
+                dx = bbox[3] - bbox[0]
+                dy = bbox[4] - bbox[1]
+                dz = bbox[5] - bbox[2]
 
-            lbl_vol = QLabel(f"{vol:,.1f} mm³".replace(",", " "))
-            style(lbl_vol, "color: #E0E0E0; font-weight: bold; border: none; background: transparent;")
-            form.addRow("Volume:", lbl_vol)
+                lbl_vol = QLabel(f"{vol:,.1f} mm³".replace(",", " "))
+                style(lbl_vol, "color: #E0E0E0; font-weight: bold; border: none; background: transparent;")
+                form.addRow("Volume:", lbl_vol)
 
-            lbl_area = QLabel(f"{area:,.1f} mm²".replace(",", " "))
-            form.addRow("Area:", lbl_area)
+                lbl_area = QLabel(f"{area:,.1f} mm²".replace(",", " "))
+                form.addRow("Area:", lbl_area)
 
-            form.addRow("Size:", QLabel(f"{dx:.1f} × {dy:.1f} × {dz:.1f} mm"))
-            form.addRow("Flat faces:", QLabel(f"{len(body.faces)}"))
-            form.addRow("Edges:", QLabel(f"{len(body.edges)}"))
+                form.addRow("Size:", QLabel(f"{dx:.1f} × {dy:.1f} × {dz:.1f} mm"))
+                form.addRow("Flat faces:", QLabel(f"{len(body.faces)}"))
+                form.addRow("Edges:", QLabel(f"{len(body.edges)}"))
 
             self.info_layout.addWidget(self._make_card(("💎 B-rep body: " if getattr(body, "brep", None) is not None else "🧊 Body: ") + body.name, form))
             return

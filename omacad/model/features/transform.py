@@ -196,9 +196,32 @@ class ImportMeshFeature(Feature):
         verts = np.ascontiguousarray(self.vertices, dtype=np.float64).reshape(-1, 3)
         tris = np.ascontiguousarray(self.triangles, dtype=np.uint64).reshape(-1, 3)
         mesh = m3d.Mesh64(vert_properties=verts, tri_verts=tris)
+        mesh.merge()
         solid = m3d.Manifold(mesh)
         body = Body(body_id=self.created_body_id, name=self.name, manifold=solid)
-        body.update_render_mesh()
+        if not solid.is_empty() or len(tris) == 0:
+            body.update_render_mesh()
+        else:
+            from omacad.model.kernel import RenderMesh
+            tri_verts = verts[tris]  # (T, 3, 3)
+            e1 = tri_verts[:, 1] - tri_verts[:, 0]
+            e2 = tri_verts[:, 2] - tri_verts[:, 0]
+            fn = np.cross(e1, e2)
+            norms = np.linalg.norm(fn, axis=1, keepdims=True)
+            norms[norms < 1e-12] = 1.0
+            fn = (fn / norms).astype(np.float32)
+            b_min = verts.min(axis=0).astype(np.float32)
+            b_max = verts.max(axis=0).astype(np.float32)
+            body.render_mesh = RenderMesh(
+                vertices=np.ascontiguousarray(tri_verts.reshape(-1, 3), dtype=np.float32),
+                normals=np.ascontiguousarray(np.repeat(fn, 3, axis=0), dtype=np.float32),
+                sharp_lines=np.empty((0, 3), dtype=np.float32),
+                bounds_min=b_min,
+                bounds_max=b_max,
+                center=((b_min + b_max) * 0.5).astype(np.float32),
+            )
+            body.faces = []
+            body.edges = []
         doc.bodies[body.body_id] = body
 
     def to_dict(self) -> Dict[str, Any]:
