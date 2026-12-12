@@ -100,6 +100,11 @@ Kör aldrig tester på den riktiga skärmen (Björns regel, `~/.claude/CLAUDE.md
 
 Användarskript i `~/.config/omacad/scripts/` (Läskmärke, Kortbricka, Mätmått, Stjärnkula, Star Brackets m.fl.): äldre rättningar finns i `SOLUTIONS_LOG.md`, sök på skriptets filnamn.
 
+## Väderstad-lykta: avklippta snabbknappar och för långa val — 2026-12-12 (rapport 20261212-210609)
+
+- Rapporten gjordes på 0.9.9.80.277; snabbknapparna (*Tema: …*) rättades redan i 0.9.9.80.279 (`ScriptParamsDialog._layout_presets`). Kontroll med det riktiga skriptet dockat: alla 10 knappar får plats (breda får hel rad).
+- Samma kontroll hittade en avklippt combo: `multi_theme_mode` hade valet `Tre separata filmväggar (3 utbytbara skärmar)` (behöver 414 px, panelen har 330). Bara skriptet `~/.config/omacad/scripts/vaderstad_lykta_platt.py` ändrat (backup `.bak-kortval`): valen heter nu `Olika teman per sida (3 sidor)` och `Tre separata filmväggar` (skriptet läser dem med `startswith`, så logiken är oförändrad). `tests/test_panel_rule.py` grönt, `--check-script` OK.
+
 ## Snabbknappar i skriptpanelen aldrig avklippta + olika texter per filmvägg — 2026-12-12 (0.9.9.80.279)
 
 - **Orsak (snabbknappar)**: `ScriptParamsDialog` (`omacad/ui/scripts_ui.py`) lade alltid `PRESETS`-knappar i 2 (eller 3) kolumner (`~162 px`/knapp i sidopanelen), så knappar med längre etiketter (`194–265 px`) klipptes; `tests/test_panel_rule.py` kontrollerade heller inte `QPushButton`.
