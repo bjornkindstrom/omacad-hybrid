@@ -100,6 +100,11 @@ Kör aldrig tester på den riktiga skärmen (Björns regel, `~/.claude/CLAUDE.md
 
 Användarskript i `~/.config/omacad/scripts/` (Läskmärke, Kortbricka, Mätmått, Stjärnkula, Star Brackets m.fl.): äldre rättningar finns i `SOLUTIONS_LOG.md`, sök på skriptets filnamn.
 
+## Väderstad-lykta: flera julmotiv (bakstycken) och fler färger — 2026-12-12 (rapport 20261212-165330)
+
+- Bara användarskriptet `~/.config/omacad/scripts/vaderstad_lykta_platt.py`, ingen appkod.
+- **Lösning**: ny parameter `motif` (`Julmotiv (bakstycke)`) med sex motiv i `MOTIFS`: `Snöflinga` (standard), `Julgran` (`_christmas_tree`), `Julstjärna` (`_christmas_star`), `Julkula` (`_ornament`), `Julhjärta` (`_christmas_heart`) och `Järnek` (`_holly`), alla anslutna till medaljongringen med egna ljusöppningar. `flakes` (`Motivets färg`) bytte text till `Egen färg (separat del)` / `Samma färg som filmen` (bakåtkompatibel med `"Vita (egen färg)"`), och `flake_colour` (`Färg: julmotiv (bakstycke)`) kan nu väljas fritt (t.ex. `Grön` eller `Mörkgrön`). `COLOURS` utökades med `Mörkgrön`, `Ljusgrön`, `Vinröd`, `Isblå`, `Koppar` och `Beige`. `_barbs` skär nu `skin` mot `mid[parent]` så två barn (`vit` och `logga`) aldrig tar samma mittlager-remsa (fixade `0,27 mm³` överlapp på `Julstjärna`), och `_area`/`slabs` reparerar med `shapely.make_valid` vid behov. Kontroll: `--check-script` OK och 22 fall (alla 6 motiv × Ø60 `Egen text`/Ø82 `Väderstad-loggan`/en färg, Ø225 3 delar, `Monterad`) med ≤ `0,0001 mm³` överlapp och 1 enhet per filmdel.
+
 ## Väderstad-lykta: "God Jul" i skrivstil – överlappande bokstäver, mjuk platta och julstjärnor — 2026-12-12 (rapport 20261212-162441)
 
 - Bara användarskriptet `~/.config/omacad/scripts/vaderstad_lykta_platt.py` (backup `.bak-godjul`), ingen appkod.
