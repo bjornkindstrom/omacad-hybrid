@@ -100,6 +100,14 @@ Kör aldrig tester på den riktiga skärmen (Björns regel, `~/.claude/CLAUDE.md
 
 Användarskript i `~/.config/omacad/scripts/` (Läskmärke, Kortbricka, Mätmått, Stjärnkula, Star Brackets m.fl.): äldre rättningar finns i `SOLUTIONS_LOG.md`, sök på skriptets filnamn.
 
+## Make a lid: mjuka övergångar utan trappsteg på hålrum, hullingar och spår — 2026-12-13 (0.9.9.80.282, rapport 20261213-125229)
+
+- **Orsak**: både `LidFeature._follow` (hålrummet som följer lådans fillet/chamfer) och `LidFeature._staircase` (hullingar + spåret i lådan) staplade 0,1 mm höga vertikala `extrude`-lager ovanpå varandra, så snedställda och rundade ytor blev 90°-trappsteg med synliga kantlinjer på varje nivå.
+- **Lösning**:
+  - `LidFeature._follow` (`omacad/model/features/lid.py`): samplar konturen adaptivt uppifrån och skinnar hålrummet mjukt med `loft_solid` (smälter in `GRIP_ROOT` i kjol/tak), så fasade kanter får släta plan och rundade kanter en kontinuerlig mjuk radie utan trappstegskanter.
+  - `LidFeature._staircase` (`omacad/model/features/lid.py`): sveper greppets/spårets 2D-tvärsnitt längs konturens sidor med exakt girade hörnplan (`trim_by_plane` med enhetsnormal) i stället för trappstegslager.
+  - Test: `test_cavity_and_grip_transitions_are_smooth_without_staircase_terraces` i `tests/test_lid_follow_edges.py`.
+
 ## Make a lid: hålrummet följer lådans fillet/chamfer — 2026-12-13 (0.9.9.80.281, rapport 20261213-123132)
 
 - **Orsak**: lockets hålrum var konturen (hela överlappets projektion + spel) extruderad rakt upp till taket, så en rundad/fasad lådkant lämnade en fyrkantig spalt under taket.

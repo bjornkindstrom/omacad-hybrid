@@ -1,4 +1,9 @@
-# Hybrid-experiment — 0.9.9.80.281
+# Hybrid-experiment — 0.9.9.80.282
+
+## 0.9.9.80.282 - 2026-12-13
+
+### Fixed
+- Make a lid: the rim-following cavity (`follow_edges`), grips (`barbs`/`bead`/`ribs`), and matching body groove now build smooth continuous sloped and curved walls instead of 0.1 mm terraced staircase steps.
 
 ## 0.9.9.80.281 - 2026-12-13
 

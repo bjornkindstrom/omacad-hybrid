@@ -151,21 +151,71 @@ class LidFeature(Feature):
         return out
 
     def _follow(self, local, inside, bottom, top):
-        """Material that fills the cavity over a rounded or chamfered rim, in FOLLOW_STEP-high layers down from the
-        roof. A layer keeps the clearance from everything of the body above it (and up to a clearance below it), so
-        the lid still slides straight on; it stops where the body's outline is full. None when nothing to fill."""
-        c, h = self.clearance, self.FOLLOW_STEP
-        layers, z = [], top + c
-        while z - h > bottom + 1e-9:
-            z0 = z - h
-            fill = inside - self._outline(local.trim_by_plane((0, 0, 1), z0 - c)).offset(c, m3d.JoinType.Round)
-            if fill.area() < 1e-6:
-                break   # the outline only grows further down, so nothing more to fill
-            layers.append(fill.extrude(h).translate((0, 0, z0)))
-            z = z0
-        if not layers:
+        """Material that fills the cavity over a rounded or chamfered rim, lofted smoothly down from the roof so the
+        cavity wall is continuous instead of terraced. Each section keeps the clearance from everything of the body
+        above `z - clearance`, so the lid still slides straight on; stops where the body's outline is full."""
+        c, band = self.clearance, local.trim_by_plane((0, 0, 1), bottom)
+        cache = {}
+
+        def section_at(zk):
+            if zk not in cache:
+                cs = self._outline(band.trim_by_plane((0, 0, 1), min(zk - c, top - 1e-5))).offset(
+                    c, m3d.JoinType.Miter)
+                cache[zk] = (cs, [p for p in cs.to_polygons() if Polygon(p).area > 1e-6])
+            return cache[zk]
+
+        zs, z = [top + c], top + c
+        while True:
+            cs, polys = section_at(z)
+            if not polys or (inside - cs).area() < 1e-5 or z <= bottom + 1e-9:
+                break
+            z = max(bottom, z - self.FOLLOW_STEP / 2)
+            zs.append(z)
+        for _ in range(4):   # subdivide where a rounded rim turns horizontally near its top
+            refined = [zs[0]]
+            for za, zb in zip(zs, zs[1:]):
+                csa, _ = section_at(za)
+                csb, _ = section_at(zb)
+                if za - zb > 0.005 and not csa.is_empty() and not csb.is_empty():
+                    if max(abs(a - b) for a, b in zip(csa.bounds(), csb.bounds())) > self.FOLLOW_STEP / 2:
+                        refined.append(0.5 * (za + zb))
+                refined.append(zb)
+            if len(refined) == len(zs):
+                break
+            zs = refined
+        sections = [(zk, *section_at(zk)) for zk in zs if section_at(zk)[1]]
+        if len(sections) < 2 or (inside - sections[0][1]).area() < 1e-5:
             return None
-        return m3d.Manifold.batch_boolean(layers, m3d.OpType.Add)
+        from omacad.model.sweep_geometry import loft_solid
+        outer = inside.offset(self.GRIP_ROOT, m3d.JoinType.Miter)
+        parts, i, eps = [], 0, 1e-4
+        while i < len(sections) - 1:
+            if len(sections[i][2]) == 1 and len(sections[i + 1][2]) == 1:
+                j = i + 1
+                while j + 1 < len(sections) and len(sections[j + 1][2]) == 1:
+                    j += 1
+                span = sections[i:j + 1]
+                counts = [len(p[0]) for _, _, p in span]
+                n_pts = counts[0] if len(set(counts)) == 1 else max(128, max(counts))
+                rings = [np.column_stack((p[0], np.full(len(p[0]), zk))) for zk, _, p in span]
+                z_hi, z_lo = span[0][0], span[-1][0]
+                if i == 0:
+                    rings = [np.column_stack((span[0][2][0], np.full(len(span[0][2][0]), z_hi + 2 * self.GRIP_ROOT)))] + rings
+                else:
+                    rings[0][:, 2] += 2 * eps
+                rings[-1][:, 2] -= 2 * eps
+                cav = loft_solid(rings, [span[0][2][0], span[-1][2][0]], n=n_pts)
+                if not cav.is_empty() and cav.status() == m3d.Error.NoError:
+                    top_pad = self.GRIP_ROOT if i == 0 else eps
+                    parts.append(outer.extrude(z_hi - z_lo + top_pad).translate((0, 0, z_lo)) - cav)
+                    i = j
+                    continue
+            fill = outer - sections[i + 1][1]
+            if fill.area() > 1e-6:
+                top_pad = self.GRIP_ROOT if i == 0 else eps
+                parts.append(fill.extrude(sections[i][0] - sections[i + 1][0] + top_pad).translate((0, 0, sections[i + 1][0])))
+            i += 1
+        return m3d.Manifold.batch_boolean(parts, m3d.OpType.Add) if parts else None
 
     def cuts_groove(self):
         # ribs run straight up to the roof: a groove for them would be a channel that holds nothing
@@ -200,28 +250,67 @@ class LidFeature(Feature):
         return out
 
     def _staircase(self, outline, points, root):
-        """Rings reaching `reach(z)` mm inward from `outline` (and `root` mm outward, to fuse with the wall they
-        stand on), stacked in GRIP_STEP-high steps; `points` = (z, reach) from the first to the last height. Each
-        step covers the profile over its height, so a peak reaches its full size."""
-        heights, reaches = zip(*points)
-        z0, top = heights[0], heights[-1]
-        steps = max(4, math.ceil((top - z0) / self.GRIP_STEP))
-        h = (top - z0) / steps
-        outer = outline.offset(root, m3d.JoinType.Miter)
+        """A smooth mitered ring reaching `reach(z)` mm inward from `outline` (and `root` mm outward, to fuse with the
+        wall it stands on), swept continuously along each outline segment instead of terraced steps."""
+        z0, top = points[0][0], points[-1][0]
+        max_r = max(r for _, r in points)
+        if max_r <= 1e-6 or top - z0 <= 1e-9:
+            return m3d.Manifold()
+        poly = [(-root, top), (-root, z0)] + [(r, z) for z, r in points]
+        clean = []
+        for p in poly:
+            if not clean or math.hypot(p[0] - clean[-1][0], p[1] - clean[-1][1]) > 1e-9:
+                clean.append(p)
+        if len(clean) > 1 and math.hypot(clean[0][0] - clean[-1][0], clean[0][1] - clean[-1][1]) <= 1e-9:
+            clean.pop()
+        if len(clean) < 3:
+            return m3d.Manifold()
+        sec = m3d.CrossSection([clean])
+        max_u = max(root, max_r)
+        eps = 1e-5
 
-        def step_reach(a):
-            return max(float(np.interp(a, heights, reaches)), float(np.interp(min(a + h, top), heights, reaches)))
-        layers, z = [], z0
-        while z < top - 1e-9:
-            reach = step_reach(z)
-            end = z + h
-            while end < top - 1e-9 and abs(step_reach(end) - reach) < 1e-9:  # one extrusion for a straight part
-                end += h
-            if reach > 1e-4:
-                ring = outer - outline.offset(-reach, m3d.JoinType.Miter)
-                layers.append(ring.extrude(end - z).translate((0, 0, z)))
-            z = end
-        return m3d.Manifold.batch_boolean(layers, m3d.OpType.Add)
+        def trim_unit(solid, normal, offset):
+            n = np.asarray(normal, dtype=float)
+            ln = float(np.linalg.norm(n))
+            return solid.trim_by_plane(tuple(n / ln), float(offset) / ln)
+
+        pieces = []
+        for ring in outline.to_polygons():
+            pts = np.asarray(ring, dtype=float)
+            d_all = np.roll(pts, -1, axis=0) - pts
+            pts = pts[np.hypot(d_all[:, 0], d_all[:, 1]) > 1e-9]
+            m = len(pts)
+            if m < 3:
+                continue
+            tangents, lengths = [], []
+            for i in range(m):
+                d = pts[(i + 1) % m] - pts[i]
+                L = float(np.hypot(d[0], d[1]))
+                tangents.append(d / L)
+                lengths.append(L)
+            normals = [np.array([-t[1], t[0]]) for t in tangents]
+            for i in range(m):
+                n_prev, n_cur, n_next = normals[i - 1], normals[i], normals[(i + 1) % m]
+                t_cur, L = tangents[i], lengths[i]
+                k0 = float(np.dot(n_prev, t_cur)) / max(1.0 + float(np.dot(n_prev, n_cur)), 0.25)
+                k1 = float(np.dot(n_next, t_cur)) / max(1.0 + float(np.dot(n_cur, n_next)), 0.25)
+                pad0, pad1 = abs(k0) * max_u + 0.1, abs(k1) * max_u + 0.1
+                prism = sec.extrude(L + pad0 + pad1).translate((0.0, 0.0, -pad0))
+                prism = trim_unit(prism, (-k0, 0.0, 1.0), -eps)
+                prism = trim_unit(prism, (k1, 0.0, -1.0), -L - eps)
+                if not prism.is_empty():
+                    a = pts[i]
+                    pieces.append(prism.transform(np.array([
+                        [n_cur[0], 0.0, t_cur[0], a[0]],
+                        [n_cur[1], 0.0, t_cur[1], a[1]],
+                        [0.0, 1.0, 0.0, 0.0],
+                    ])))
+        if not pieces:
+            return m3d.Manifold()
+        out = m3d.Manifold.batch_boolean(pieces, m3d.OpType.Add)
+        outer = outline.offset(root, m3d.JoinType.Miter)
+        inner = outline.offset(-max_r, m3d.JoinType.Miter)
+        return out ^ (outer - inner).extrude(top - z0 + 0.2).translate((0, 0, z0 - 0.1))
 
     def _masked(self, solid, inside, widen, z0, z1):
         mask = self._grip_mask(inside, widen)

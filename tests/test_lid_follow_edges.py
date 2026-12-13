@@ -24,7 +24,7 @@ def _cavity_edge(lid, z):
 @pytest.mark.parametrize("kind", ["fillet", "chamfer"])
 def test_cavity_follows_the_rim_with_the_clearance(kind):
     box = _box(kind)
-    c, h = 0.25, LidFeature.FOLLOW_STEP
+    c = 0.25
     plain = LidFeature("l", "l", "b", clearance=c).build(box)
     lid = LidFeature("l", "l", "b", clearance=c, follow_edges=True).build(box)
     assert lid.status() == m3d.Error.NoError and len(lid.decompose()) == 1
@@ -32,12 +32,35 @@ def test_cavity_follows_the_rim_with_the_clearance(kind):
     assert lid.volume() > plain.volume() + 10            # the gap over the rounded rim is filled
     assert lid.bounding_box() == pytest.approx(plain.bounding_box())
     assert _cavity_edge(plain, 25.1) == pytest.approx(25 + c)
-    # the layer [z0, z0 + h] clears everything of the box above z0 - c by c, so the lid still slides straight on
-    for z0 in (24.85, 24.95, 25.05):
-        d = z0 - c - 24                                   # height into the 1 mm rounding
+    # at height z the smooth cavity wall clears everything of the box above z - c by c, so the lid slides straight on
+    for z in (24.90, 25.00, 25.10):
+        d = z - c - 24                                    # height into the 1 mm rounding
         wall = 24 + (math.sqrt(1 - d * d) if kind == "fillet" else 1 - d)
-        assert _cavity_edge(lid, z0 + h / 2) == pytest.approx(wall + c, abs=0.03)
+        assert _cavity_edge(lid, z) == pytest.approx(wall + c, abs=0.01)
     assert _cavity_edge(lid, 22) == pytest.approx(25 + c)  # below the rounding the skirt is unchanged
+
+
+def test_cavity_and_grip_transitions_are_smooth_without_staircase_terraces():
+    """Regression for report 20261213-125229: neither the rim-following cavity nor the barbs/groove may leave
+    horizontal staircase steps along sloped or curved transitions."""
+    from omacad.model.kernel import CadKernel
+    doc = Exporter.load_project(REPORT)
+    feat = next(f for f in doc.timeline.features if f.feature_type == "lid")
+    feat.follow_edges = True
+    feat.groove = True
+    doc.timeline.recompute(doc)
+    box = doc.bodies["body_box_1"].manifold
+    lid = doc.bodies["body_" + feat.feature_id].manifold
+    assert (lid ^ box).volume() == pytest.approx(0, abs=1e-9)
+    for solid, (lo, hi), allowed in (
+        (lid, (24.26, 25.24), 0),   # rounded cavity curve has zero horizontal crease lines
+        (lid, (20.45, 21.80), 0),   # barb lead-in ramp has zero intermediate step lines
+        (lid, (21.90, 22.35), 0),   # barb 45-degree catch slope has zero intermediate step lines
+        (box, (22.15, 22.60), 0),   # groove 45-degree ceiling slope has zero intermediate step lines
+    ):
+        segs = CadKernel.extract_render_mesh(solid).drawn_edges(False).reshape(-1, 2, 3)
+        steps = [s for s in segs if abs(s[0, 2] - s[1, 2]) < 1e-4 and lo < s[0, 2] < hi]
+        assert len(steps) == allowed
 
 
 def test_follow_works_with_grips_and_old_lids_stay_straight():
