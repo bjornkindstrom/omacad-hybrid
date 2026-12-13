@@ -100,6 +100,14 @@ Kör aldrig tester på den riktiga skärmen (Björns regel, `~/.claude/CLAUDE.md
 
 Användarskript i `~/.config/omacad/scripts/` (Läskmärke, Kortbricka, Mätmått, Stjärnkula, Star Brackets m.fl.): äldre rättningar finns i `SOLUTIONS_LOG.md`, sök på skriptets filnamn.
 
+## Väderstad-lykta: stjärnorna som egen färgdel i 3MF + SCAD-version för MakerWorld — 2026-12-13 (rapport 20261213-070926)
+
+- Bara användarskriptet `~/.config/omacad/scripts/vaderstad_lykta_platt.py` (backup `.bak-stjarnor`), ingen appkod.
+- **Önskemål**: hörnstjärnorna (Stjärnhimmel) och julstjärnorna vid texten i en annan färg i 3MF.
+- **Lösning**: ny parameter `star_colour` (`Färg: stjärnor (hörn + text)`, standard `Guld`; `Samma som motiv/text` = gamla beteendet). `text_logo` ger `(plate, openings, stars)` och overlays är nu 3-tupler; `panel_lattice` lägger hörndekoren i `accent_out` (inte i motivet) när `film_pieces(star_part=True)`; `film_pieces` samlar hörndekor + textstjärnor (tagna ur `gul`) i nyckeln `stjarna`, och `_barbs` har paren `stjarna`→`film` och `stjarna`→`logga` (exakt). Kroppen heter `<namn> stjärnor`, `part_of=film`, så 3MF ger den egen filament (verifierat: extruder 3 i `model_settings.config`).
+- Kontroll: 9 fall (rapportens Junilie, utan egen färg, hörn i filmfärg, monterad, Väderstad-loggan, 3 väggar, liten i panel + Grangirlang, 2 delar panorama, ljusstencil) med 0,0000 mm³ överlapp och 1 enhet per filmdel; `--check-script` OK.
+- SCAD-port för MakerWorld Parametric Model Maker: `~/Projects/Färdiga STL-STEP filer/Liten lykta (Junilie) makerworld.scad` (text + stjärnor, 4 motiv, hörnstjärnor, `color()` per del med `// color`-parametrar, mittlager-hullingar, laxstjärtar, L-spår/vridlås, ringar, värmeljushållare). OpenSCAD finns inte lokalt, så den är **inte körd** här.
+
 ## Skiss-fillet på nästan stängt hörn + snäpp vid 90°-inferens — 2026-12-12 (0.9.9.80.280, rapport 20261212-224048)
 
 - **Orsak**:
