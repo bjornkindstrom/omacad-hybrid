@@ -100,6 +100,11 @@ Kör aldrig tester på den riktiga skärmen (Björns regel, `~/.claude/CLAUDE.md
 
 Användarskript i `~/.config/omacad/scripts/` (Läskmärke, Kortbricka, Mätmått, Stjärnkula, Star Brackets m.fl.): äldre rättningar finns i `SOLUTIONS_LOG.md`, sök på skriptets filnamn.
 
+## Make a lid: hålrummet följer lådans fillet/chamfer — 2026-12-13 (0.9.9.80.281, rapport 20261213-123132)
+
+- **Orsak**: lockets hålrum var konturen (hela överlappets projektion + spel) extruderad rakt upp till taket, så en rundad/fasad lådkant lämnade en fyrkantig spalt under taket.
+- **Lösning**: `LidFeature.follow_edges` (sparas, gamla filer `False`, panelens kryssruta "Follow the rim's fillet / chamfer" på som standard). `_follow` fyller hålrummet uppifrån i `FOLLOW_STEP` 0,1 mm-lager: lagret `[z0, z0+h]` = `inside` minus (fylld kontur av kroppen ovanför `z0 − spel`) + spel (rund offset). Konturen ovanför växer nedåt, så hålrummet är monotont och locket glider fortfarande rakt på; slutar när inget mer fylls. `_outline` = projektionen med stängda hål. Test: `tests/test_lid_follow_edges.py` (rapportens låda i `tests/data/lid_follow_box.omacad`, fillet + chamfer, 0 mm³ överlapp).
+
 ## Väderstad-lykta: stjärnorna som egen färgdel i 3MF + SCAD-version för MakerWorld — 2026-12-13 (rapport 20261213-070926)
 
 - Bara användarskriptet `~/.config/omacad/scripts/vaderstad_lykta_platt.py` (backup `.bak-stjarnor`), ingen appkod.

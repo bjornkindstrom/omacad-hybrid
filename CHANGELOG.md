@@ -1,4 +1,9 @@
-# Hybrid-experiment — 0.9.9.80.280
+# Hybrid-experiment — 0.9.9.80.281
+
+## 0.9.9.80.281 - 2026-12-13
+
+### Added
+- Make a lid: "Follow the rim's fillet / chamfer" (`LidFeature.follow_edges`, on by default in the panel, off for lids saved before) lets the lid's cavity hug a rounded or chamfered rim with the fit clearance kept, instead of leaving a square gap over it; the lid still slides straight on.
 
 ## 0.9.9.80.280 - 2026-12-12
 

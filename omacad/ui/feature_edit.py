@@ -710,6 +710,7 @@ def _edit_feature(win, doc, index: int, states: dict, commit) -> bool:
         dlg.edge_kind.setCurrentIndex(dlg.edge_kind.findData(feat.edge_kind))
         dlg.grip.setCurrentIndex(dlg.grip.findData(feat.grip))
         dlg.groove.setChecked(feat.groove)
+        dlg.follow_edges.setChecked(feat.follow_edges)
         dlg.grip_count.setValue(feat.grip_count)
         dlg.set_points(feat.grip_points)
         if vp is not None:

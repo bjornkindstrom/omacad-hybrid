@@ -8,7 +8,8 @@ from omacad.model.features.base import Feature, Body
 
 class LidFeature(Feature):
     PARAMS = ("clearance", "thickness", "overlap", "direction", "edge_kind", "edge_size",
-              "grip", "grip_size", "grip_height", "groove", "grip_count", "grip_length", "grip_points")
+              "grip", "grip_size", "grip_height", "groove", "grip_count", "grip_length", "grip_points",
+              "follow_edges")
     # Ways of holding the lid on when the part is turned upside down. They reach `grip_size` past the body's wall
     # and flex the skirt. With `groove`, a matching groove is cut into the source body (barbs and bead), so they
     # click in instead of only pressing on a smooth wall.
@@ -16,6 +17,7 @@ class LidFeature(Feature):
     GRIP_START = 0.4   # land between the skirt's open edge and the grip, so the lid starts on squarely
     GRIP_STEP = 0.1    # height of one step of a sloped grip face (about one printed layer)
     GRIP_ROOT = 0.05   # grips reach this far into the skirt wall, so they fuse with it
+    FOLLOW_STEP = 0.1  # height of one step where the cavity follows a rounded or chamfered rim
     RIB_WIDTH = 1.0
     RIB_SPACING = 15.0
     DIRECTIONS = {"+Z": (0, 0, 1), "-Z": (0, 0, -1), "+X": (1, 0, 0),
@@ -24,7 +26,7 @@ class LidFeature(Feature):
     def __init__(self, feature_id, name, target_body_id, clearance=0.25,
                  thickness=2.0, overlap=5.0, direction="+Z", edge_kind="none", edge_size=0.5,
                  grip="none", grip_size=0.3, grip_height=2.0, groove=False,
-                 grip_count=0, grip_length=0.0, grip_points=()):
+                 grip_count=0, grip_length=0.0, grip_points=(), follow_edges=False):
         super().__init__(feature_id, "lid", name)
         self.target_body_id = target_body_id
         self.clearance, self.thickness, self.overlap = map(float, (clearance, thickness, overlap))
@@ -38,6 +40,8 @@ class LidFeature(Feature):
         self.grip_count, self.grip_length = int(grip_count), float(grip_length)
         # world points clicked on the body: one grip at each, on the nearest place of the outline (replaces count)
         self.grip_points = [[float(c) for c in p] for p in grip_points]
+        # the cavity hugs a filleted or chamfered rim (clearance kept) instead of leaving a gap over it
+        self.follow_edges = bool(follow_edges)
 
     def build(self, source):
         """The lid alone; `parts` also gives the groove cut into the source."""
@@ -96,6 +100,10 @@ class LidFeature(Feature):
         skirt = (outside - inside).extrude(self.overlap + self.clearance)
         roof = outside.extrude(self.thickness).translate((0, 0, self.overlap + self.clearance))
         lid = (skirt + roof).translate((0, 0, bottom))
+        if self.follow_edges:
+            fill = self._follow(local, inside, bottom, bounds[5])
+            if fill is not None:
+                lid = lid + fill
         if self.edge_kind != "none":
             from omacad.model.faces import compute_planar_edges
             from omacad.model.kernel import CadKernel
@@ -132,6 +140,32 @@ class LidFeature(Feature):
         back = np.column_stack((rotation.T, np.zeros(3)))
         world = lambda solid: solid.transform(back) if solid is not None else None
         return world(lid), world(groove), world(grips)
+
+    @staticmethod
+    def _outline(solid):
+        """The filled outline of `solid` seen along the lid direction (holes closed)."""
+        out = m3d.CrossSection()
+        for ring in solid.project().to_polygons():
+            if Polygon(ring).exterior.is_ccw:
+                out = out + m3d.CrossSection([ring])
+        return out
+
+    def _follow(self, local, inside, bottom, top):
+        """Material that fills the cavity over a rounded or chamfered rim, in FOLLOW_STEP-high layers down from the
+        roof. A layer keeps the clearance from everything of the body above it (and up to a clearance below it), so
+        the lid still slides straight on; it stops where the body's outline is full. None when nothing to fill."""
+        c, h = self.clearance, self.FOLLOW_STEP
+        layers, z = [], top + c
+        while z - h > bottom + 1e-9:
+            z0 = z - h
+            fill = inside - self._outline(local.trim_by_plane((0, 0, 1), z0 - c)).offset(c, m3d.JoinType.Round)
+            if fill.area() < 1e-6:
+                break   # the outline only grows further down, so nothing more to fill
+            layers.append(fill.extrude(h).translate((0, 0, z0)))
+            z = z0
+        if not layers:
+            return None
+        return m3d.Manifold.batch_boolean(layers, m3d.OpType.Add)
 
     def cuts_groove(self):
         # ribs run straight up to the roof: a groove for them would be a channel that holds nothing

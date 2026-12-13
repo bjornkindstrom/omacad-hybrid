@@ -87,6 +87,12 @@ class LidDialog(BaseFeatureDialog):
                                "round), so the lid stays on upside down. Crush ribs only press on the wall.")
         self.groove.toggled.connect(self.changed)
         form.addRow(self.groove)
+        self.follow_edges = QCheckBox("Follow the rim's fillet / chamfer")
+        self.follow_edges.setChecked(True)
+        self.follow_edges.setToolTip("The inside of the lid hugs a rounded or chamfered rim (fit clearance kept) "
+                                     "instead of leaving a square gap over it. Off: a straight cavity.")
+        self.follow_edges.toggled.connect(self.changed)
+        form.addRow(self.follow_edges)
         self.message = QLabel("A separate slip-over lid. Choose the opening direction; the source stays intact.")
         self.message.setWordWrap(True)
         form.addRow(self.message)
@@ -167,6 +173,7 @@ class LidDialog(BaseFeatureDialog):
         return self.body.currentData(), dict(direction=self.direction.currentText(), edge_kind=self.edge_kind.currentData(),
                                             grip=self.grip.currentData(),
                                             groove=self.groove.isEnabled() and self.groove.isChecked(),
+                                            follow_edges=self.follow_edges.isChecked(),
                                             grip_count=self.grip_count.value(),
                                             grip_points=[list(p) for p in self.grip_points]
                                             if self.grip.currentData() in ("barbs", "ribs") else [],
