@@ -100,6 +100,12 @@ Kör aldrig tester på den riktiga skärmen (Björns regel, `~/.claude/CLAUDE.md
 
 Användarskript i `~/.config/omacad/scripts/` (Läskmärke, Kortbricka, Mätmått, Stjärnkula, Star Brackets m.fl.): äldre rättningar finns i `SOLUTIONS_LOG.md`, sök på skriptets filnamn.
 
+## B-rep fillet/chamfer i hjälpprocess: OpenCascade-krasch tar inte ned appen — 2026-12-13 (0.9.9.80.283, coredump PID 2134501)
+
+- **Orsak**: `BRepFilletAPI_MakeFillet.Build` (OCP 8.0.1) segfaultar (SIGSEGV i `Geom2dAdaptor_Curve::EvalD1` via `BRepBlend_SurfRstConstRad`) i stället för att misslyckas: låda 50×50×25, Shell 2 mm med öppen topp, fillet på en övre ytterkant med r = 2 mm = väggen. Fillet-panelens live-förhandsvisning anropar det direkt vid kantklicket, och en segfault går inte att fånga i Python, så appen dog (två gånger samma dag, 12:38 och 13:42).
+- **Lösning**: `omacad/model/brep/isolated.py`: en långlivad hjälpprocess (`multiprocessing` spawn, handskakning vid start, värms upp i `brep.warm_up`). Formen skickas som BinTools-bytes, kanterna som index i `rounding.edges`-ordning. `rounding.fillet`/`chamfer` går via `isolated.run`; själva OpenCascade-anropen heter nu `fillet_here`/`chamfer_here`. Dör processen blir det `OcctCrashed` (RuntimeError), så `FilletFeature._execute_brep` faller tillbaka på mesh-verktygen och loggar "OpenCascade crashed"; nästa anrop startar en ny process (~0,7 s). Hänger den i mer än `TIMEOUT` (120 s) dödas den. Går processen inte att starta alls körs allt i appen som förut (`_no_helper`), och `app.py --selftest` larmar då, så CI:s Windows-exe upptäcker en trasig start. `app.py` anropar `multiprocessing.freeze_support()` (krävs i den frusna exe:n). `OMACAD_BREP_INPROCESS=1` = gamla sättet (för gdb).
+- Test: `tests/test_brep_isolated.py` (exakta kraschen fångas, hjälpprocessen startar om, fallback till mesh i `FilletFeature`, samma resultat i och utanför processen, fallback när processen inte kan starta). Med `OMACAD_BREP_INPROCESS=1` kraschar kraschtestet pytest, alltså återskapar det felet.
+
 ## Make a lid: mjuka övergångar utan trappsteg på hålrum, hullingar och spår — 2026-12-13 (0.9.9.80.282, rapport 20261213-125229)
 
 - **Orsak**: både `LidFeature._follow` (hålrummet som följer lådans fillet/chamfer) och `LidFeature._staircase` (hullingar + spåret i lådan) staplade 0,1 mm höga vertikala `extrude`-lager ovanpå varandra, så snedställda och rundade ytor blev 90°-trappsteg med synliga kantlinjer på varje nivå.

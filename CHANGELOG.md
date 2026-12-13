@@ -1,4 +1,9 @@
-# Hybrid-experiment — 0.9.9.80.282
+# Hybrid-experiment — 0.9.9.80.283
+
+## 0.9.9.80.283 - 2026-12-13
+
+### Fixed
+- B-rep fillet/chamfer no longer crash Omacad: OpenCascade segfaulted the whole app on some inputs (a 50x50x25 box shelled 2 mm with the top open, fillet on an outer rim edge with r = the wall). The OpenCascade fillet/chamfer now run in a long-lived helper process (`omacad/model/brep/isolated.py`); if it crashes or hangs, the step falls back to the mesh tools like any other OpenCascade failure and a fresh helper takes the next call. If the helper cannot start at all, fillets run in the app process as before; `--selftest` fails in that case so a broken Windows build is caught.
 
 ## 0.9.9.80.282 - 2026-12-13
 

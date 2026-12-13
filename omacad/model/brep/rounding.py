@@ -99,7 +99,14 @@ def _dedupe(items):
 
 
 def fillet(shape, items: Sequence):
-    """items = [(B-rep edge, radius)]; edges with different radii meet in one corner blend."""
+    """items = [(B-rep edge, radius)]; edges with different radii meet in one corner blend. Runs in the helper
+    process (`isolated`): OpenCascade segfaults on some fillets, which raises OcctCrashed here instead."""
+    from omacad.model.brep import isolated
+    return isolated.run("fillet", shape, items)
+
+
+def fillet_here(shape, items: Sequence):
+    """`fillet` in this process; only the helper process (or a deliberate in-process run) calls it."""
     from OCP.BRepFilletAPI import BRepFilletAPI_MakeFillet
     mk = BRepFilletAPI_MakeFillet(shape)
     for e, r in _dedupe(list(items)):
@@ -159,7 +166,13 @@ def first_face(shape, edge, flip: bool):
 
 def chamfer(shape, items: Sequence, ratio: Optional[float] = None, flip: bool = False):
     """items = [(B-rep edge, first distance)]. Equal chamfer, or the first distance on the first face (see
-    first_face) and first * ratio on the other."""
+    first_face) and first * ratio on the other. Runs in the helper process like `fillet`."""
+    from omacad.model.brep import isolated
+    return isolated.run("chamfer", shape, items, ratio=ratio, flip=flip)
+
+
+def chamfer_here(shape, items: Sequence, ratio: Optional[float] = None, flip: bool = False):
+    """`chamfer` in this process (see `fillet_here`)."""
     from OCP.BRepFilletAPI import BRepFilletAPI_MakeChamfer
     mk = BRepFilletAPI_MakeChamfer(shape)
     for e, d1 in _dedupe(list(items)):

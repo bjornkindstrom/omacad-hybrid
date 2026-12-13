@@ -41,6 +41,8 @@ def warm_up() -> None:
     try:
         if available():
             to_manifold(box(1.0, 1.0, 1.0))
+            from omacad.model.brep import isolated
+            isolated.warm_up()          # the helper process for fillet/chamfer (OpenCascade crashes stay in it)
     except Exception as exc:          # only a head start: the real call reports any problem
         applog.log("WARNING", f"B-rep warm-up failed: {type(exc).__name__}: {exc}")
 

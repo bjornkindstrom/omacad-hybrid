@@ -75,6 +75,8 @@ def _selftest_brep() -> None:
         x, y, z, r = 34, 24, 14, 3.0
         exact = x * y * z + 2 * r * (x * y + y * z + x * z) + math.pi * r * r * (x + y + z) + 4 / 3 * math.pi * r ** 3
         assert body.is_brep and abs(brep.volume(body.brep) - exact) < 1e-6, "B-rep fillet gave the wrong volume"
+        from omacad.model.brep import isolated
+        assert not isolated.in_process(), "B-rep helper process did not start: " + isolated._no_helper
         with tempfile.TemporaryDirectory() as tmp:
             path = pathlib.Path(tmp) / "selftest.step"
             assert Exporter.export_all_to_step(doc, str(path)) and "CYLINDRICAL_SURFACE" in path.read_text(), \
@@ -155,4 +157,6 @@ def main():
 
 
 if __name__ == "__main__":
+    import multiprocessing
+    multiprocessing.freeze_support()   # the frozen exe re-runs itself as the B-rep helper process (brep/isolated.py)
     main()
