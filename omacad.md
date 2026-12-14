@@ -100,6 +100,22 @@ Kör aldrig tester på den riktiga skärmen (Björns regel, `~/.claude/CLAUDE.md
 
 Användarskript i `~/.config/omacad/scripts/` (Läskmärke, Kortbricka, Mätmått, Stjärnkula, Star Brackets m.fl.): äldre rättningar finns i `SOLUTIONS_LOG.md`, sök på skriptets filnamn.
 
+## By-ljuslykta: en fönsterform per hus, grannhusen alltid olika — 2026-12-14 (Björns följdfråga till rapport 20261214-221411)
+
+- Bara användarskriptet `~/.config/omacad/scripts/by_ljuslykta_hus.py` (backup `.bak-perhus`), ingen appkod.
+- **Önskemål**: alla fönster ska inte vara bågar. Ett hus ska ha likadana fönster, och husen bredvid ska ha en annan form.
+- **Lösning**:
+  - Formerna är nu bågar (`classic` segment, `arched` halvcirkel, `pointed` spetsbåge, `lancet` gotisk) och kantiga former (`peaked` 45°-gavel, `tear` droppform), plus `round` (oval).
+  - `_crown(cx, hw, z_spring, kind, rise)` ger alltid ett enda krön. De kantiga formerna delas inte heller längre, utan sänks om de inte ryms.
+  - `_pick_window_pool` ger minst tre olika former per val, så regeln kan alltid uppfyllas.
+  - `_house_window_shapes` väljer en form per hus runt ringen, där varje hus skiljer sig från föregående hus. Det sista huset skiljer sig också från det första.
+  - Valet görs ur en egen slumpström (`seed·6151+29`), så hus, spröjs och trappor blir som förut.
+  - `_generate_house_specs` sätter `primary_win`/`upper_win`/`top_win`/`attic_win` till husets form. Torn, burspråk, utbyggnader och takkupor följer också husets form (förut byttes de).
+- Kontroll:
+  - Grannregeln håller för alla 6 val × 3 stilar × 6–24 hus × 30 frön.
+  - 7 körningar (rapportens inställningar plus 3 stilar × 2 blandningar): `NoError`, 1 del och `z = 0`.
+  - `--check-script` OK och render med xvfb + EGL.
+
 ## By-ljuslykta: fönster och dörrar får riktiga bågar i stället för spetsar — 2026-12-14 (rapport 20261214-221411)
 
 - Bara användarskriptet `~/.config/omacad/scripts/by_ljuslykta_hus.py` (backup `.bak-bagar`), ingen appkod.
