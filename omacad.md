@@ -100,6 +100,20 @@ Kör aldrig tester på den riktiga skärmen (Björns regel, `~/.claude/CLAUDE.md
 
 Användarskript i `~/.config/omacad/scripts/` (Läskmärke, Kortbricka, Mätmått, Stjärnkula, Star Brackets m.fl.): äldre rättningar finns i `SOLUTIONS_LOG.md`, sök på skriptets filnamn.
 
+## By-ljuslykta: fönster och dörrar får riktiga bågar i stället för spetsar — 2026-12-14 (rapport 20261214-221411)
+
+- Bara användarskriptet `~/.config/omacad/scripts/by_ljuslykta_hus.py` (backup `.bak-bagar`), ingen appkod.
+- **Önskemål**: Björn gillade inte de spetsiga 45°-krönen, och särskilt inte de breda fönstren där krönet delades i flera små spetsar med en romb emellan. Han ville ha bågar.
+- **Lösning**:
+  - `_crown(cx, hw, z_spring, rise)` ritar nu en enda äkta cirkelbåge. Med `rise ≤ hw` blir den segment- eller halvcirkelbåge, med `rise > hw` en spetsbåge av två cirkelbågar.
+  - `_arched_opening` delar aldrig krönet längre. Är bågen för hög för öppningen sänks den (spets → rund → segment, högst `CROWN_SHARE` 0,6 av höjden).
+  - Formerna: `classic` = låg segmentbåge, `arched` = halvcirkel, `peaked` = lätt spetsbåge (1,3·hw), `lancet` = liksidig gotisk båge och `round` = hel oval.
+  - Avvägning: bågens flacka topp är en kort brygga över öppningen (≤ ca 4 mm på fönstren, upp till ca 8 mm på de breda bottenvåningsfönstren). Det skrivs ut utan support, men regeln "varje kant ≥ 45°" från droppformen gäller inte längre för fönstertopparna.
+- Kontroll:
+  - `--check-script` OK.
+  - 9 fall (3 stilar × frö 7/14/21): `NoError`, 1 sammanhängande del och `z = 0`.
+  - Rapportens inställningar renderades med xvfb + EGL.
+
 ## By-ljuslykta: ingen rund kant framför husen, trappor till marken, väggytor och olika takpannor — 2026-12-14 (rapport 20261214-210201)
 
 - Bara användarskriptet `~/.config/omacad/scripts/by_ljuslykta_hus.py` (backup `.bak-ytor`), ingen appkod.
