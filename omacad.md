@@ -100,6 +100,13 @@ Kör aldrig tester på den riktiga skärmen (Björns regel, `~/.claude/CLAUDE.md
 
 Användarskript i `~/.config/omacad/scripts/` (Läskmärke, Kortbricka, Mätmått, Stjärnkula, Star Brackets m.fl.): äldre rättningar finns i `SOLUTIONS_LOG.md`, sök på skriptets filnamn.
 
+## By-ljuslykta: ställbar höjd på det kortaste huset — 2026-12-14 (rapport 20261214-203709)
+
+- Bara användarskriptet `~/.config/omacad/scripts/by_ljuslykta_hus.py` (backup `.bak-lagsta`), ingen appkod.
+- **Önskemål**: kunna ställa in även det kortaste husets höjd (förut bara högsta + höjdvariation i %).
+- **Lösning**: ny parameter `min_height` (`Lägsta husets höjd`, i Easy-läget, 0 = auto som förut). `_rescale_heights` mappar husens `h_total` linjärt efter att `_generate_house_specs` slumpat allt annat, så kortaste = `min_height` exakt, högsta behåller sin höjd och alla andra val (torn, takkupor, fönster, trappor) blir identiska med auto-läget. Med variation 0 ger stilens höjdmönster ordningen. `run` klämmer värdet till `MIN_HOUSE_HEIGHT` 18 mm … högsta höjden via `ctx.adjust`.
+- Kontroll: alla 3 stilar × (0/20/25/30/45 mm, variation 0/28/45 %) ger exakt min-höjd, oförändrade övriga val, 1 solid på `z = 0`; `--check-script` OK; panelregeln (`_cut(dlg) == []`).
+
 ## By-ljuslykta: parametriskt skript med Klassisk julby, Vikingaby & Harry Potter-stil — 2026-12-14 (rapport 20261214-190440)
 
 - Bara nytt användarskript `~/.config/omacad/scripts/by_ljuslykta_hus.py` (+ förhandsvisningsbild `by_ljuslykta_hus.png`), ingen appkod.
