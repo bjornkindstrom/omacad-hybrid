@@ -100,15 +100,18 @@ Kör aldrig tester på den riktiga skärmen (Björns regel, `~/.claude/CLAUDE.md
 
 Användarskript i `~/.config/omacad/scripts/` (Läskmärke, Kortbricka, Mätmått, Stjärnkula, Star Brackets m.fl.): äldre rättningar finns i `SOLUTIONS_LOG.md`, sök på skriptets filnamn.
 
-## By-ljuslykta: parametriskt skript för ring av små hus runt värmeljus — 2026-12-14 (rapport 20261214-190440)
+## By-ljuslykta: parametriskt skript med Klassisk julby, Vikingaby & Harry Potter-stil — 2026-12-14 (rapport 20261214-190440)
 
 - Bara nytt användarskript `~/.config/omacad/scripts/by_ljuslykta_hus.py` (+ förhandsvisningsbild `by_ljuslykta_hus.png`), ingen appkod.
-- **Önskemål**: återskapa en importerad ComfyUI-mesh (`ComfyUI_00039.glb`, 700k trianglar, krans av 12 små hus runt en värmeljushållare) som ett rent, 3D-utskrivbart parametriskt Omacad-skript.
+- **Önskemål**: återskapa en importerad ComfyUI-mesh (`ComfyUI_00039.glb`, 700k trianglar, krans av 12 små hus runt en värmeljushållare) som ett rent, 3D-utskrivbart parametriskt Omacad-skript, med valbar **Klassisk julby** (standard), **Vikingaby** och **Harry Potter-stil**.
 - **Lösning**:
   - `by_ljuslykta_hus.py` (`By-ljuslykta – ring av små hus`): bottenplatta med integrerad värmeljuskopp (`candle_diameter`, standard 42 mm, fasad kant) omgiven av en tät ring av `houses` (6–24, standard 12) kilformade små hus med varierande höjd (`height_variation`), bredd och djup.
-  - Växlar mellan spetsiga gavlar utåt (radiella åsar med vindsfönster) och långsidor utåt (tangentiella sadeltak), med överlappande takpannerader (`roof_tiles`), skorstenar med fasad krona (`chimneys`), takkupor (`dormers`), dörrar med tröskel/handtag samt spröjsade fönster (`Genombrutna med spröjs`, `Genombrutna (öppna hål)` eller `Relief (porslinsstil)`).
-  - Alla utstick, fönsterbleck, takfötter och ihåliga innertak (`hollow_houses`) lutar ≤ 45° från lodlinjen så hela lyktan skrivs ut i ett stycke utan support. 4 färdiga presets (*Klassisk julby*, *Kompakt*, *Stor krans / blockljus*, *Porslinsstil*).
-- Kontroll: `app.py --check-script` OK (`1,3 s`, `25 648` trianglar), 11 parameterfall (alla presets, 6–20 hus, täta/ihåliga, auto-justering av innerdiameter) med `Error.NoError` och 1 sammanhängande solid på `z = 0`, samt panelregeln (`_cut(dlg) == []` i både Easy och Advanced).
+  - `village_style` (`Arkitekturstil`, + 6 presets):
+    - *Klassisk julby* (standard): småstadshus med takpannor, skorstenar, takkupor, dörrar och 4-rutiga spröjsfönster.
+    - *Vikingaby*: branta stavkyrko-/mjödhallstak i två nivåer med utskurna drakhuvuden och korsade vindskidor på gavlarna, tandad nockkam, rököppningar (*ljore*), spetsiga stavspån, X-timmerband, järnbeslagna portar och runda vikingasköldar på väggarna.
+    - *Harry Potter-stil*: smala höga hus i Diagongränden-/Hogsmeade-stil med överkragande övervåningar på 45°-konsoler, korsvirke, åttkantiga hörntorn med häxhattsspiror, utskjutande burspråk, sneda skorstenar med skorstenspipor och spetsbågiga/diagonalspröjsade fönster.
+  - Alla utstick, överkragningar, fönsterbleck, takfötter och ihåliga innertak (`hollow_houses`) lutar ≤ 45° från lodlinjen så hela lyktan skrivs ut i ett stycke utan support.
+- Kontroll: `app.py --check-script` OK (`1,5 s`), 14 parameterfall över alla 3 stilar och presets (6–16 hus, täta/ihåliga) med `Error.NoError` och 1 sammanhängande solid på `z = 0`, samt panelregeln (`_cut(dlg) == []` i både Easy och Advanced).
 
 ## B-rep fillet/chamfer i hjälpprocess: OpenCascade-krasch tar inte ned appen — 2026-12-13 (0.9.9.80.283, coredump PID 2134501)
 
