@@ -122,6 +122,13 @@ Användarskript i `~/.config/omacad/scripts/` (Läskmärke, Kortbricka, Mätmåt
     - De liggande fogarna (`_joint_grid`) har plant golv och 45°-tak, och panelspåren har 45°-topp.
     - `_band`, fönsterblecken (`_window_frame_relief`) och korsvirkesbanden (`_wizard_timber_framing`) har 45°-undersidan förlängd in i väggen. Där ett spår går under dem blev annars den platta botten inne i väggen synlig.
     - Överhäng brantare än 45° (inte på `z = 0`): tegel 2 990 → 1 470 mm², puts 1 728 → 1 469 mm², slät 1 462 mm². Det som är kvar är fönster- och dörröppningarnas valvhjässor och överliggare, alltså korta bryggor, inte stenar.
+  - Spetsiga fönster- och dörrbågar (Björn, backup `.bak-droppform`): `_window_opening_profile` bygger alla överkanter med `_crown`/`_arched_opening`, så varje kant stiger minst 45°.
+    - Raka fönster får en 45°-gavel, spetsbågar raka 45°-sidor och rundbågar droppform (halvellips upp till 45°-tangenten, sedan rakt till en spets).
+    - Lansettfönster blir en liksidig gotisk båge, och runda fönster får droppformad topp.
+    - Ryms inte spetsen inom `CROWN_SHARE` 65 % av höjden blir det flera bågar sida vid sida; spröjsen hamnar i dalarna.
+  - Takfoten på gavelhusen (`_roof_cap_radial`) byggs i tre delar: bakre utsticket, mellan väggarna och främre utsticket. Konsolen går 0,5 mm djupare än utsticket. Ett enda skal över det kilformade huset vred takfoten till 31–40°.
+  - Innertaken i ihåliga hus fick faktor 0,6 i stället för 0,54. Mätningen visade dock att de 44°-ytor jag sökte satt i takfoten, inte i innertaken.
+  - Överhäng brantare än 45° i standardlyktan: 1 462 → 470 mm². Kvar är 433 mm² plana bryggor (spröjsens tvärpinnar, ca 3–4 mm spann) och 37 mm² små ytor mellan 30 och 45°.
   - Stil och takpanna väljs per hus ur en egen slumpström (`seed·7919+101`), så hus, fönster och trappor blir som förut. Grannhus får alltid olika sort (`_pick_varied`).
 - Kontroll:
   - 18 fall (3 stilar × 5 yt-/takval, bottentjocklek 2–10 mm, svängda trappor med 6 steg, relief/massiv/bara tröskel): `NoError`, `z = 0` och inga lösa bitar över 0,01 mm³.
