@@ -100,6 +100,30 @@ Kör aldrig tester på den riktiga skärmen (Björns regel, `~/.claude/CLAUDE.md
 
 Användarskript i `~/.config/omacad/scripts/` (Läskmärke, Kortbricka, Mätmått, Stjärnkula, Star Brackets m.fl.): äldre rättningar finns i `SOLUTIONS_LOG.md`, sök på skriptets filnamn.
 
+## By-ljuslykta: ingen rund kant framför husen, trappor till marken, väggytor och olika takpannor — 2026-12-14 (rapport 20261214-210201)
+
+- Bara användarskriptet `~/.config/omacad/scripts/by_ljuslykta_hus.py` (backup `.bak-ytor`), ingen appkod.
+- **Orsak**:
+  1. Den "lustiga kanten" var bottenplattan: en rund skiva (`r_in + 0,92·djup + plaza`) med 45°-fas under, som stack ut som en skära med varierande bredd framför de raka fasaderna.
+  2. Dörrtrapporna byggdes från plattans ovansida (`z_ground = base_h`). De nådde aldrig marken och fick sneda 45°-undersidor där de stack ut förbi plattans kant.
+  3. Med takspira utan balkong (`_roof_ridge_spirelet`) började konen exakt på kragens ovansida. Två ytor som bara nuddar blir två kroppar, så spirtoppen (29–36 mm³) kastades tyst. Felet fanns före den här ändringen (HP-stil, frö 7 och 21).
+- **Lösning**:
+  - `_build_base_and_cup(r_inner, r_outer_base, …)`: plattan slutar halvvägs in under det grundaste huset, så den syns bara som golv på innergården. Husen står direkt på byggplattan.
+  - Dörrtrapporna byggs från `z = 0`, och `DOOR_RISE` 1,2 mm lägger till steg vid behov.
+  - Spirkonen går 0,1 mm in i kragen.
+  - Ny parameter `wall_texture` (`Väggarnas yta`): blandad per hus, puts, tegel, stående panel eller slät.
+    - `_facade_finish` bygger sockel med 45°-avfasad topp och hörnkedjor (växelvis 2,2/1,4 mm, med 45°-undersida).
+    - Våningsband läggs bara i Klassisk julby, och bara där glappet mellan fönsterbågen och nästa fönsterbleck räcker.
+    - Bottenvåningen blir rusticerad. Tegel läggs i förband, och panelen får stående bräder.
+    - Fogarna är 0,4 mm höga (två lager), 0,5 mm breda (> munstycket) och 0,35 mm djupa. De skärs bara ur husets skal (`add_parts[0]`), så fönster, dörrar, trappor och torn förblir hela.
+    - Våningsband och hörnkedjor stannar före dörr, torn och burspråk (`_keep_out`).
+  - Ny parameter `tile_mix` (`Takpannor: sort`): `_tile_solid` ger enkupigt tegel, bävertegel (rundade), skiffer (mindre och tätare), munk-nunne (kupade ribbor) eller spetsiga spån.
+  - Stil och takpanna väljs per hus ur en egen slumpström (`seed·7919+101`), så hus, fönster och trappor blir som förut. Grannhus får alltid olika sort (`_pick_varied`).
+- Kontroll:
+  - 18 fall (3 stilar × 5 yt-/takval, bottentjocklek 2–10 mm, svängda trappor med 6 steg, relief/massiv/bara tröskel): `NoError`, `z = 0` och inga lösa bitar över 0,01 mm³.
+  - `--check-script` OK, panelregeln (`_cut(dlg) == []` i Easy och Advanced) OK.
+  - Bilderna kontrollerades med xvfb + EGL.
+
 ## By-ljuslykta: tornets spiraltrappa går dörr till dörr, spiran fri från kreneleringen — 2026-12-14 (rapport 20261214-204445)
 
 - Bara användarskriptet `~/.config/omacad/scripts/by_ljuslykta_hus.py` (backup `.bak-spiraltrappa`), ingen appkod.
