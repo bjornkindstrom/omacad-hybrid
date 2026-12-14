@@ -100,6 +100,22 @@ Kör aldrig tester på den riktiga skärmen (Björns regel, `~/.claude/CLAUDE.md
 
 Användarskript i `~/.config/omacad/scripts/` (Läskmärke, Kortbricka, Mätmått, Stjärnkula, Star Brackets m.fl.): äldre rättningar finns i `SOLUTIONS_LOG.md`, sök på skriptets filnamn.
 
+## By-ljuslykta: tornets spiraltrappa går dörr till dörr, spiran fri från kreneleringen — 2026-12-14 (rapport 20261214-204445)
+
+- Bara användarskriptet `~/.config/omacad/scripts/by_ljuslykta_hus.py` (backup `.bak-spiraltrappa`), ingen appkod.
+- **Orsak**:
+  1. Tornet står till 28 % av radien inne i fasaden, men `_turret_spiral_stairs` svepte 195–310°, så trappan började och slutade inne i husväggen. Den var byggd av lösa block med ett eget räcke per steg.
+  2. Med väktargång låg spirans kon (`z_roof0 = z_eave + 0,65`) nere i kreneleringen, så tinnarna stack ut genom konens undersida. Takfotsringen var dessutom 51° (> 45°).
+  3. Kroken spira (`crooked`) stod bara kant i kant på takfoten (samma plan z), så den blev en lös bit som skriptet tyst kastade (redan före rättningen).
+- **Lösning**:
+  - `_turret_spiral_stairs(cx, cy, r, y_face, z_end, z_min)` håller sig inom tornets fria båge framför fasaden (`y_face` = `y1_upper` skickas nu in). Den börjar på en avsats med dörr (`_turret_door`, spetsbåge med nisch och blad) vid den inre flanken mot den släta fasaden och slutar på en avsats med dörr vid den yttre flanken, en dörrhöjd under väktargången eller takfoten. Undersidan är en sammanhängande sluttande 45°-konsol (`STAIR_SLAB`) och räcket en sammanhängande sluttande ledstång. Steget är `STAIR_RISE` 1,2 × `STAIR_TREAD` 1,3 mm.
+  - Med väktargång fortsätter tornet som en trumma upp till `z_eave + 2,2` (över tinnarna), och spiran börjar där. Takfoten har ≤ 45° undersida och går 0,1 mm in i spiran.
+  - Tornets konsol lutar in i fasaden (ett hörntorn på konsol) under en profilerad ring, i stället för en nedåtriktad spets. Tornfönstret ligger under trappan.
+- Kontroll:
+  - `--check-script` OK.
+  - 21 fall (alla `spire_stairs` × 3 frön i Harry Potter-stil plus Klassisk och Vikinga): `NoError`, `z = 0` och inga lösa bitar med volym (förut 79–181 mm³ lösa spirtoppar). Kvar finns bara gamla nollvolymsflisor, som skriptet redan sorterar bort.
+  - Bilderna kontrollerades med xvfb + EGL.
+
 ## By-ljuslykta: ställbar höjd på det kortaste huset — 2026-12-14 (rapport 20261214-203709)
 
 - Bara användarskriptet `~/.config/omacad/scripts/by_ljuslykta_hus.py` (backup `.bak-lagsta`), ingen appkod.
