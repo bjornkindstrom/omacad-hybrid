@@ -100,6 +100,23 @@ Kör aldrig tester på den riktiga skärmen (Björns regel, `~/.claude/CLAUDE.md
 
 Användarskript i `~/.config/omacad/scripts/` (Läskmärke, Kortbricka, Mätmått, Stjärnkula, Star Brackets m.fl.): äldre rättningar finns i `SOLUTIONS_LOG.md`, sök på skriptets filnamn.
 
+## Libre-sensorlock: hullingar, hål i mitten och flerfärgade teman på den platta toppen — 2026-12-15 (rapport 20261215-185644)
+
+- Bara nytt användarskript `~/.config/omacad/scripts/libre_sensorlock.py` (+ `libre_sensorlock.png`), ingen appkod.
+- **Önskemål**: Björn importerade `Libre Style 2 plus cover.3mf` (ett lock till en FreeStyle Libre-sensor) och ville ha små hullingar på fyra ställen, ett 5 mm hål i mitten och flera teman i flera färger på den platta delen, men enfärgat där kantradien börjar.
+- **Lösning**:
+  - Locket är parametriskt med mått uppmätta ur 3MF-meshen: Ø31,2 × 5,4 mm, vägg och tak 0,5 mm, utvändig kantradie 2,0 mm (invändig 1,5 mm, samma centrum). `cover_profile` revolveras med toppen på `z = 0`, alltså i utskriftsläge. Volymen 581,63 mm³ stämmer med importens 581,41 mm³ (skillnaden är meshens grövre båge).
+  - `barb`: `barbs` (4) hullingar på insidan vid öppningen, vridna `barb_angle` 45°. De är `barb_size` 0,3 mm höga och `barb_width` 4 mm breda, med 3 × höjden lång införingsramp från kanten, 0,2 mm platå och 45°-hake mot taket. Allt skrivs ut utan support.
+  - `hole` 5 mm går genom taket. Runt hålet lämnas `HOLE_RIM` 0,6 mm i lockets färg.
+  - Färgerna ligger bara inom `r_flat = R − kantradie` (13,6 mm), där både ut- och insidan är plana, och går `inlay_depth` 0,4 mm in från utsidan. Resten av taket och hela radien/väggen är lockets färg. Varje färg är en egen kropp med `part_of=lock`, så 3MF ger en filament per färg.
+  - 9 teman i `THEMES`/`THEME_COLOURS`: Snöflinga, Stjärnhimmel, Blomma, Hjärtan, Polkagris, Fotboll, Måltavla, Jul och Enfärgad (bara text). Varje tema har upp till 3 mönsterfärger, och alla färger går att byta (`Temats färg` = temats val).
+  - `text` böjs längs nederkanten eller överkanten (`arc_text`). Den krymps om den inte ryms på 180°, och mönstret viker undan 0,5 mm runt texten.
+  - Allt speglas så att toppen läses rätt utifrån (den ligger mot plattan). Färgstrimlor under 0,3 mm tas bort (`_clean`, öppning som klipps mot originalet så att färger aldrig överlappar).
+- Kontroll:
+  - `--check-script` OK (0,5 s) och panelregeln (`_cut(dlg) == []` i Easy och Advanced) OK.
+  - Alla 9 teman, med och utan text samt lång text på överkanten, ger 0,0000 mm³ överlapp mellan färgerna och 1 sammanhängande del.
+  - Toppen är renderad utifrån och ett snitt genom hullingen är kontrollerat.
+
 ## By-ljuslykta: öppet hålrum mellan husen utan onödiga mellanväggar — 2026-12-15 (rapport 20261215-183006)
 
 - Bara användarskriptet `~/.config/omacad/scripts/by_ljuslykta_hus.py` (backup `.bak-oppenring`), ingen appkod.
