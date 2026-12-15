@@ -100,6 +100,20 @@ Kör aldrig tester på den riktiga skärmen (Björns regel, `~/.claude/CLAUDE.md
 
 Användarskript i `~/.config/omacad/scripts/` (Läskmärke, Kortbricka, Mätmått, Stjärnkula, Star Brackets m.fl.): äldre rättningar finns i `SOLUTIONS_LOG.md`, sök på skriptets filnamn.
 
+## By-ljuslykta: öppet hålrum mellan husen utan onödiga mellanväggar — 2026-12-15 (rapport 20261215-183006)
+
+- Bara användarskriptet `~/.config/omacad/scripts/by_ljuslykta_hus.py` (backup `.bak-oppenring`), ingen appkod.
+- **Orsak**: `_party_wall_cuts` tunnade bara ut de dubbla sidoväggarna (`2 × wall`) till en gemensam mellanvägg av tjocklek `wall`, så 10 radiella mellanväggar inuti husringen skrevs ut i onödan (de syns aldrig utifrån och klyver dessutom ljusspridningen inuti husen).
+- **Lösning**:
+  - `_party_wall_cuts(cavities, wall)` (`shared_walls` = `Öppet mellan husen (utan mellanväggar)`, på som standard) tar nu bort hela den dolda mellanväggen under båda grannhusens innertak så husen bildar en enda sammanhängande ihålig ring.
+  - Mot ytterfasaden stannar öppningen `cy1_t = min(cy1, y1 - 0.55 - max(0.85, 0.8·wall))` innanför husgränsernas 0,55 mm fasadspår så ytterväggen behåller full styrka bakom spåret.
+  - Där ett hus reser sig över ett lägre grannhus kragar öppningen in i ≥ 45° (`slope_x = 1,08`) från det lägre husets takskal, så det högre husets fria yttervägg ovanför grannens tak vilar på en självbärande 45°-konsol med **0,00 mm²** extra överhäng (även på radiella gavlar där två lägre hus i rapporten hade takfot under snittplanet `z = 32,6 mm`).
+  - Volym i rapportens lykta (10 hus, `wall = 1,2 mm`): `59,22 cm³` (dubbla väggar) → `55,25 cm³` (delade väggar) → **`51,61 cm³`** (öppet mellan husen, −13 % mot dubbla väggar / −6,6 % mot delade väggar); med standardvägg `1,8 mm` (12 hus): −11,3 cm³ (−13 %); med 24 hus: −21,2 cm³.
+- Kontroll:
+  - `--check-script` OK, panelregeln (`_cut(dlg) == []` i Easy och Advanced) OK.
+  - 14 fall (rapportens inställningar, alla 6 presets, 6/8/12/24 hus, Harry Potter med torn & `wall = 1,2 mm`, extrema höjdsteg radiellt och tangentiellt): `Error.NoError`, 1 sammanhängande solid på `z = 0` och `0,00 mm²` extra överhäng > 45°.
+  - Snittvyer renderade huvudlöst med xvfb + EGL.
+
 ## By-ljuslykta: en fönsterform per hus, grannhusen alltid olika — 2026-12-14 (Björns följdfråga till rapport 20261214-221411)
 
 - Bara användarskriptet `~/.config/omacad/scripts/by_ljuslykta_hus.py` (backup `.bak-perhus`), ingen appkod.
