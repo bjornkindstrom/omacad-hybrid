@@ -100,6 +100,25 @@ Kör aldrig tester på den riktiga skärmen (Björns regel, `~/.claude/CLAUDE.md
 
 Användarskript i `~/.config/omacad/scripts/` (Läskmärke, Kortbricka, Mätmått, Stjärnkula, Star Brackets m.fl.): äldre rättningar finns i `SOLUTIONS_LOG.md`, sök på skriptets filnamn.
 
+## Libre-sensorlock: tydliga färgdetaljer med 0,4 mm munstycke — 2026-12-16 (rapport 20261216-180402)
+
+- Bara användarskriptet `~/.config/omacad/scripts/libre_sensorlock.py` (backup `.bak-munstycke`), ingen appkod.
+- **Orsak**: i Bambu Studio blev Jul-temats vita stjärnor klumpar med taggar.
+  - Stjärnorna var 2,6 mm stora med spetsar smalare än munstycket.
+  - `_clean` tog bara bort remsor under 0,3 mm (med spetsiga `mitre`-hörn). Nålspetsar blev därför kvar.
+  - Text, prickar, polkagrisens gröna rand (0,7 mm) och fotbollens sömmar (0,6 mm) låg också vid eller under gränsen.
+- **Lösning**:
+  - Ny parameter `nozzle` (`Munstycke`, 0,4 mm, i Advanced). `_open` gör en morfologisk öppning med runda hörn på `LINE_FACTOR` 1,5 × munstycket (0,6 mm). Varje färgdetalj blir då minst 0,6 mm bred, och spetsar kapas till en rund ände.
+  - `_bold_text` gör texten fetare i steg om 0,025 mm tills öppningen inte tar något streck (+0,2–0,3 mm). En snittbredd räckte inte: o:ets topp och d:ets stam försvann.
+  - Smulor (< `CRUMB_AREA` 3 mm², avklippta från en större form, t.ex. en ring som bryts av texten) tas bort.
+  - Öar av lockets färg som är smalare än `GAP_FACTOR` 1,25 × munstycket rakt igenom fylls av grannfärgen. Smala ändar av bredare glipor fylls inte, eftersom det gav nya nålspetsar.
+  - Större motiv: Jul-flingor 3,8 mm (`R·0,74`), Snöflingans småstjärnor 2,8 mm (`R·0,60`, glipan mot grenarna var 0,41 mm), Stjärnhimmelns stjärnor ≥ 1,6 och prickar Ø1,0, polkagrisrand 0,9 och fotbollssömmar 0,8 mm.
+  - `top_regions`/`printability` loggar för smala färgdetaljer i mm² och den bredaste glipa under en linje som är kvar.
+- Kontroll:
+  - 9 teman × (ingen, kort och lång text): 0,000 mm² färgdetalj under 0,6 mm, 0,0000 mm³ överlapp och 1 sammanhängande del. Förut var det upp till 40 mm² för smalt (polkagris) och 8 mm² för Jul.
+  - Kvarvarande glipor ≤ 0,44 mm finns bara i bokstäver och spetsiga hörn.
+  - `--check-script` OK (1,2 s), panelregeln (`_cut(dlg) == []` i Easy och Advanced) OK, och alla teman renderade ovanifrån.
+
 ## Libre-sensorlock: hullingar, hål i mitten och flerfärgade teman på den platta toppen — 2026-12-15 (rapport 20261215-185644)
 
 - Bara nytt användarskript `~/.config/omacad/scripts/libre_sensorlock.py` (+ `libre_sensorlock.png`), ingen appkod.
