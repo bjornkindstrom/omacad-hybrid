@@ -100,6 +100,24 @@ Kör aldrig tester på den riktiga skärmen (Björns regel, `~/.claude/CLAUDE.md
 
 Användarskript i `~/.config/omacad/scripts/` (Läskmärke, Kortbricka, Mätmått, Stjärnkula, Star Brackets m.fl.): äldre rättningar finns i `SOLUTIONS_LOG.md`, sök på skriptets filnamn.
 
+## Svensk kyrka som rund värmeljushållare + fristående kyrklykta i fem stilar — 2026-12-17 (rapport 20261217-211725)
+
+- Bara nya användarskript i `~/.config/omacad/scripts/` (`kyrka_ljuslykta_ring.py` + `svensk_kyrka_ljuslykta.py` samt förhandsvisningsbilder), ingen appkod.
+- **Önskemål**: utgå från `by_ljuslykta_hus.py` och göra en kyrk-ljushållare med värmeljuskopp och innergård som husringen, där ett högt kyrktorn möter ett lägre långhusparti likt en svensk kyrka, med flera valbara stilar, stora spröjsade fönster och kors (samt spara även det fristående kyrkoskriptet).
+- **Lösning**:
+  - `kyrka_ljuslykta_ring.py` (`Kyrk-ljuslykta – svensk kyrka runt värmeljus`): rund värmeljushållare med bottenplatta + integrerad värmeljuskopp (`_build_base_and_cup`, plattan stannar halvvägs in under ringväggen utan utstickande kant) omgiven av en kyrka krökt i en ring runt ljuset:
+    - Fram (`-Y`) står det höga västtornet med västportal och trappa till `z = 0`, stort rosettfönster med hjulmasverk, tornur med visare, klockvåning med 45°-vinklade ljudluckor (*ljudgluggar*) och ett högt inre valv mot värmeljuset så skenet lyser rakt upp i tornet och ut genom lanternin/rosett.
+    - Runt sidorna löper det lägre långhuset med stora rund- eller spetsbågiga kyrkfönster (svenskt 1800-talsspröjs med solfjäderlunett, gotiskt masverk med oculus, romber eller småspröjs; 45° V-köl under horisontella tvärspröjsar), öppna fönstervalv även i innerväggen mot ljuset, samt utskjutande vapenhus med portal och sakristia.
+    - Mittemot tornet ligger östkoret med halvrund/femsidig absid eller trefönstergrupp, rosettfönster i gaveln och gavelkors (eller ett andra torn i preseten *Domkyrka (2 höga torn)*).
+    - `_party_wall_cuts` öppnar alla dolda mellanväggar inuti ringen till ett enda sammanhängande hålrum med ≥ 45° konsoler där tornet och koret reser sig över långhuset.
+  - `svensk_kyrka_ljuslykta.py` (`Svensk kyrka – fristående kyrklykta`): fristående rektangulär svensk kyrka med högt västtorn, lägre långhus, kor med absid, vapenhus i söder och sakristia i norr (öppen botten som ställs över LED-värmeljus, bottenplatta med kopp eller tät modell).
+  - **5 stilar (+ 6 presets)** i båda skripten: *Svensk landsortskyrka* (vitputs med hörnkedjor, falsat koppartak, svängd tornhuv med genombruten åttkantig lanternin och solkors med flöjel), *Nygotisk tegelkyrka* (tegel med 45°-fasade fogar, hög spira med hörnfialer och lukarner, strävpelare, klöverkors), *Skånsk trappgavelskyrka* (trappgavlar med gotiska blinderingar på torn och kor), *Nordisk stavkyrka* (spåntak i två taknivåer, snidade drakhuvuden och keltiskt ringkors) samt *Röd träkyrka* (stående locklistpanel, spåntak och spira). Alla korsarmar har 45° konsolundersida så korsen skrivs ut helt utan support.
+- **Kontroll**:
+  - `app.py --check-script` OK på båda skripten (`1,59 s` resp. `1,38 s`).
+  - Panelregeln (`_cut(dlg) == []` i både Easy och Advanced) OK på båda skripten.
+  - 19 parameterfall över alla stilar, presets, kors-, tak- och ytval: `Error.NoError`, `z = 0` och `1` sammanhängande solid utan lösa delar (`pos_pieces = 1`).
+  - Alla stilar renderade och visuellt granskade huvudlöst via `xvfb-run` + EGL.
+
 ## Hjärtformade vinglasmarkörer som SCAD för MakerWorld — 2026-12-17 (rapport 20261217-184745)
 
 - Ingen appkod. `~/Projects/Färdiga STL-STEP filer/Heart wine glass charms makerworld.scad` är en kopia av `heart_wine_charms.py` på engelska. Den genereras av `make_heart_charms_scad.py` i samma mapp: ändra generatorn, inte `.scad`-filen.
