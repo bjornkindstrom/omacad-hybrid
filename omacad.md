@@ -106,7 +106,7 @@ Användarskript i `~/.config/omacad/scripts/` (Läskmärke, Kortbricka, Mätmåt
 - Björn ville ha en ren kopia av Omacad-skriptet, inte en egen design (`New Year glass charms makerworld.scad` var fel tolkning).
 - MakerWorld saknar Honey Script. Ett första försök med Dancing Script, där prickarna räknades fram som `text("ö") − text("o")`, gav klumpar ("Björn ser jättekonstig ut"). Nu ligger glyferna (SemiBold) som `polygon()`-data i filen (159 KB), med samma advance som Qt (typsnittet har ingen kerning).
 - Prickar: originalets läge (avstånd till bokstavens högsta punkt under pricken + `dot_overlap`). Skulle pricken då bli lös sänks den till verklig kontakt (10 % av prickens yta). Originalet lämnar lösa delar i vissa storlekar (t.ex. `Zoë`, och t/v/7 ovanför balken vid stora storlekar). Kopian höjer därför balkens överkant vid behov.
-- Kontroll (Python bygger samma 2D ur filens data): namnen avviker ~1–4 % i yta från Omacads egna, och 0 lösa delar för alla tecken vid 8–40 mm och överlapp 0,5–1,5.
+- Kontroll (Python bygger samma 2D ur filens data): namnen avviker ~1–4 % i yta från Omacads egna, och 0 lösa delar för alla bokstäver och siffror vid 8–40 mm och överlapp 0,5–1,5. Bindestreck har ett smalt stöd ner till balken. Apostrof, `!`, `?` och `+` är borttagna (blev lösa), och filen säger till om ett namn har ett tecken som saknas.
 - Licens: typsnittet har bara "All rights reserved" (Typographer Mediengestaltung / Dieter Steffmann) i filen. Kontrollera villkoren innan modellen publiceras öppet.
 - Inte provkörd i OpenSCAD/MakerWorld: OpenSCAD saknas lokalt, och webbläsaruppladdningen tillåter inte filen.
 
