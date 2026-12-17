@@ -108,7 +108,8 @@ Användarskript i `~/.config/omacad/scripts/` (Läskmärke, Kortbricka, Mätmåt
 - Prickar: originalets läge (avstånd till bokstavens högsta punkt under pricken + `dot_overlap`). Skulle pricken då bli lös sänks den till verklig kontakt (10 % av prickens yta). Originalet lämnar lösa delar i vissa storlekar (t.ex. `Zoë`, och t/v/7 ovanför balken vid stora storlekar). Kopian höjer därför balkens överkant vid behov.
 - Kontroll (Python bygger samma 2D ur filens data): namnen avviker ~1–4 % i yta från Omacads egna, och 0 lösa delar för alla bokstäver och siffror vid 8–40 mm och överlapp 0,5–1,5. Bindestreck har ett smalt stöd ner till balken. Apostrof, `!`, `?` och `+` är borttagna (blev lösa), och filen säger till om ett namn har ett tecken som saknas.
 - Licens: typsnittet har bara "All rights reserved" (Typographer Mediengestaltung / Dieter Steffmann) i filen. Kontrollera villkoren innan modellen publiceras öppet.
-- Inte provkörd i OpenSCAD/MakerWorld: OpenSCAD saknas lokalt, och webbläsaruppladdningen tillåter inte filen.
+- Provkörd i MakerWorld: alla fyra standardnamnen renderas utan fel.
+- Fälla i SCAD: variabler på toppnivå räknas uppifrån och ned. Tabellen måste stå före koden som läser den, annars `len() ... undefined`.
 
 ## Libre-sensorlock: tydliga färgdetaljer med 0,4 mm munstycke — 2026-12-16 (rapport 20261216-180402)
 
