@@ -100,6 +100,18 @@ Kör aldrig tester på den riktiga skärmen (Björns regel, `~/.claude/CLAUDE.md
 
 Användarskript i `~/.config/omacad/scripts/` (Läskmärke, Kortbricka, Mätmått, Stjärnkula, Star Brackets m.fl.): äldre rättningar finns i `SOLUTIONS_LOG.md`, sök på skriptets filnamn.
 
+## Hjärtformade vinglasmarkörer som SCAD för MakerWorld — 2026-12-17 (rapport 20261217-184745)
+
+- Ingen appkod. Ny fil: `~/Projects/Färdiga STL-STEP filer/Heart wine glass charms makerworld.scad`, en trogen kopia av `heart_wine_charms.py` på engelska. Samma hjärta (kvadrat 12 + två cirklar r 6, roterat 135°), samma slitslägen, balk, `heart_scale`, rutnät och parametrar.
+- Björn ville ha en ren kopia av Omacad-skriptet, inte en egen design. En nyårsvariant (`New Year glass charms makerworld.scad`) finns kvar i samma mapp men var fel tolkning.
+- SCAD kan inte dela upp text i delar, så prickarna tas fram så här:
+  - Pricken = bokstaven minus samma bokstav utan prick, med samma efterföljande text (`ä`−`a`, `i`−`ı`, `j`−`ȷ`). Då blir sammanbindningarna lika och skillnaden blir bara pricken.
+  - Den klipps över x-höjden (0,62 × versalhöjd, 0,9 för versaler). Tunna remsor tas bort med en öppning på 0,3 mm.
+  - Pricken kopplas till bokstaven med en hals: en smalare kopia av pricken sveps nedåt (`minkowski` med en linje). Det svepet begränsas till prickens omgivning, eftersom `minkowski` av en tom form annars blir själva linjen (ett lodrätt streck i första provet).
+  - Balken = `hull` av texten tillplattad i y, så den blir exakt lika bred som bläcket utan textmetrics.
+- Honey Script finns inte på MakerWorld. Standard är Dancing Script Bold (Google Fonts), med `CAP` 0,72 för versalhöjd.
+- Kontroll: körd i MakerWorlds Parametric Model Maker (Blank SCAD File, koden inklistrad via Monaco). Hjärta, balk och slits blev rätt och inga fel visades. Prickfixen (hals i stället för bred stapel) är inklistrad men ännu inte granskad ovanifrån, eftersom webbläsarfönstret var för litet. OpenSCAD finns inte lokalt.
+
 ## Libre-sensorlock: tydliga färgdetaljer med 0,4 mm munstycke — 2026-12-16 (rapport 20261216-180402)
 
 - Bara användarskriptet `~/.config/omacad/scripts/libre_sensorlock.py` (backup `.bak-munstycke`), ingen appkod.
