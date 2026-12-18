@@ -100,6 +100,21 @@ Kör aldrig tester på den riktiga skärmen (Björns regel, `~/.claude/CLAUDE.md
 
 Användarskript i `~/.config/omacad/scripts/` (Läskmärke, Kortbricka, Mätmått, Stjärnkula, Star Brackets m.fl.): äldre rättningar finns i `SOLUTIONS_LOG.md`, sök på skriptets filnamn.
 
+## Kortram med fack på båda sidor utan att modellen blir bredare — 2026-12-18 (rapport 20261218-163921)
+
+- Bara nytt användarskript `~/.config/omacad/scripts/kortram_fack.py` (+ `kortram_fack.png`), ingen appkod.
+- **Önskemål**: Björn importerade en kortram (`Encounter+Slay+the+spire+V0.1 (1).3mf`) och ville ha ett skript med ändringsbara mått och fack även på andra sidan, utan att modellen blir bredare.
+- **Uppmätt ur meshen**: 77 × 95 × 3 mm med ytterradie 2 och ytterkant 1 mm. Kortfickan är 67 × 93 mm och 1,5 mm djup, och fönstret har 4 mm kant och radie 4. Vänster sida har 10 fack (8 × 8 mm, 2,5 mm djupa, 0,5 mm botten) med 0,5 mm mellanväggar, och väggarnas inre ände är rundad som en kvartsellips (1,94 × 1,5 mm).
+- **Lösning**:
+  - `Fack på` kan vara båda sidor (standard), vänster, höger eller inga. Facken tar plats från kortfickan, så ytterbredden ändras aldrig. Med fack på båda sidor blir fickan 59 × 93 mm och fönstret 51 × 85 mm. Loggen visar fickans och fönstrets mått.
+  - Facken ligger i fönstrets höjd (`ledge` från varje ände) och är centrerade. `slot_count` 0 = så många som ryms. Ryms inte valt antal blir facken smalare (`ctx.adjust`).
+  - Om facken lämnar en kortficka smalare än 5 mm + 2 × fönsterkanten kortas facken. Om det var fackdjupet användaren nyss ändrade (`ctx.changed`) blir modellen i stället bredare.
+  - Presets: *Fack på båda sidor* och *Original (fack vänster)*.
+- Kontroll:
+  - Med fack bara till vänster blir volymen 3485,0 mm³ (originalet 3482,9). Volymen där de skiljer sig är ~50 mm³ åt vardera hållet, eftersom originalets fackrad ligger 0,25 mm snett och skriptet centrerar den.
+  - 8 fall (båda/vänster/höger/inga, 12 fack, 30 mm fack, 50 mm bredd, 100 × 150 × 5): 1 sammanhängande solid.
+  - `--check-script` OK (0,07 s), panelregeln (`_cut(dlg) == []` i Easy och Advanced) OK, och modellen renderad med xvfb + EGL.
+
 ## Svensk kyrka som rund värmeljushållare + fristående kyrklykta i fem stilar — 2026-12-17 (rapport 20261217-211725)
 
 - Bara nya användarskript i `~/.config/omacad/scripts/` (`kyrka_ljuslykta_ring.py` + `svensk_kyrka_ljuslykta.py` samt förhandsvisningsbilder), ingen appkod.
