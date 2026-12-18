@@ -100,23 +100,31 @@ Kör aldrig tester på den riktiga skärmen (Björns regel, `~/.claude/CLAUDE.md
 
 Användarskript i `~/.config/omacad/scripts/` (Läskmärke, Kortbricka, Mätmått, Stjärnkula, Star Brackets m.fl.): äldre rättningar finns i `SOLUTIONS_LOG.md`, sök på skriptets filnamn.
 
-## Kortram: kortet ryms, lös fackremsa med laxstjärtar ger fler kubfack — 2026-12-18 (rapport 20261218-163921)
+## Kortram: skjutkort under 45°-kanter, kubfack och lös fackremsa med snäpp — 2026-12-18 (rapport 20261218-163921)
 
 - Bara nytt användarskript `~/.config/omacad/scripts/kortram_fack.py` (+ `kortram_fack.png`), ingen appkod.
-- **Önskemål**: Björn importerade en kortram (`Encounter+Slay+the+spire+V0.1 (1).3mf`, fiendekort i Slay the Spire: The Board Game) och ville ha ett skript med ändringsbara mått och kubfack även på andra sidan. Första försöket la fasta fack på båda sidor, så kortfickan krympte. **Fel tolkning:** kortet ska rymmas, och de extra facken ska sitta på en lös del som trycks fast ("slot-in"). Ramen blir då inte bredare utan den.
-- **Uppmätt ur meshen**: 77 × 95 × 3 mm med ytterradie 2 och ytterkant 1 mm. Kortfickan är 67 × 93 mm och 1,5 mm djup, och fönstret har 4 mm kant och radie 4. Vänster sida har 10 kubfack (8 × 8 mm, 2,5 mm djupa, 0,5 mm botten) med 0,5 mm mellanväggar, och väggarnas inre ände är rundad som en kvartsellips.
+- **Önskemål** (i tre steg, med Björns svar på frågor med svarsalternativ):
+  - Kortramen från importen (`Encounter+Slay+the+spire+V0.1 (1).3mf`, fiendekort i Slay the Spire: The Board Game) ska bli ett skript med ändringsbara mått. Kortfickan 67 × 93 mm ska behållas.
+  - Fler kubfack ska sitta på en lös remsa som snäpps fast uppifrån.
+  - Kortet ska skjutas in från en kortsida under 45°-kanter.
+  - Första tolkningen (fasta fack på båda sidor, som krympte kortfickan) var fel.
+- **Uppmätt ur meshen**:
+  - 77 × 95 × 3 mm med ytterradie 2 och ytterkant 1 mm. Kortfickan är 67 × 93 mm med 1,5 mm botten, och fönstret har 4 mm kant och radie 4.
+  - 10 kubfack (8 × 8 mm) med 0,5 mm mellanväggar till vänster.
 - **Lösning**:
-  - Ramen är som originalet: fasta fack på vänster sida (eller höger, båda eller inga).
-  - `addon` (`Lös fackremsa`, standard höger) är en egen kropp med samma fackrad mellan två 1 mm väggar.
-    - Remsan har `tabs` (3) laxstjärtar, `tab_width` 6 mm med 15° flanker. De är lika tjocka som fickans botten under kortet och fulla höjden genom ramens kant.
-    - Laxstjärtarna går in i fönsterkanten men lämnar `TAB_SKIN` 1 mm mot fönstret. Uttagen har `fit` 0,15 mm spel.
-    - Remsan trycks ned uppifrån och går inte att dra ut i sidled.
-  - En lös remsa kan inte sitta på en sida med fasta fack. Väljer man det ändras det andra valet via `ctx.adjust`/`ctx.changed`.
-  - Ryms inte valt antal fack blir facken smalare.
+  - **Höjd och kort**: höjden är nu 4 mm. Kortet glider i en spalt (`card_gap` 0,8 mm) ovanför fickans botten under en 45°-kant (`card_lip` 1,5 mm) på båda långsidorna och den stängda kortsidan.
+  - **Öppningen**: `open_end` väljer om den nedre eller övre kortsidan är öppen. Där är ändväggen bortskuren, och en låg ås (`latch` 0,4 mm) är kortspärr.
+  - Ryms inte kant + spalt höjs ramen via `ctx.adjust`. Med `card_lip` 0 blir ramen platt och sluten som originalet (preseten *Platt ram*).
+  - **Fasta fack**: de är slutna, med `inner_wall` 1 mm mot kortet som bär 45°-kanten. Facken blir 7 × 8 mm och 3,5 mm djupa, så ramens bredd och kortfickan ändras inte.
+  - **Lös fackremsa** (egen kropp, standard höger): laxstjärtar med samma tvärsnitt som ramen (`frame ∩ fotavtryck`). Kortspalten och 45°-kanten löper därför obrutna över dem.
+    - En 45°-snäppklack (`snap` 0,2 mm) på laxstjärtarna klickar i ett spår i uttaget, och spelet runt om är `fit` 0,15 mm.
+    - Laxstjärtarna lämnar 1 mm mot fönstret.
+    - En remsa kan inte sitta på en sida med fasta fack (`ctx.adjust`).
 - Kontroll:
-  - Utan remsa blir volymen 3485,0 mm³ (originalet 3482,9). Facken är centrerade, medan originalet ligger 0,25 mm snett.
-  - 7 fall (en eller båda remsorna, utan fasta fack, spel 0,25, 100 × 150 × 5 mm med 4 laxstjärtar, utan fönster): varje del är 1 sammanhängande solid, och ram och remsa överlappar 0 mm³ (även med remsan flyttad 0,1 mm mot ramen).
-  - Dras remsan 1 mm utåt överlappar den ramen (3,9 mm³), alltså låser laxstjärtarna. Lyfts den 3,1 mm överlappar den inte.
+  - Monterat överlappar ram och remsa 0 mm³, även med remsan flyttad 0,1 mm mot ramen.
+  - Remsan låser i sidled (dragen 1 mm utåt: 3,5 mm³ överlapp). Snäppet tar när den lyfts (0,05 mm: 0, 0,3 mm: 0,09 mm³).
+  - Ett kort på 66,5 × 92 × 0,5 mm ligger fritt. Det hålls uppåt av 45°-kanten och hindras bara av spärren när det dras ut, tills det är helt ute.
+  - 6 parameterfall (båda remsorna och öppning +Y, platt ram, högre kant som höjer ramen, utan snäpp, 100 × 150 × 5 mm): varje del är 1 solid.
   - `--check-script` OK (0,08 s), panelregeln (`_cut(dlg) == []` i Easy och Advanced) OK, och modellen renderad med xvfb + EGL.
 
 ## Svensk kyrka som rund värmeljushållare + fristående kyrklykta i fem stilar — 2026-12-17 (rapport 20261217-211725)
