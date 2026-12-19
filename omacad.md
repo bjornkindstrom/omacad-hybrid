@@ -100,6 +100,19 @@ Kör aldrig tester på den riktiga skärmen (Björns regel, `~/.claude/CLAUDE.md
 
 Användarskript i `~/.config/omacad/scripts/` (Läskmärke, Kortbricka, Mätmått, Stjärnkula, Star Brackets m.fl.): äldre rättningar finns i `SOLUTIONS_LOG.md`, sök på skriptets filnamn.
 
+## By-ljuslykta: burspråk i alla stilar, per hus eller för hela byn — 2026-12-19 (Björns följdfråga till rapport 20261219-131839)
+
+- Bara användarskriptet `~/.config/omacad/scripts/by_ljuslykta_hus.py` (backup `.bak-bursprak`), ingen appkod.
+- **Önskemål**: kunna göra burspråk. Förut fanns de bara på Harry Potter-hus, hopslagna med takkupor och drakhuvuden i `cur_ornament`.
+- **Lösning**:
+  - `cur_bay` (`Hus: Burspråk`): inget, en våning, två våningar eller ända upp till taket. `bay_windows` (`Burspråk`) gäller hela byn: efter stil, vartannat hus, alla hus eller inga. `bay_depth` (`Burspråkens utstick`) är 1,4–4 mm, standard 2,4.
+  - `_bay_window` ersätter `_wizard_oriel_bay_window`: tre sidor, 45°-konsol, sluttande tak och ett fönster per våning. Är den sneda sidan minst 2,2 mm lång får den också fönster.
+  - Burspråket läggs mellan fönsterkolumnerna om det ryms, annars ersätter det fönstren bakom. Med hörntorn hamnar det på andra sidan. Konsolen går fri från dörr, port, fönster och överkragning; blir första våningen för låg börjar burspråket en våning upp.
+  - Landmärken får inga burspråk, och burspråk ersätter balkongen. Ryms det inte på ett anpassat hus visas en anmärkning i panelen.
+  - Specen har `bay_storeys` i stället för `has_oriel`. Äldre sparade hus med `has_oriel` får ett burspråk i en våning.
+- Harry Potter-hus som redan fick burspråk får nu den nya formen, med sidofönster och fönstren bredvid kvar när de ryms.
+- Kontroll: standardlyktan har oförändrad volym (76 557,758 mm³). 15 fall (6 stilar, 24 hus, relief, täta hus, båge, utstick 1,4–4 mm, torn, överkragning) ger `NoError`, 1 del och `z = 0`. Burspråket för sig har 0 mm² yta brantare än 45°. Panelflödet, panelregeln och `--check-script` är OK.
+
 ## By-ljuslykta: höjd och djup ställs per hus — 2026-12-19 (rapport 20261219-131839)
 
 - Bara användarskriptet `~/.config/omacad/scripts/by_ljuslykta_hus.py` (backup `.bak-husmatt`), ingen appkod.
