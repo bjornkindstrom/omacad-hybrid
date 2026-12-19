@@ -101,6 +101,19 @@ Kör aldrig tester på den riktiga skärmen (Björns regel, `~/.claude/CLAUDE.md
 
 Användarskript i `~/.config/omacad/scripts/` (Läskmärke, Kortbricka, Mätmått, Stjärnkula, Star Brackets m.fl.): äldre rättningar finns i `SOLUTIONS_LOG.md`, sök på skriptets filnamn.
 
+## By-ljuslykta: en ändring på ett hus rör bara det huset — 2026-12-19 (Björn)
+
+- Bara användarskriptet `~/.config/omacad/scripts/by_ljuslykta_hus.py` (backup `.bak-etthus`), ingen appkod.
+- **Orsak** (återskapad i den riktiga panelen med Björns sparade hus):
+  - *Hela byn* byggde utan de sparade husen. När ett `Hus:`-fält ändrades bytte skriptet till stegläget och lade in alla sparade hus på en gång: tak och höjder ändrades på flera hus, lyktan vreds 90° och bara hus 1 till det aktiva visades.
+  - Ett val som gjordes innan förhandsvisningen hunnit ladda det nya huset kastades.
+- **Lösning**:
+  - Sparade hus ingår alltid, även i *Hela byn*. Vill man börja om finns *Nollställ alla manuella hus* eller byarnas snabbknappar.
+  - Byte från *Hela byn* behåller visningen av hela byn, och hus 1 börjar alltid vid −90°.
+  - `typed` i `_resolve_step_by_step`: fält som skiljer sig från det laddade huset sparas på det hus man lämnar, eller på det nya huset om ett `Hus:`-fält ändrades sist.
+  - Byns val heter nu *Alla hus: Takpannor* och *Alla hus: Takriktning*.
+- Kontroll: 10 panelfall (båda lägena, pannor och takform, med och utan väntan, direkt vidare till nästa hus). De 8 första föll i flera fall på förra versionen. Björns lykta byggd från båda lägena blir 1 del. Standardlyktan har oförändrad volym (76 557,758 mm³) men är vriden 90°.
+
 ## By-ljuslykta: takpannor per hus följer byn tills de ändras — 2026-12-19 (Björn)
 
 - Bara användarskriptet `~/.config/omacad/scripts/by_ljuslykta_hus.py` (backup `.bak-takpannor`), ingen appkod.
