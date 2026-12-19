@@ -101,6 +101,17 @@ Kör aldrig tester på den riktiga skärmen (Björns regel, `~/.claude/CLAUDE.md
 
 Användarskript i `~/.config/omacad/scripts/` (Läskmärke, Kortbricka, Mätmått, Stjärnkula, Star Brackets m.fl.): äldre rättningar finns i `SOLUTIONS_LOG.md`, sök på skriptets filnamn.
 
+## By-ljuslykta: takpannor per hus följer byn tills de ändras — 2026-12-19 (Björn)
+
+- Bara användarskriptet `~/.config/omacad/scripts/by_ljuslykta_hus.py` (backup `.bak-takpannor`), ingen appkod.
+- **Orsak**: så fort något ändrades på ett hus sparades även husets takpannor och fasadyta. Byns `Takpannor: sort` påverkade därför inte anpassade hus (7 av Björns 10 var låsta på munk-nunne). Kupoltak, platt krön och landmärken har inga takpannor, men det sades inte.
+- **Lösning**:
+  - `tile_kind` och `wall_finish` sparas bara när de skiljer sig från byns förslag, precis som höjd och djup.
+  - `houses_state` har fått `version` 2. Äldre sparade hus rensas en gång från värden som är lika med byns förslag; andra val rörs inte.
+  - `Hus: Takform` och `Hus: Takpannor` syns alltid, direkt under höjd och djup. Gruppen *Hus: tak* heter nu *Hus: torn*.
+  - Panelen säger till när det valda taket saknar takpannor.
+- Kontroll: alla sex pannval ger olika volym på alla fem taktyper med pannor. Flödet är provat med Björns sparade hus (i minnet). Standardlyktan har oförändrad volym (76 557,758 mm³). Panelregeln och `--check-script` är OK.
+
 ## Skriptpaneler: inställningsknappar som fälls ut, och redigerare för grupperna — 2026-12-19 (0.9.9.80.285, Björn)
 
 - **Önskemål**: enkla knappar i skripten där inställningarna dyker upp under knappen, och ett läge vid högerklick på skriptet där man väljer vad som grupperas. Björns val: en knapp = en grupp, bara en öppen åt gången, eget fönster för redigeringen, och skriptets förslag + egna ändringar i Omacads inställningar.
