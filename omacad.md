@@ -100,6 +100,18 @@ Kör aldrig tester på den riktiga skärmen (Björns regel, `~/.claude/CLAUDE.md
 
 Användarskript i `~/.config/omacad/scripts/` (Läskmärke, Kortbricka, Mätmått, Stjärnkula, Star Brackets m.fl.): äldre rättningar finns i `SOLUTIONS_LOG.md`, sök på skriptets filnamn.
 
+## IKEA-lampa polkagris: bara de röda ränderna som tunn film (0,4 mm) — 2026-12-19 (rapport 20261219-102519)
+
+- Bara användarskriptet `~/.config/omacad/scripts/ikea_lampa_polkagris.py` (backup `.bak-baraander`), ingen appkod.
+- **Önskemål**: en tunnare variant där bara de röda ränderna skrivs ut, 0,4 mm tjock, för enklare montering.
+- **Lösning**: ny parameter `variant` (`Film`: `Hel film (flerfärgad)` standard / `Bara ränderna (tunn)`), `stripe_t` (0,4 mm) och snabbknappen *Bara röda ränder (0,4 mm)* (1 del, 50/50, 8 spiraler).
+  - `stripe_pieces` bygger huvudranden i en färg utan bakgrund. Kanter på `groove_depth + 1` mm upptill och nedtill håller ihop ränderna och har vridlåsens spår.
+  - Laxstjärtarna sitter inuti ränderna vid skarven (`_seam_tongues`). Med flera filmdelar, eller när en smal rand annars slutar löst i skarven, läggs en 2 mm kant längs skarven.
+  - *Röd med vita ränder* skriver ut det röda mellan ränderna. Trippelfärgens accentrand utelämnas.
+  - Snabbknapparnas text var avklippt och är kortad.
+- Kontroll: 60 tunna fall ger 1 sammanhängande del per filmdel och 0,4 mm höjd. Monterad: 0 mm³ överlapp film/ringar och film/film. Hel film är oförändrad (volym och trianglar, 12 fall). `--check-script` och panelregeln OK.
+- **Ej rättat (fanns före)**: ringarnas innervägg har radie 35,5 mm, så en rak cylinder Ø75 × 147 mm går inte genom ringarna och ryms inte mellan dem (137 mm fritt). Björn behöver bekräfta lampans form.
+
 ## Kortram: skjutkort under 45°-kanter, kubfack och lös fackremsa med snäpp — 2026-12-18 (rapport 20261218-163921)
 
 - Bara nytt användarskript `~/.config/omacad/scripts/kortram_fack.py` (+ `kortram_fack.png`), ingen appkod.
