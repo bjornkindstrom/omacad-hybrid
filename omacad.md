@@ -100,6 +100,17 @@ Kör aldrig tester på den riktiga skärmen (Björns regel, `~/.claude/CLAUDE.md
 
 Användarskript i `~/.config/omacad/scripts/` (Läskmärke, Kortbricka, Mätmått, Stjärnkula, Star Brackets m.fl.): äldre rättningar finns i `SOLUTIONS_LOG.md`, sök på skriptets filnamn.
 
+## By-ljuslykta: höjd och djup ställs per hus — 2026-12-19 (rapport 20261219-131839)
+
+- Bara användarskriptet `~/.config/omacad/scripts/by_ljuslykta_hus.py` (backup `.bak-husmatt`), ingen appkod.
+- **Orsak**: måtten per hus låg långt ned i panelen (sist i Advanced). Djupet var dessutom bara en förskjutning, −4 till +6 mm.
+- **Lösning**:
+  - `Hus: Höjd` (18–170 mm) och `Hus: Djup` (9–40 mm, verkligt mått, `cur_depth` ersätter `cur_depth_offset`) ligger i par direkt under *Aktivt hus nr* och *Snabbsteg*, i både Easy och Advanced.
+  - Höjd och djup sparas i `houses_state` (`h_total`, `depth`) bara när de skiljer sig från byns förslag. Ett hus där bara taket är ändrat följer alltså fortfarande byns mått. Äldre sparade hus (`depth_delta`) ser ut som förut.
+  - Fälten laddas om när ett värde för hela byn ändras, även för anpassade hus. Att ändra ett `Hus:`-fält från automatiskt läge behåller husets tidigare sparade val.
+- Måtten per hus gäller i *Ett hus i taget*. *Hela byn (automatisk)* bygger utan dem, men de ligger kvar sparade.
+- Kontroll: standardlyktan har oförändrad volym (76 557,758 mm³). 10 fall med djup 9–40 och höjd 18–170 mm blandat (6 stilar, 6 och 24 hus, båge, relief) ger `NoError`, 1 del och `z = 0`. Panelflödet (byta hus, kopiera, återställa, ändra byns djup), panelregeln och `--check-script` är OK.
+
 ## IKEA-lampa polkagris: bara de röda ränderna som tunn film (0,4 mm) — 2026-12-19 (rapport 20261219-102519)
 
 - Bara användarskriptet `~/.config/omacad/scripts/ikea_lampa_polkagris.py` (backup `.bak-baraander`), ingen appkod.
