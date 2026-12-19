@@ -43,6 +43,8 @@ class ScriptRightClick(QObject):
         ctx.setToolTipsVisible(True)
         run_easy = ctx.addAction("Run in Easy mode")
         easy = ctx.addAction("Easy mode settings…")
+        groups = ctx.addAction("Edit setting buttons…")
+        groups.setToolTip("Choose which settings each button in the script's panel opens")
         rename = ctx.addAction("Rename…")
         rename.setToolTip("Change the name shown in the menus (the file stays)")
         modify = ctx.addAction(theme.command_icon("new_script_ai", "🤖", 18), "Modify with AI…")
@@ -53,7 +55,7 @@ class ScriptRightClick(QObject):
         delete.setEnabled(own)
         delete.setToolTip("Moves your script to the trash" if own else "Omacad's own scripts can't be deleted")
         chosen = ctx.exec(at)
-        what = {run_easy: "run_easy", easy: "easy", rename: "rename", modify: "modify", delete: "delete"}.get(chosen)
+        what = {run_easy: "run_easy", easy: "easy", groups: "groups", rename: "rename", modify: "modify", delete: "delete"}.get(chosen)
         if what:
             close_popups()
             QTimer.singleShot(0, lambda: self.manage(what, path))

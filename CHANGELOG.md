@@ -1,4 +1,14 @@
-# Hybrid-experiment — 0.9.9.80.283
+# Hybrid-experiment — 0.9.9.80.285
+
+## 0.9.9.80.285 - 2026-12-19
+
+### Added
+- Setting buttons in script panels: a script's settings can be grouped under buttons; pressing one shows its settings right under it and closes the one that was open, so long panels no longer need scrolling. Scripts suggest the buttons with `GROUPS` (see the script guide).
+- **Edit setting buttons…** (right-click on a script in the menus or in Scripts, or in the script's panel): drag settings between buttons, add, rename, reorder and remove buttons, keep settings always visible or hide them. Your arrangement is saved in Omacad's settings (`script_groups`), never in the script file, and can be reset to the script's own.
+
+### Fixed
+- Switching between Easy and Advanced in an open script panel did nothing when the script had number settings (the switch stopped with an error).
+- Script panels show `&` in the names of settings and preset buttons instead of an underscore or nothing.
 
 ## 0.9.9.80.283 - 2026-12-13
 

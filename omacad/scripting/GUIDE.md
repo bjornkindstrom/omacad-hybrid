@@ -252,6 +252,10 @@ Optional metadata: `EASY_PARAMS = ["width", "height"]` lists parameters visible 
 
 The order in `EASY_PARAMS` determines the field order in Easy mode. Drag entries in “Easy mode settings…” to reorder them. Advanced uses the original `PARAMS` order.
 
+### Setting buttons
+
+Optional metadata: `GROUPS = [{"label": "Roof", "params": ["roof_height", "roof_style"]}, ...]` turns settings into buttons in the parameter panel. Pressing a button shows its settings under it and closes the one that was open. Use it when a script has more than about 8 parameters: 3–10 buttons with short labels, related settings together. A parameter may be in one group only; parameters in no group are always visible above the buttons, so leave the 1–4 most used ones out. Users can rearrange the buttons with “Edit setting buttons…” (right-click on the script, or the button in its panel); their arrangement is kept in Omacad's settings and the file is not changed.
+
 ### Presets
 
 Optional metadata: `PRESETS = [{"label": "Small", "values": {"width": 50.0}, "help": "..."}]` adds quick-apply buttons at the top of the parameter panel. Clicking a button updates those parameters (in both Easy and Advanced mode) and refreshes the preview.

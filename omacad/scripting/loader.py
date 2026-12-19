@@ -67,6 +67,7 @@ class ScriptInfo:
 
     easy_params: Optional[List[str]] = None
     presets: List[Dict[str, Any]] = field(default_factory=list)
+    groups: List[Dict[str, Any]] = field(default_factory=list)     # GROUPS: the panel's setting buttons
 
     @property
     def default_name(self) -> str:
@@ -147,6 +148,31 @@ def parse_presets(raw: Any, params: List[Param]) -> List[Dict[str, Any]]:
     return out
 
 
+def parse_groups(raw: Any, params: List[Param]) -> List[Dict[str, Any]]:
+    """GROUPS (a list of dicts with label and params) validated against `params`."""
+    if raw is None:
+        return []
+    if not isinstance(raw, (list, tuple)):
+        raise ScriptError("GROUPS must be a list of dicts, e.g. [{\"label\": \"Roof\", \"params\": [\"roof_height\"]}].")
+    names, used, out = {p.name for p in params}, set(), []
+    for i, item in enumerate(raw):
+        if not isinstance(item, dict) or set(item) != {"label", "params"}:
+            raise ScriptError(f"GROUPS[{i}] must be a dict with the keys 'label' and 'params'.")
+        label, members = item["label"], item["params"]
+        if not isinstance(label, str) or not label.strip():
+            raise ScriptError(f"GROUPS[{i}] needs a non-empty \"label\" string.")
+        if not isinstance(members, (list, tuple)) or not members:
+            raise ScriptError(f"GROUPS[{i}] ({label!r}) needs a non-empty \"params\" list of parameter names.")
+        for n in members:
+            if n not in names:
+                raise ScriptError(f"GROUPS[{i}] ({label!r}) refers to unknown parameter {n!r}.")
+            if n in used:
+                raise ScriptError(f"GROUPS[{i}] ({label!r}): parameter {n!r} is already in a group.")
+            used.add(n)
+        out.append({"label": label.strip(), "params": list(members)})
+    return out
+
+
 def _literal(tree: ast.Module, name: str) -> Any:
     for node in tree.body:
         targets = []
@@ -195,6 +221,7 @@ def read_info(path) -> ScriptInfo:
             raise ScriptError("EASY_PARAMS must be a list of parameter names.")
         info.easy_params = easy
         info.presets = parse_presets(_literal(tree, "PRESETS"), info.params)
+        info.groups = parse_groups(_literal(tree, "GROUPS"), info.params)
         img = _literal(tree, "IMAGE")
         if isinstance(img, str) and img.strip():
             candidate = (path.parent / img.strip()).resolve()

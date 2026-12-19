@@ -89,6 +89,9 @@ class ScriptPromptsMixin:
         elif what == "easy":
             from omacad.ui.script_easy import configure_easy
             configure_easy(self, path)
+        elif what == "groups":
+            from omacad.ui.script_groups import configure_groups
+            configure_groups(self, path)
         elif what == "rename":
             self.rename_user_script(path)
         elif what == "delete":
@@ -150,7 +153,7 @@ class ScriptPromptsMixin:
             return False
         settings = get_settings()
         key = str(path.resolve())
-        for setting in ("trusted_scripts", "script_values"):
+        for setting in ("trusted_scripts", "script_values", "script_groups"):
             entries = dict(settings.get(setting) or {})
             if entries.pop(key, None) is not None:
                 settings.set(setting, entries)

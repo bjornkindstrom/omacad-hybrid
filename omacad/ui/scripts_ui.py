@@ -7,10 +7,11 @@ from typing import Dict, Optional, Tuple
 from PySide6.QtCore import QObject, QProcess, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QKeySequence, QPixmap
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDoubleSpinBox, QFormLayout, QGridLayout,
-                               QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QPlainTextEdit,
-                               QPushButton, QSpinBox, QVBoxLayout, QWidget)
+                               QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMenu, QPlainTextEdit,
+                               QPushButton, QScrollArea, QSpinBox, QVBoxLayout, QWidget)
 
 from omacad.scripting.folder import IMAGE_SUFFIXES, list_scripts, safe_file_name
+from omacad.scripting.groups import layout_for
 from omacad.scripting.loader import Param, ScriptInfo
 from omacad.scripting.runner import check_file_for
 from omacad.ui.dialogs.base import BaseFeatureDialog
@@ -180,7 +181,7 @@ class ScriptsDialog(QDialog):
         self.resize(720, 440)
         lay = QVBoxLayout(self)
         intro = QLabel(f"Your scripts in <a href='folder'>{watcher.folder}</a>. Pick one and press Run; right-click "
-                       "it to rename or delete it.")
+                       "it to edit its setting buttons, rename or delete it.")
         intro.setTextFormat(Qt.TextFormat.RichText)
         intro.linkActivated.connect(lambda _l: window.open_scripts_folder())
         intro.setWordWrap(True)
@@ -360,7 +361,6 @@ class ScriptsDialog(QDialog):
                 item.setText(self._mark(inf) + self._label(inf))
 
     def _context_menu(self, pos) -> None:
-        from PySide6.QtWidgets import QMenu
         from omacad.scripting.folder import is_own
         item = self.list.itemAt(pos)
         if item is None:
@@ -369,6 +369,8 @@ class ScriptsDialog(QDialog):
         info = self._info()
         menu = QMenu(self)
         easy = menu.addAction("Easy mode settings…")
+        groups = menu.addAction("Edit setting buttons…")
+        groups.setEnabled(not info.error)
         run = menu.addAction("Run")
         run.setEnabled(not info.error)
         rename = menu.addAction("Rename…  (F2)")
@@ -385,6 +387,8 @@ class ScriptsDialog(QDialog):
         if chosen is easy:
             self.window_.manage_user_script("easy", str(info.path))
             self.refresh()
+        elif chosen is groups:
+            self.window_.manage_user_script("groups", str(info.path))
         elif chosen is run:
             self._run()
         elif chosen is pic:
@@ -482,6 +486,11 @@ class ScriptsDialog(QDialog):
         self.lbl_status.setText(self.lbl_status.text() + "\n(Copied: paste it into the AI chat.)")
 
 
+def _plain(text: str) -> str:
+    """`text` for a button or a field's label: Qt takes a single & as a keyboard mark and drops it."""
+    return text.replace("&", "&&")
+
+
 class ScriptParamsDialog(BaseFeatureDialog):
     """The values a script asks for (its PARAMS), docked in the side panel like every tool. `changed` fires when a value
     changes (the live preview follows it)."""
@@ -492,6 +501,7 @@ class ScriptParamsDialog(BaseFeatureDialog):
         super().__init__(info.name, parent)
         self.info = info
         self.fields = {}
+        self.sections = []           # (button, the widget with its settings), one per visible group
         self.last_changed = None     # the value the person changed last (the script may adjust the others to fit it)
         self._values = {p.name: p.coerce(values.get(p.name, p.default)) for p in info.params}
         self.lbl_image = None
@@ -518,7 +528,7 @@ class ScriptParamsDialog(BaseFeatureDialog):
             self.preset_grid = QGridLayout()
             self.preset_grid.setSpacing(6)
             for preset in info.presets:
-                btn = QPushButton(preset["label"])
+                btn = QPushButton(_plain(preset["label"]))
                 btn.setAutoDefault(False)
                 btn.setToolTip(preset.get("help") or preset["label"])
                 vals = dict(preset["values"])
@@ -526,17 +536,23 @@ class ScriptParamsDialog(BaseFeatureDialog):
                 self.preset_buttons.append(btn)
             self._layout_presets()
             self.main_layout.addLayout(self.preset_grid)
-        form = QFormLayout()
+        self.layout_data = layout_for(info)     # which settings are buttons, always visible or hidden
+        self.open_label = ""                    # the group shown under its button ("" = none)
         self.edt_name = QLineEdit(name or info.default_name)
         self.edt_name.setPlaceholderText(info.default_name)
         self.edt_name.setToolTip("What the things this script makes are called in the browser (several get numbers or "
                                  "the script adds its own words, e.g. “… lid”)")
-        form.addRow("Name", self.edt_name)
-        self.param_form = form
         self.mode.setCurrentText(mode)
-        self._set_mode(mode)
+        self.form_box = None
+        self._build_form()
         self.mode.currentTextChanged.connect(self._set_mode)
-        self.main_layout.addLayout(form)
+        self.btn_groups = None
+        if info.params:
+            self.btn_groups = QPushButton("Edit setting buttons…")
+            self.btn_groups.setAutoDefault(False)
+            self.btn_groups.setToolTip("Choose which settings each button opens, and which are always visible or hidden")
+            self.btn_groups.clicked.connect(self._edit_groups)
+            self.main_layout.addWidget(self.btn_groups)
         self.lbl_problem = QLabel("")
         self.lbl_problem.setWordWrap(True)
         self.lbl_problem.setStyleSheet("color: #d9534f;")
@@ -551,11 +567,16 @@ class ScriptParamsDialog(BaseFeatureDialog):
 
     def _layout_presets(self) -> None:
         """Pack short preset buttons two (or three) per row, but give wide labels a full row so text is never cut."""
-        grid = self.preset_grid
-        btns = self.preset_buttons
-        if grid is None or not btns:
-            return
+        if self.preset_grid is not None and self.preset_buttons:
+            self._pack_buttons(self.preset_grid, self.preset_buttons)
+        if self.sections:
+            self._pack_buttons(self.section_grid, [b for b, _ in self.sections], dict(self.sections))
+
+    @staticmethod
+    def _pack_buttons(grid, btns, below=None) -> None:
+        """Places `btns` in `grid`; `below` (button -> widget) puts each one's widget across the row under it."""
         from omacad.ui.dialogs.base import PANEL_CONTENT_WIDTH, _label_width
+        below = below or {}
         while grid.count():
             grid.takeAt(0)
         for c in range(3):
@@ -569,44 +590,163 @@ class ScriptParamsDialog(BaseFeatureDialog):
             for c, b in enumerate(btns):
                 grid.addWidget(b, 0, c)
                 grid.setColumnStretch(c, 1)
+                if b in below:
+                    grid.addWidget(below[b], 1, 0, 1, 3)
             return
         half = (PANEL_CONTENT_WIDTH - grid.spacing()) // 2
         grid.setColumnStretch(0, 1)
         grid.setColumnStretch(1, 1)
-        row, pending = 0, None
+        rows = []
+        pending = None                      # a short button that waits for another to share its row
         for b, w in zip(btns, widths):
-            if w > half:
-                if pending is not None:
-                    grid.addWidget(pending, row, 0, 1, 2)
-                    row += 1
-                    pending = None
-                grid.addWidget(b, row, 0, 1, 2)
-                row += 1
-            elif pending is None:
-                pending = b
-            else:
-                grid.addWidget(pending, row, 0)
-                grid.addWidget(b, row, 1)
-                row += 1
+            if w <= half and pending is not None:
+                pending.append(b)
                 pending = None
-        if pending is not None:
-            grid.addWidget(pending, row, 0, 1, 2)
+            else:
+                rows.append([b])
+                pending = rows[-1] if w <= half else None
+        for r, line in enumerate(rows):
+            for c, b in enumerate(line):
+                grid.addWidget(b, 2 * r, c, 1, 1 if len(line) == 2 else 2)
+                if b in below:
+                    grid.addWidget(below[b], 2 * r + 1, 0, 1, 2)
 
-    def _set_mode(self, mode):
-        form = self.param_form
-        wanted = {p.name for p in self.info.params} if mode == "Advanced" or self.info.easy_params is None else set(self.info.easy_params)
-        for p in self.info.params:
-            if p.name in self.fields or p.name not in wanted:
-                continue
-            w = self._field(p, self._values[p.name])
+    # ---- the form: plain rows, or setting buttons ----
+    def _build_form(self) -> None:
+        """(Re)makes the Name row, the settings and their buttons from `layout_data` and the mode; values are kept."""
+        self._values = self.values()
+        old = self.form_box
+        self.form_box = QWidget()
+        box = QVBoxLayout(self.form_box)
+        box.setContentsMargins(0, 0, 0, 0)
+        self.param_form = QFormLayout()
+        self.param_form.addRow("Name", self.edt_name)
+        box.addLayout(self.param_form)
+        self.fields, self.sections = {}, []
+        mode = self.mode.currentText()
+        data = self.layout_data
+        if not data["groups"] and not data["hidden"]:
+            self._set_rows(mode)
+        else:
+            shown = {p.name for p in self.info.params}
+            if mode == "Easy" and self.info.easy_params is not None:
+                shown &= set(self.info.easy_params)
+            self._add_rows(self.param_form, [n for n in data["top"] if n in shown])
+            self.section_grid = QGridLayout()
+            self.section_grid.setSpacing(6)
+            for group in data["groups"]:
+                names = [n for n in group["params"] if n in shown]
+                if names:
+                    self._add_section(group["label"], names)
+            box.addLayout(self.section_grid)
+            self._layout_presets()
+            self._show_open()
+        if old is None:
+            self.main_layout.addWidget(self.form_box)
+            return
+        self.main_layout.replaceWidget(old, self.form_box)
+        old.hide()
+        old.setParent(None)
+        old.deleteLater()
+        if getattr(self, "_auto_paired", False):         # already docked: the same finish the side panel gave the first form
+            from omacad.ui.dialogs.base import auto_pair_rows, studio_layout
+            from omacad.ui.numeric_slider import add_numeric_sliders
+            self._auto_paired = False
+            auto_pair_rows(self)
+            add_numeric_sliders(self)
+            studio_layout(self)
+
+    def _add_section(self, label: str, names) -> None:
+        body = QWidget()
+        form = QFormLayout(body)
+        form.setContentsMargins(4, 2, 4, 8)
+        self._add_rows(form, names)
+        btn = QPushButton(label)
+        btn.setCheckable(True)
+        btn.setAutoDefault(False)
+        btn.setProperty("group_label", label)
+        btn.setToolTip("\n".join(self.fields[n][0].title for n in names))
+        btn.clicked.connect(lambda on, b=btn: self._toggle_section(b, on))
+        btn.setText(f"{_plain(label)}  ▾")
+        btn.setStyleSheet("padding-left: 6px; padding-right: 6px;")      # short names share a row
+        self.sections.append((btn, body))
+
+    def _toggle_section(self, btn, on: bool) -> None:
+        """Shows the button's settings right under it and closes the one that was open."""
+        self.open_label = btn.property("group_label") if on else ""
+        for b, body in self.sections:
+            if b is not btn:
+                b.setChecked(False)
+                body.hide()
+        self._show_open()
+        if on:
+            QTimer.singleShot(0, self, lambda: self._reveal(btn))
+
+    def _show_open(self) -> None:
+        found = False
+        for b, body in self.sections:
+            is_open = not found and bool(self.open_label) and b.property("group_label") == self.open_label
+            found = found or is_open
+            b.setChecked(is_open)
+            b.setText(f"{_plain(b.property('group_label'))}  {'▴' if is_open else '▾'}")
+            body.setVisible(is_open)
+
+    def _reveal(self, btn) -> None:
+        """Scrolls the side panel so the button and as much as fits of its settings are in view."""
+        body = next((w for b, w in self.sections if b is btn), None)
+        first = next((f for f in self.number_fields() if body is not None and body.isAncestorOf(f)), None)
+        if first is not None:                    # type the value straight away
+            first.setFocus(Qt.FocusReason.OtherFocusReason)
+            first.lineEdit().selectAll()
+        area = self.parentWidget()
+        while area is not None and not isinstance(area, QScrollArea):
+            area = area.parentWidget()
+        if body is None or area is None:
+            return
+        area.widget().layout().activate()
+        area.ensureWidgetVisible(body, 0, 8)
+        area.ensureWidgetVisible(btn, 0, 8)
+
+    def _edit_groups(self) -> None:
+        from omacad.ui.script_groups import configure_groups
+        data = configure_groups(self.window(), self.info.path)
+        if data is not None:
+            self.layout_data = data
+            self._build_form()
+
+    def contextMenuEvent(self, event) -> None:
+        if self.btn_groups is None:
+            return
+        menu = QMenu(self)
+        menu.addAction("Edit setting buttons…").triggered.connect(lambda: self._edit_groups())
+        menu.exec(event.globalPos())
+
+    def _set_mode(self, mode) -> None:
+        if getattr(self, "_auto_paired", False) or self.sections or self.layout_data["hidden"]:
+            self._build_form()              # rows that share a line or sit under buttons can't be shuffled in place
+        else:
+            self._set_rows(mode)
+
+    def _add_rows(self, form, names) -> None:
+        """Makes the fields of `names` as rows of `form`."""
+        params = {p.name: p for p in self.info.params}
+        for name in names:
+            p = params[name]
+            w = self._field(p, self._values[name])
             w.setToolTip(p.help)
             label = p.title + (f" ({p.unit})" if p.unit and p.type in ("float", "int") else "")
-            form.addRow(label, w)
-            self.fields[p.name] = (p, w)
+            form.addRow(_plain(label), w)
+            self.fields[name] = (p, w)
             sig = (w.toggled if isinstance(w, QCheckBox) else w.currentIndexChanged if isinstance(w, QComboBox)
                    else w.textChanged if isinstance(w, QLineEdit) else w.valueChanged)
-            sig.connect(lambda *_, key=p.name: self._on_field_changed(key))
-        names = [p.name for p in self.info.params if p.name in self.fields]
+            sig.connect(lambda *_, key=name: self._on_field_changed(key))
+
+    def _set_rows(self, mode):
+        form = self.param_form
+        wanted = {p.name for p in self.info.params} if mode == "Advanced" or self.info.easy_params is None else set(self.info.easy_params)
+        top = self.layout_data["top"]
+        self._add_rows(form, [n for n in top if n in wanted and n not in self.fields])
+        names = [n for n in top if n in self.fields]
         if mode == "Easy" and self.info.easy_params is not None:
             names = list(dict.fromkeys([n for n in self.info.easy_params if n in self.fields] + names))
         rows = {}

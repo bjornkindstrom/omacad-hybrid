@@ -79,6 +79,7 @@ Användaren trycker **F10 / "Report problem"** (F9 hör till Omarchy) i appen. `
 | `omacad/ui/controllers/*_prompts.py` | Separata promptflöden för skiss/plan, solider, primitiver, kroppar, mönster/round och canvas |
 | `omacad/ui/controllers/file_session.py`, `menu_setup.py` | Fil-/sessionsflöden och uppbyggnad av huvudmenyn |
 | `omacad/ui/theme.py`, `theme_icons.py`, `theme_styles.py` | Tema-state och Qt-styling, ikonrendering respektive återanvändbara QSS-strängar |
+| `omacad/scripting/groups.py`, `omacad/ui/script_groups.py` | Skriptpanelens inställningsknappar: layout (skriptets `GROUPS` + användarens) och redigeraren |
 | `omacad/feedback.py`, `applog.py` | Problemrapporter och loggen som följer med dem |
 | `tests/` | pytest: exakta volymer, ångra, offset, rapporter |
 
@@ -99,6 +100,18 @@ Kör aldrig tester på den riktiga skärmen (Björns regel, `~/.claude/CLAUDE.md
 # Dagbok (senaste först)
 
 Användarskript i `~/.config/omacad/scripts/` (Läskmärke, Kortbricka, Mätmått, Stjärnkula, Star Brackets m.fl.): äldre rättningar finns i `SOLUTIONS_LOG.md`, sök på skriptets filnamn.
+
+## Skriptpaneler: inställningsknappar som fälls ut, och redigerare för grupperna — 2026-12-19 (0.9.9.80.285, Björn)
+
+- **Önskemål**: enkla knappar i skripten där inställningarna dyker upp under knappen, och ett läge vid högerklick på skriptet där man väljer vad som grupperas. Björns val: en knapp = en grupp, bara en öppen åt gången, eget fönster för redigeringen, och skriptets förslag + egna ändringar i Omacads inställningar.
+- **Lösning**:
+  - `GROUPS = [{"label": ..., "params": [...]}]` i skriptet (`loader.parse_groups`). Parametrar utan grupp syns alltid, ovanför knapparna.
+  - `omacad/scripting/groups.py`: en layout är `{"top", "groups", "hidden"}`. `normalise` ser till att varje parameter finns exakt en gång: nya parametrar blir synliga, borttagna försvinner. Användarens layout ligger i inställningen `script_groups` (skriptets sökväg som nyckel). Är den lika med skriptets förslag sparas den inte.
+  - `ScriptParamsDialog._build_form` bygger om hela formuläret vid byte av läge eller layout och behåller värdena. Knapparna packas som snabbknapparna (`_pack_buttons`), och öppnad grupp får markören i första talfältet. Easy-läget visar bara grupper med Easy-parametrar.
+  - `omacad/ui/script_groups.py` (*Edit setting buttons…*): en ruta per knapp, dra eller högerklicka för att flytta, byt namn och ordning, dölj. Nås från menyernas högerklick, Scripts-fönstret och panelen. Listposterna saknar `ItemIsDropEnabled`, annars skriver ett släpp över posten under.
+- **Rättat på köpet**: byte Easy/Advanced i en dockad panel gjorde ingenting när skriptet hade talfält (`takeRow` hittade inte fält som flyttats in i en reglage- eller parruta, `AttributeError`). `&` i namn visades som understreck.
+- `by_ljuslykta_hus.py` har fått 12 grupper (backup `.bak-knappar`).
+- Test: `tests/test_script_groups.py`. `test_render_script_images_for_own_scripts` kräver EGL-miljön (se *Testa GUI-saker*) och faller annars, även utan den här ändringen. Kör inte flera `xvfb-run -a` samtidigt: de kan ta samma skärm och avbryta varandra, ge dem egna nummer med `-n`.
 
 ## By-ljuslykta: burspråk i alla stilar, per hus eller för hela byn — 2026-12-19 (Björns följdfråga till rapport 20261219-131839)
 
