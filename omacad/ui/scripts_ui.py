@@ -208,6 +208,9 @@ class ScriptsDialog(QDialog):
         rename.setEnabled(False)
         rename.clicked.connect(lambda: self.folders.edit_folder(True))
         self.folders.currentRowChanged.connect(lambda row: rename.setEnabled(row > 0))
+        self.unfiled = QCheckBox("No folder")
+        self.unfiled.setToolTip("Show only scripts that have not been added to a folder")
+        self.unfiled.toggled.connect(self._filter)
         self.folders.currentRowChanged.connect(self._filter)
         self.search = QLineEdit()
         self.search.setPlaceholderText("Search scripts…")
@@ -220,7 +223,7 @@ class ScriptsDialog(QDialog):
         self.capture = QPushButton("Use Current View as Icon")
         self.capture.setToolTip("Run a script, rotate the model, then reopen Scripts (Shift+S) to capture visible bodies.")
         self.capture.clicked.connect(self._capture)
-        for widget in (new, rename, self.search, view, self.capture):
+        for widget in (new, rename, self.unfiled, self.search, view, self.capture):
             tools.addWidget(widget)
         lay.addLayout(tools)
         body.addWidget(self.folders)
@@ -320,11 +323,14 @@ class ScriptsDialog(QDialog):
     def _filter(self):
         locations = get_settings().get("script_locations") or {}
         folder = self.folders.currentItem().text() if self.folders.currentRow() > 0 else ""
+        self.unfiled.setEnabled(not folder)
+        if not folder and not self.unfiled.isChecked():
+            folder = None  # All scripts. An empty string selects unassigned scripts.
         query = self.search.text().casefold()
         first = None
         for row, info in enumerate(self.infos):
             item = self.list.item(row)
-            match = not folder or locations.get(str(info.path.resolve())) == folder
+            match = folder is None or locations.get(str(info.path.resolve()), "") == folder
             item.setHidden(not match or query not in item.text().casefold())
             if not item.isHidden() and first is None:
                 first = item

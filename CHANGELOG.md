@@ -1,4 +1,9 @@
-# Hybrid-experiment — 0.9.9.80.288
+# Hybrid-experiment — 0.9.9.80.289
+
+## 0.9.9.80.289 - 2026-12-20
+
+### Added
+- Filter All scripts by No folder to find scripts still waiting to be organized.
 
 ## 0.9.9.80.288 - 2026-12-20
 

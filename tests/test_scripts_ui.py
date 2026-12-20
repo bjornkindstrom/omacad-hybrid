@@ -302,6 +302,21 @@ def test_script_library_current_view_and_folders(win, folder, monkeypatch):
     dlg.folders.setCurrentRow(1)
     assert dlg.folders.currentItem().text() == "Gears"
     assert dlg._info().path == path
+    gear = dlg.list.currentItem()
+    dlg.folders.setCurrentRow(0)
+    dlg.unfiled.click()
+    assert gear.isHidden()
+    assert dlg._info() is not None
+    dlg.folders.setCurrentRow(1)
+    assert not gear.isHidden() and not dlg.unfiled.isEnabled()
+    dlg._move(str(path.resolve()), "")
+    dlg.folders.setCurrentRow(0)
+    dlg.search.setText("Gear generator")
+    assert not gear.isHidden()
+    dlg._move(str(path.resolve()), "Gears")
+    assert gear.isHidden()
+    dlg.unfiled.click()
+    assert not gear.isHidden()
     dlg.search.setText("no match here")
     assert not dlg.capture.isEnabled()
     dlg.reject()

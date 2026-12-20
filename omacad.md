@@ -99,6 +99,10 @@ Kör aldrig tester på den riktiga skärmen (Björns regel, `~/.claude/CLAUDE.md
 
 # Dagbok (senaste först)
 
+## Script utan mapp — 2026-12-20 (0.9.9.80.289)
+
+All scripts har filtret No folder. Sökning och flytt uppdaterar urvalet direkt. Test i test_scripts_ui.py.
+
 ## Scriptbibliotek — 2026-12-20 (0.9.9.80.288)
 
 Rapport 20261220-181618. Virtuella mappar i inställningarna, sökning och bild-/listvy. Shift+S väljer senast körda script. Use Current View as Icon sparar synliga kroppar från aktuell kamera i .icons/ utan att köra om scriptet eller skriva över originalbilden. Test i test_scripts_ui.py och test_script_manage.py.
