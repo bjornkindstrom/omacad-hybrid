@@ -1,4 +1,9 @@
-# Hybrid-experiment — 0.9.9.80.285
+# Hybrid-experiment — 0.9.9.80.286
+
+## 0.9.9.80.286 - 2026-12-20
+
+### Fixed
+- Editing patterned box dimensions in the browser now recalculates the model instead of reusing the previous preview.
 
 ## 0.9.9.80.285 - 2026-12-19
 

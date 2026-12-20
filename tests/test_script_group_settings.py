@@ -231,3 +231,22 @@ def run(ctx, params):
     assert len(doc.timeline.features) == feat_count_before
     assert len(doc.bodies) == 1
 
+
+def test_browser_edit_refreshes_cached_script_geometry(tmp_path):
+    script = tmp_path / "cached_box.py"
+    script.write_text('''NAME = "Cached box"
+PARAMS = [{"name": "length", "type": "float", "default": 20.0},
+          {"name": "update", "type": "bool", "default": False}]
+PRESETS = [{"label": "Uppdatera", "values": {"update": True}}]
+
+def run(ctx, params):
+    length = params["length"] if params["update"] else 20.0
+    ctx.adjust("update", False, "Ready")
+    ctx.box(length, 10.0, 10.0)
+''', encoding="utf-8")
+    doc = Document()
+    run_script(doc, script)
+    gid = doc.object_groups[0]["id"]
+    assert doc.edit_script_group_param(gid, "length", "35")
+    assert next(iter(doc.bodies.values())).manifold.volume() == pytest.approx(3500)
+    assert doc.object_groups[0]["params"]["update"] is False

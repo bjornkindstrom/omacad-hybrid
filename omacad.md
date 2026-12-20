@@ -99,6 +99,10 @@ Kör aldrig tester på den riktiga skärmen (Björns regel, `~/.claude/CLAUDE.md
 
 # Dagbok (senaste först)
 
+## Mönstrad låda — 2026-12-20 (rapport 20261220-180219)
+
+Settings sparade längden men skriptet återanvände förhandsvisningen. Vid redigering aktiveras nu skriptets separata förval `update=True` för booleska uppdateringsknappar. Verifierat med rapportens modell och `test_script_group_settings.py`.
+
 Användarskript i `~/.config/omacad/scripts/` (Läskmärke, Kortbricka, Mätmått, Stjärnkula, Star Brackets m.fl.): äldre rättningar finns i `SOLUTIONS_LOG.md`, sök på skriptets filnamn.
 
 ## Freyr öppen spis: spara filament och murbruk — 2026-12-20 (Björn)

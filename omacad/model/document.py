@@ -2697,6 +2697,11 @@ class Document(SketchReferenceMixin):
 
         params = dict(og.get("params") or {})
         params[key] = new_val
+        # Browser edits commit immediately. Trigger the dedicated Update preset
+        # for scripts that otherwise reuse their last preview.
+        if (key != "update" and any(p.name == "update" and p.type == "bool" for p in info.params)
+                and any(p["values"] == {"update": True} for p in info.presets)):
+            params["update"] = True
         og["params"] = params
 
         old_oids = list(og.get("objects", []))
