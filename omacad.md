@@ -101,6 +101,15 @@ Kör aldrig tester på den riktiga skärmen (Björns regel, `~/.claude/CLAUDE.md
 
 Användarskript i `~/.config/omacad/scripts/` (Läskmärke, Kortbricka, Mätmått, Stjärnkula, Star Brackets m.fl.): äldre rättningar finns i `SOLUTIONS_LOG.md`, sök på skriptets filnamn.
 
+## Freyr öppen spis: spara filament och murbruk — 2026-12-20 (Björn)
+
+- Bara användarskriptet `~/.config/omacad/scripts/freyr_oppen_spis.py` (+ `.png`, backup `.bak-filament`), ingen appkod.
+- `save_filament` (på): hörnspisen får en V-formad bakstolpe i stället för två bakväggar, sockeln saknar botten där den inte syns, sidoväggarna har en ficka på insidan och kransen är ihålig uppåt i utskriftsläget med korta styrtungor.
+- `mortar_color`: eldstadsväggarna delas i murbruksbotten och 0,6 mm tegel med platta fogar; ett filamentbyte vid 3,9 mm.
+- **Fällor**: `decompose()` ger slutna hålrum negativ volym (städa bara `0 <= volym < gräns`, annars fylls de); lister i full höjd i en ihålig del kostar mer filament än de sparar vid gles infill.
+- Vikt slicad i Bambu Studio CLI (P1S 0,20, PLA Basic), hörn/rak: före 924/937 g, efter 646/750 g vid 15 % och 489/574 g med 8 % lightning (gamla modellen med lightning: 611/591 g).
+- Kontroll: 18 fall med 0 mm³ överlapp och 1 del per kropp, `--check-script`, panelregeln och förvalen OK. Inte provutskriven.
+
 ## Freyr öppen spis: limmoduler och hörnvariant — 2026-12-20 (rapport 20261220-134700, Björn; fortsättning på Geminis arbete)
 
 - Bara användarskriptet `~/.config/omacad/scripts/freyr_oppen_spis.py` (+ `.png`, backup `.bak-moduler`), ingen appkod.
