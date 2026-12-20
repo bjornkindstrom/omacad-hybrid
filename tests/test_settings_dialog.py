@@ -98,3 +98,36 @@ def test_settings_are_grouped_where_they_belong_and_the_token_survives_save(monk
     assert dlg.edt_rfc_token.text() == "ghp_secret_token_value"
     dlg.save_and_close()
     assert SettingsManager(get_settings().config_file).get("rfc_token") == "ghp_secret_token_value"
+
+
+def test_preview_style_defaults_contrast_with_view_and_settings_roundtrip(monkeypatch):
+    from omacad.ui import theme
+    from omacad.ui.settings import get_settings, preview_style, SettingsManager
+
+    QApplication.instance() or QApplication([])
+    monkeypatch.setattr(theme, "set_fixed_theme", lambda *_: None)
+
+    class Pal:
+        def __init__(self, c): self.c = c
+        def canvas_rgb01(self): return self.c
+
+    real_palette = theme.palette
+    monkeypatch.setattr(theme, "palette", lambda: Pal((0.1, 0.1, 0.12)))
+    opacity, edge, width = preview_style()
+    assert edge[:3] == (0.97, 0.97, 0.97) and 0.2 <= opacity <= 1.0 and width >= 2.0   # light edges on a dark view
+    monkeypatch.setattr(theme, "palette", lambda: Pal((0.9, 0.9, 0.92)))
+    assert preview_style()[1][:3] == (0.06, 0.08, 0.12)                                # dark edges on a light view
+    monkeypatch.setattr(theme, "palette", real_palette)       # not monkeypatch.undo(): that also drops the settings isolation
+
+    dlg = SettingsDialog()
+    assert dlg.spn_preview_opacity.value() == 0.65 and dlg.spn_preview_edge_w.value() == 2.5
+    dlg.spn_preview_opacity.setValue(0.9)
+    dlg.spn_preview_edge_w.setValue(4.0)
+    dlg.save_and_close()
+    saved = SettingsManager(get_settings().config_file)
+    assert saved.get("preview_opacity") == 0.9 and saved.get("preview_edge_width") == 4.0
+    assert preview_style()[0] == 0.9 and preview_style()[2] == 4.0
+    dlg = SettingsDialog()
+    dlg.reset_all()
+    assert dlg.spn_preview_opacity.value() == 0.65 and dlg.spn_preview_edge_w.value() == 2.5
+    dlg.close()

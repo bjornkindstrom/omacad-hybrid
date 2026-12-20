@@ -43,6 +43,9 @@ DEFAULT_SETTINGS: Dict[str, Any] = {
     "sketch_line_width": 1.6,           # px thickness of lines in the active sketch (was 2.4: looked clumsy)
     "selected_line_width": 2.4,         # px thickness of selected sketch lines
     "selected_line_color": None,        # colour of selected sketch lines; None = the highlight colour
+    "preview_opacity": 0.65,            # how solid the live preview of a feature or script is (0.2 = ghostly, 1.0 = opaque)
+    "preview_edge_color": None,         # colour of the preview's edges; None = light on a dark view, dark on a light one
+    "preview_edge_width": 2.5,          # px thickness of the preview's edges
     "arrow_gap": 2.0,                   # mm the arrow is drawn off the surface, in its direction
     "view_projection": "perspective",    # perspective or orthographic
     "view_fov": 30.0,
@@ -122,6 +125,27 @@ def hover_line_style() -> Tuple[Tuple[float, float, float, float], float]:
     except (TypeError, ValueError):
         width = 3.5
     return (*rgb, 1.0), width
+
+
+def preview_style() -> Tuple[float, Tuple[float, float, float, float], float]:
+    """(opacity, edge rgba, edge width px) of the live preview (extrude, scripts ...), from the settings.
+    Without a chosen colour the edges contrast with the view's background so the outline never melts into it."""
+    s = get_settings()
+    try:
+        opacity = max(0.2, min(1.0, float(s.get("preview_opacity", 0.65))))
+    except (TypeError, ValueError):
+        opacity = 0.65
+    try:
+        width = max(0.5, min(12.0, float(s.get("preview_edge_width", 2.5))))
+    except (TypeError, ValueError):
+        width = 2.5
+    rgb = hex_to_rgb01(s.get("preview_edge_color"))
+    if rgb is None:
+        from omacad.ui import theme
+        r, g, b = theme.palette().canvas_rgb01()
+        light_view = 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.5
+        rgb = (0.06, 0.08, 0.12) if light_view else (0.97, 0.97, 0.97)
+    return opacity, (*rgb, 1.0), width
 
 
 def _width(s, key: str, default: float) -> float:

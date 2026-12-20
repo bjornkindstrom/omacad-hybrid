@@ -20,6 +20,12 @@
 - Switching between Easy and Advanced in an open script panel did nothing when the script had number settings (the switch stopped with an error).
 - Script panels show `&` in the names of settings and preset buttons instead of an underscore or nothing.
 
+## 0.9.9.80.284 - 2026-12-19
+
+### Changed
+- The live preview (script panel, Extrude, Fillet ...) is easier to read: the surface is more solid (opacity 0.65, was 0.42/0.50) and its edges are drawn 2.5 px thick in a colour that contrasts with the view's background (light on a dark view, dark on a light one) instead of a slightly darker tint of the surface.
+- New settings under *Appearance → Live preview (tools & scripts)*: preview opacity, edge colour and edge thickness (`preview_opacity`, `preview_edge_color`, `preview_edge_width`; edge colour "Theme" = automatic contrast).
+
 ## 0.9.9.80.283 - 2026-12-13
 
 ### Fixed

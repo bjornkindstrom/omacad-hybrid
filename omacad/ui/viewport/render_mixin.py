@@ -8,6 +8,7 @@ import manifold3d as m3d
 from PySide6.QtCore import Qt, QTimer
 from OpenGL import GL
 from omacad.ui import dyn_input, theme
+from omacad.ui.settings import preview_style
 from omacad.ui.viewport.sketch_rotate_mixin import INFO as ROTATE_INFO
 from omacad.model.timeline import profile_cross_section
 from omacad.model.sketch import Sketch, SketchArc, SketchSlot, SketchSpline
@@ -195,7 +196,8 @@ class RenderGLMixin:
         GL.glDepthMask(GL.GL_FALSE)
         if inside:
             GL.glDisable(GL.GL_DEPTH_TEST)
-        GL.glUniform4f(loc_col, r, g, b, 0.50 if inside else 0.42)
+        opacity, edge_rgba, edge_px = preview_style()
+        GL.glUniform4f(loc_col, r, g, b, min(0.92, opacity + 0.08) if inside else opacity)
         if lit:      # shaded like a body (tinted, see-through), so the preview reads as a solid, not a flat blob
             az, el = math.radians(getattr(self, "azimuth", 0.0)), math.radians(getattr(self, "elevation", 0.0))
             GL.glUniform3f(GL.glGetUniformLocation(prog, "u_eye_dir"),
@@ -212,9 +214,8 @@ class RenderGLMixin:
         GL.glDepthMask(GL.GL_TRUE)
         GL.glUseProgram(0)
         if len(mesh.sharp_lines) > 0:
-            edge_rgba = (r * 0.8, g * 0.8, b * 0.8, 1.0)
-            if entry is None or not self._draw_cached_thick_edges(mvp, entry, mesh.sharp_lines, edge_rgba, 2.0):
-                self.draw_thick_lines(mvp, mesh.sharp_lines, edge_rgba, 2.0, halo=False)
+            if entry is None or not self._draw_cached_thick_edges(mvp, entry, mesh.sharp_lines, edge_rgba, edge_px):
+                self.draw_thick_lines(mvp, mesh.sharp_lines, edge_rgba, edge_px, halo=False)
         if inside:
             GL.glEnable(GL.GL_DEPTH_TEST)
 

@@ -13,7 +13,7 @@ from PySide6.QtWidgets import (
 )
 
 from omacad.ui import theme
-from omacad.ui.settings import default_settings, finished_sketch_grey, get_settings, rgb01_to_hex
+from omacad.ui.settings import default_settings, finished_sketch_grey, get_settings, preview_style, rgb01_to_hex
 
 
 ROLE_THEMES = theme.ROLE_THEMES   # Studio, Graphite, Atelier: they come with the Studio line icons
@@ -243,6 +243,25 @@ class SettingsDialog(QDialog):
                                               "How thick selected sketch lines are drawn.")
         self.row_selected = ColorRow("Selected lines:", self.settings.get("selected_line_color"), default_hex=None)
         lay_appearance.addWidget(self.row_selected)
+
+        self.spn_preview_opacity = QDoubleSpinBox()
+        self.spn_preview_opacity.setRange(0.2, 1.0)
+        self.spn_preview_opacity.setSingleStep(0.05)
+        self.spn_preview_opacity.setDecimals(2)
+        self.spn_preview_opacity.setValue(float(self.settings.get("preview_opacity", 0.65)))
+        self.spn_preview_opacity.setToolTip("How solid the live preview of a tool or script is. Higher = easier to see the shape, lower = see through it.")
+        self._preview_opacity_row = QHBoxLayout()
+        lbl_po = QLabel("Preview, opacity:")
+        lbl_po.setMinimumWidth(200)
+        self._preview_opacity_row.addWidget(lbl_po)
+        self._preview_opacity_row.addWidget(self.spn_preview_opacity)
+        self._preview_opacity_row.addStretch()
+        lay_appearance.addLayout(self._preview_opacity_row)
+        self.row_preview_edge = ColorRow("Preview, edge colour:", self.settings.get("preview_edge_color"),
+                                         theme_colour=lambda: preview_style()[1][:3])
+        lay_appearance.addWidget(self.row_preview_edge)
+        self.spn_preview_edge_w = self._width_row(lay_appearance, "Preview, edge thickness:", "preview_edge_width", 2.5,
+                                                  "How thick the outline of the live preview is drawn. Thicker lines make the contours easier to see.")
 
         self.row_highlight = ColorRow("Highlight:", self.settings.get("highlight_color"), default_hex=None)
         lay_appearance.addWidget(self.row_highlight)
@@ -718,6 +737,8 @@ class SettingsDialog(QDialog):
                 ("Theme & icons", [theme_row, icon_row]),
                 ("Highlights & tools", [info_lbl, self.row_highlight, self.row_hover, row(self.spn_hover_w),
                                         self.row_measure]),
+                ("Live preview (tools & scripts)", [self._preview_opacity_row, self.row_preview_edge,
+                                                    row(self.spn_preview_edge_w)]),
                 ("Sketch lines", [self.row_sketch, row(self.spn_sketch_w), self.row_selected,
                                   row(self.spn_selected_w), self.row_construct, guide_gap_row, self.row_finished]),
                 ("Extrude arrow", [self.row_arrow, arrow_row, gap_row]),
@@ -900,6 +921,9 @@ class SettingsDialog(QDialog):
         self.spn_sketch_w.setValue(1.6)
         self.spn_selected_w.setValue(2.4)
         self.row_selected.reset_color()
+        self.spn_preview_opacity.setValue(0.65)
+        self.row_preview_edge.reset_color()
+        self.spn_preview_edge_w.setValue(2.5)
         idx_p = self.cmb_pos.findData("bottom_right")
         if idx_p >= 0:
             self.cmb_pos.setCurrentIndex(idx_p)
@@ -974,6 +998,9 @@ class SettingsDialog(QDialog):
             "sketch_line_width": self.spn_sketch_w.value(),
             "selected_line_width": self.spn_selected_w.value(),
             "selected_line_color": self.row_selected.current_hex,
+            "preview_opacity": self.spn_preview_opacity.value(),
+            "preview_edge_color": self.row_preview_edge.current_hex,
+            "preview_edge_width": self.spn_preview_edge_w.value(),
             "palette_position": self.cmb_pos.currentData(),
             "autohide_palette_on_measure": self.chk_autohide.isChecked(),
             "invert_zoom": self.chk_invert_zoom.isChecked(),

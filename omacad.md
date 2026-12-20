@@ -198,6 +198,12 @@ Användarskript i `~/.config/omacad/scripts/` (Läskmärke, Kortbricka, Mätmåt
 - Kontroll: 60 tunna fall ger 1 sammanhängande del per filmdel och 0,4 mm höjd. Monterad: 0 mm³ överlapp film/ringar och film/film. Hel film är oförändrad (volym och trianglar, 12 fall). `--check-script` och panelregeln OK.
 - **Ej rättat (fanns före)**: ringarnas innervägg har radie 35,5 mm, så en rak cylinder Ø75 × 147 mm går inte genom ringarna och ryms inte mellan dem (137 mm fritt). Björn behöver bekräfta lampans form.
 
+## Förhandsvisningens konturer: opacitet, kantfärg och kanttjocklek som inställningar — 2026-12-19 (0.9.9.80.284, Björn)
+
+- **Orsak**: `render_preview` (`omacad/ui/viewport/render_mixin.py`) hade hårdkodat alpha 0,42/0,50 och kanter i ytans egen färg × 0,8 på 2 px. Mot mörk bakgrund smälte konturerna ihop med den genomskinliga ytan, särskilt i skriptpanelens förhandsvisning.
+- **Lösning**: `settings.preview_style()` ger (opacitet, kant-rgba, bredd) ur `preview_opacity` (0,65), `preview_edge_color` (`None` = ljus kant på mörk vy, mörk på ljus, enligt temats `canvas_rgb01`) och `preview_edge_width` (2,5 px). Inställningsfält under *Appearance → Live preview (tools & scripts)*, med återställning. Cut/intersect ligger 0,08 över opaciteten (de ses genom kroppen). Gäller alla förhandsvisningar som går via `_render_preview_mesh`.
+- Test: `tests/test_settings_dialog.py::test_preview_style_defaults_contrast_with_view_and_settings_roundtrip`. Renderad headless med xvfb + EGL.
+
 ## Kortram: skjutkort under 45°-kanter, kubfack och lös fackremsa med snäpp — 2026-12-18 (rapport 20261218-163921)
 
 - Bara nytt användarskript `~/.config/omacad/scripts/kortram_fack.py` (+ `kortram_fack.png`), ingen appkod.
