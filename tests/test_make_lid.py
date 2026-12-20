@@ -106,9 +106,12 @@ def test_disconnected_end_is_rejected():
 
 
 @pytest.mark.parametrize('edge_kind', ['chamfer', 'fillet'])
-@pytest.mark.parametrize('shape', ['box', 'circle', 'concave'])
+@pytest.mark.parametrize('shape', ['box', 'circle', 'concave', 'fractional_height'])
 def test_top_finish(edge_kind, shape):
-    if shape == 'box':
+    if shape == 'fractional_height':
+        # Report 20261220-180556: mesh top rounds to 62.84999847 mm.
+        source = m3d.Manifold.cube((54, 76.4, 60.6))
+    elif shape == 'box':
         source = m3d.Manifold.cube((30,20,20))
     elif shape == 'circle':
         source = m3d.Manifold.cylinder(20,15,15,64)
@@ -120,7 +123,8 @@ def test_top_finish(edge_kind, shape):
     assert finished.status() == m3d.Error.NoError
     assert len(finished.decompose()) == 1
     assert (source ^ finished).volume() == pytest.approx(0, abs=1e-6)
-    assert finished.slice(16).area() == pytest.approx(plain.slice(16).area())
+    assert finished.slice(source.bounding_box()[5] - 4).area() == pytest.approx(
+        plain.slice(source.bounding_box()[5] - 4).area())
     if shape == 'box' and edge_kind == 'chamfer':
         removed = (34.5 + 24.5)*.5**2 - 4*.5**3/3
         assert plain.volume() - finished.volume() == pytest.approx(removed, abs=1e-5)

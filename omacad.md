@@ -99,6 +99,10 @@ Kör aldrig tester på den riktiga skärmen (Björns regel, `~/.claude/CLAUDE.md
 
 # Dagbok (senaste först)
 
+## Make a Lid — 2026-12-20 (0.9.9.80.287)
+
+Rapport 20261220-180556. Jämför takhöjden med samma float32-precision som kantmeshen. Vid 62,85 mm missade annars både Chamfer och Fillet alla kanter. Test i test_make_lid.py.
+
 ## Mönstrad låda — 2026-12-20 (rapport 20261220-180219)
 
 Settings sparade längden men skriptet återanvände förhandsvisningen. Vid redigering aktiveras nu skriptets separata förval `update=True` för booleska uppdateringsknappar. Verifierat med rapportens modell och `test_script_group_settings.py`.

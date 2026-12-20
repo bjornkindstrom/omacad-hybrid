@@ -1,4 +1,9 @@
-# Hybrid-experiment — 0.9.9.80.286
+# Hybrid-experiment — 0.9.9.80.287
+
+## 0.9.9.80.287 - 2026-12-20
+
+### Fixed
+- Make a Lid keeps the preview and applies chamfers and fillets when mesh rounding shifts the top edge slightly.
 
 ## 0.9.9.80.286 - 2026-12-20
 

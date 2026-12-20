@@ -107,7 +107,8 @@ class LidFeature(Feature):
         if self.edge_kind != "none":
             from omacad.model.faces import compute_planar_edges
             from omacad.model.kernel import CadKernel
-            top = bounds[5] + self.clearance + self.thickness
+            # Planar edges come from float32 mesh vertices. Match their precision.
+            top = float(np.float32(lid.bounding_box()[5]))
             tools = []
             for edge in compute_planar_edges(lid):
                 kind = getattr(edge, "kind", "line")
