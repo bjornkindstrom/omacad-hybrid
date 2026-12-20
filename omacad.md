@@ -99,6 +99,12 @@ Kör aldrig tester på den riktiga skärmen (Björns regel, `~/.claude/CLAUDE.md
 
 # Dagbok (senaste först)
 
+## Export av valda 3MF-paneler med fastlänkade bakstycken — 2026-12-20 (0.9.9.80.290)
+
+- Rapport 20261220-214918. `Exporter.export_bodies_to_3mf` och `Exporter.print_part_family_ids` exporterar valda kroppar till `.3mf` och tar automatiskt med kropparnas `doc.print_parts`-förälder/syskon som ett enda sammanhållet flerdelsobjekt (`<components>` + `Metadata/model_settings.config`), så t.ex. de svarta tegelpanelerna (`… dekor`, med 49 friliggande tegelstenar på sidokinderna) alltid sitter fast på sina murbruksbakstycken i Bambu Studio. Enkroppsobjekt i samma export får nu också sin färgs filamentplats i `model_settings.config` (t.ex. `eldstadsvalv` delar filament med det svarta teglet).
+- UI: `Export as 3MF…` vid högerklick på kropp, objekt, flerval eller objektgrupp i trädet, `File → Export Selected as 3MF…`, samt `🔗 Attach as 3MF Part of…` (`Document.set_print_part`, med ångra/gör om) för att koppla/lossa 3MF-delar direkt i trädet.
+- Exporterat de svarta eldstadspanelerna med bakstycken i utskriftsläge till `~/Projects/eldstad/Freyr_eldstadspaneler_platt.3mf` (samt hela spisen platt till `Freyr_hornspis_alla_delar_platt.3mf`), verifierat i Bambu Studio CLI. Test i `tests/test_export_3mf.py`.
+
 ## Script utan mapp — 2026-12-20 (0.9.9.80.289)
 
 All scripts har filtret No folder. Sökning och flytt uppdaterar urvalet direkt. Test i test_scripts_ui.py.
@@ -133,6 +139,22 @@ Användarskript i `~/.config/omacad/scripts/` (Läskmärke, Kortbricka, Mätmåt
 - **Rättat efter mätning** (Gemini hann inte): sockeln går förbi pelarna (de stack ut 8 mm) och hyllan förbi kapitälen; hörnets 45°-ytterväggar har jämn tjocklek (innerväggarna gick 18 000 mm³ in i dem på stor hörnspis); rosenkrönet slutar under kransen; tandsnitten täcks av profilen även på sidorna.
 - **180 mm**: valvfasaden delas bakom en pelare och breda delar vrids på plattan; delar som ändå inte får plats skrivs i loggen.
 - Kontroll: 16 fall (rak/hörn, båda stilarna, 180 mm, min/max, pelaravstånd, spel) ger 0 mm³ överlapp, 1 del per kropp, fri plats för elden och z = 0; överhäng 0 utom 2 mm² (0,05 mm kant) på pelare med accentfärg; bredd 360 × höjd 340 får inte plats på 256 mm. `--check-script`, panelregeln (Easy/Advanced) och alla förval OK. Inte provutskriven.
+
+## Libre-sensorlock: 15 nya jul- och nyårsteman — 2026-12-20 (Björn)
+
+- Bara användarskriptet `~/.config/omacad/scripts/libre_sensorlock.py` (backup `.bak-jul`) och `~/Projects/Libre cover/`, ingen appkod.
+- **Teman**: `Jul: krans, julgran, julkula, julklapp, pepparkaka, snögubbe, ren, klockor, tomteluva` och `Nyår: skål, raketer, konfetti, fyrklöver, hästsko, 2027`. Egna motiv, högst 4 färger. Med text krymper de (`FIGURE_THEMES`); 5 mm-hålet tar då en stor del av de små motiven.
+- Inga snabbknappar för dem, och de sex rena Star Wars-temaknapparna är borttagna (38 knappar tryckte inställningarna ur bild; nu 17).
+- SCAD-filen: motiv och temafärger skrivs nu ur skriptet av `Libre cover/svg/gen_scad.py` (kör om efter ändrade motiv). Ny `colour_scheme` (`Theme colours` standard).
+- Kontroll: 90 temafall (text, hål 0/8, munstycke) 0 mm³ överlapp och 1 del; med 0,4 mm munstycke < 0,25 mm² för smal yta, med 0,6 upp till 3 mm² (julkula, snögubbe, ren). SCAD: 240 körningar i OpenSCAD 2026.12.17 utan varningar. `--check-script` och panelregeln OK.
+
+## Libre-sensorlock: Star Wars-emblem från SVG — 2026-12-20 (Björn, fortsättning på Geminis arbete)
+
+- Bara användarskriptet `~/.config/omacad/scripts/libre_sensorlock.py` (backup `.bak-svg`) och `~/Projects/Libre cover/`, ingen appkod.
+- **Lösning**: 9 emblem från Wikimedia Commons spårade med `potrace` (`Libre cover/svg/trace_emblems.py` → `emblems.json`, källor och licenser i `svg/KALLOR.md`) och inbäddade som `EMBLEMS` sist i skriptet. Imperiet och Rebellalliansen ersätter de handritade; nya teman: Republiken, Jedi-orden, Första Ordningen, Sith, Sith-imperiet, Separatisterna, Stormtrooper (förval utan hål). Med text krymper emblemet innanför texten i stället för att skäras.
+- Snabbknapparnas texter var avklippta (även Nyår) och är kortade.
+- Samma teman i `Libre cover med text makerworld.scad`. Provrenderad med OpenSCAD 2026.12.17 (tillfällig AppImage): alla 15 teman med och utan text, inga varningar, 1 del; emblemen öppnas 0,6 mm som i skriptet.
+- Kontroll: 27 temafall med och utan text (0 mm³ överlapp, 1 del), `--check-script` OK, panelregeln i Easy och Advanced.
 
 ## By-ljuslykta: en ändring på ett hus rör bara det huset — 2026-12-19 (Björn)
 

@@ -350,6 +350,32 @@ class FileSessionMixin:
                 QMessageBox.information(self, "Export 3MF", f"Successfully exported 3MF to:\n{filepath}")
                 self.status_label.setText(f"Exported 3MF to {filepath}")
 
+    def on_export_selected_3mf(self):
+        chosen = [bid for bid in self.doc.selected_body_ids if bid in self.doc.bodies]
+        if not chosen:
+            QMessageBox.information(self, "Export Selected as 3MF", "Select one or more bodies first (in the 3D view or the browser).")
+            return
+        self.export_bodies_3mf(chosen)
+
+    def export_bodies_3mf(self, body_ids: list):
+        valid = [bid for bid in body_ids if bid in self.doc.bodies]
+        if not valid:
+            return
+        family_ids = Exporter.print_part_family_ids(self.doc, valid)
+        objs = Exporter.print_objects(self.doc, [self.doc.bodies[bid] for bid in family_ids if bid in self.doc.bodies])
+        default_stem = objs[0][0] if len(objs) == 1 else (self.doc.name or "selected")
+        if default_stem.lower().startswith("omacad - untitled") or default_stem.lower() == "untitled":
+            default_stem = objs[0][0] if objs else "selected"
+        title = f"Export {objs[0][0]} to 3MF" if len(objs) == 1 else f"Export {len(objs)} Objects to 3MF"
+        filepath, _ = QFileDialog.getSaveFileName(self, title, f"{default_stem}.3mf", "3MF Files (*.3mf)")
+        if filepath:
+            if not filepath.lower().endswith(".3mf"):
+                filepath += ".3mf"
+            ok = busy.run("Exporting 3MF…", lambda: Exporter.export_bodies_to_3mf(self.doc, valid, filepath))
+            if ok:
+                QMessageBox.information(self, "Export 3MF", f"Successfully exported 3MF to:\n{filepath}")
+                self.status_label.setText(f"Exported 3MF to {filepath}")
+
     def export_single_body_stl(self, body_id: str):
         body = self.doc.bodies.get(body_id)
         if not body:

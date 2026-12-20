@@ -2244,6 +2244,32 @@ class Document(SketchReferenceMixin):
                 self.bodies[body_id].color = list(rgba)
         self.notify_changed()
 
+    @undoable("Attach 3MF Part")
+    def set_print_part(self, part_body_id: str, main_body_id: Optional[str]) -> bool:
+        """Attaches `part_body_id` to `main_body_id` so 3MF export keeps them fused as parts of one slicer object
+        (or detaches when `main_body_id` is None)."""
+        if part_body_id not in self.bodies:
+            return False
+        if not main_body_id or main_body_id == part_body_id:
+            self.print_parts.pop(part_body_id, None)
+            self.notify_changed()
+            return True
+        if main_body_id not in self.bodies:
+            return False
+        # Prevent cycles by walking from main_body_id to its root
+        cur = main_body_id
+        seen = {part_body_id}
+        while cur in self.print_parts and self.print_parts[cur] in self.bodies:
+            if cur in seen:
+                return False
+            seen.add(cur)
+            cur = self.print_parts[cur]
+        if cur in seen:
+            return False
+        self.print_parts[part_body_id] = cur
+        self.notify_changed()
+        return True
+
     @staticmethod
     def angled_plane(normal, origin, distance: float = 0.0, angle: float = 0.0, axis_point=None, axis_dir=None):
         """(origin, normal) of a plane turned `angle` degrees about an axis lying in the base plane and then moved

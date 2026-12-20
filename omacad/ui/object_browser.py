@@ -376,8 +376,18 @@ def _add_object(browser, group, oid, features, excluded):
         icon = '💎 ' if getattr(body, 'brep', None) is not None else '🧊 '     # 💎 = exact B-rep body (experimental)
         item = QTreeWidgetItem(parent, [icon + _body_label(body, label, len(obj.body_ids), obj.body_ids.index(bid) + 1), ''])
         item.setData(0, ROLE, ('body', bid))
+        tips = []
         if icon.startswith('💎'):
-            item.setToolTip(0, 'B-rep body: exact OpenCascade shape (Settings > B-rep bodies)')
+            tips.append('B-rep body: exact OpenCascade shape (Settings > B-rep bodies)')
+        parent_bid = (getattr(doc, 'print_parts', {}) or {}).get(bid)
+        if parent_bid and parent_bid in doc.bodies:
+            tips.append(f"3MF part of: {doc.bodies[parent_bid].name}")
+        else:
+            child_names = [doc.bodies[c].name for c, p in (getattr(doc, 'print_parts', {}) or {}).items() if p == bid and c in doc.bodies]
+            if child_names:
+                tips.append("3MF parts attached: " + ", ".join(child_names))
+        if tips:
+            item.setToolTip(0, "\n".join(tips))
         if linked:
             _italic(item)
         item.setFlags(item.flags() | Qt.ItemFlag.ItemIsEditable)

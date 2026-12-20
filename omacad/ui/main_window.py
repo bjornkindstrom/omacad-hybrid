@@ -297,6 +297,7 @@ class MainWindow(QMainWindow, ToolPromptsMixin, TextPromptsMixin, EmbossPromptMi
         self.timeline_bar.step_edges_changed.connect(self.viewport.set_step_edges)
         self.browser.export_body_stl.connect(self.export_single_body_stl)
         self.browser.export_body_step.connect(self.export_single_body_step)
+        self.browser.export_bodies_3mf.connect(self.export_bodies_3mf)
         self.browser.move_body_requested.connect(self.prompt_move_body)
         self.browser.joint_body_requested.connect(self.prompt_joint)
         self.browser.new_joint_requested.connect(lambda: self.prompt_joint(""))

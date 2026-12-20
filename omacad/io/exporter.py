@@ -101,6 +101,24 @@ class Exporter:
         return True
 
     @staticmethod
+    def print_part_family_ids(doc: Document, seed_ids) -> List[str]:
+        """Expands `seed_ids` to include each body's `print_parts` root and all sibling parts attached to those roots,
+        preserving `doc.bodies` order. Exporting a panel or its inlay therefore always keeps them attached together."""
+        parts_of = getattr(doc, "print_parts", {}) or {}
+        if not parts_of:
+            return [bid for bid in doc.bodies if bid in set(seed_ids)]
+
+        def root(bid: str) -> str:
+            seen = set()
+            while bid in parts_of and parts_of[bid] in doc.bodies and bid not in seen:
+                seen.add(bid)
+                bid = parts_of[bid]
+            return bid
+
+        wanted_roots = {root(bid) for bid in seed_ids if bid in doc.bodies}
+        return [bid for bid in doc.bodies if root(bid) in wanted_roots]
+
+    @staticmethod
     def print_objects(doc: Document, bodies) -> List[Tuple[str, list]]:
         """Groups bodies into print objects: a body listed in doc.print_parts joins its main body's object (when that
         is exported too), so e.g. a black film and its yellow inlay load as one object with two parts in a slicer."""
@@ -120,19 +138,35 @@ class Exporter:
         return [(by_id[rid].name, sorted(members, key=lambda b: b.body_id != rid)) for rid, members in groups.items()]
 
     @staticmethod
+    def export_bodies_to_3mf(doc: Document, body_ids, filepath: str, include_parts: bool = True) -> bool:
+        """Exports the requested bodies (and, when `include_parts` is True, their `doc.print_parts` parents/children so
+        attached parts stay fused in one multi-part 3MF object) to a 3MF package."""
+        doc = Exporter.exact_document(doc)
+        ids = Exporter.print_part_family_ids(doc, body_ids) if include_parts else [b for b in doc.bodies if b in set(body_ids)]
+        chosen = [
+            doc.bodies[bid] for bid in ids
+            if bid in doc.bodies and doc.bodies[bid].render_mesh and len(doc.bodies[bid].render_mesh.vertices) > 0
+        ]
+        return Exporter._write_bodies_to_3mf(doc, chosen, filepath)
+
+    @staticmethod
     def export_all_to_3mf(doc: Document, filepath: str) -> bool:
         """Exports all visible bodies as named objects in a 3MF package. A body with parts (doc.print_parts) becomes
         one object whose components are the body and its parts (Bambu Studio/PrusaSlicer: one object, several parts,
         each part on its own filament). Filament slots follow body colour: the same colour gets the same slot in every
         object, in order of first use (main body first); a part without a colour gets a slot of its own."""
-        from xml.sax.saxutils import escape
-
         doc = Exporter.exact_document(doc)
         visible_bodies = [
             b for b in doc.bodies.values()
             if b.visible and b.render_mesh and len(b.render_mesh.vertices) > 0
         ]
-        if not visible_bodies:
+        return Exporter._write_bodies_to_3mf(doc, visible_bodies, filepath)
+
+    @staticmethod
+    def _write_bodies_to_3mf(doc: Document, bodies: List[Body], filepath: str) -> bool:
+        from xml.sax.saxutils import escape
+
+        if not bodies:
             return False
 
         def attr(text):
@@ -154,12 +188,19 @@ class Exporter:
             key = tuple(round(float(c), 3) for c in rgba[:3]) if rgba else ("default", b.body_id)
             return slots.setdefault(key, len(slots) + 1)
 
-        for _name, members in Exporter.print_objects(doc, visible_bodies):
-            if len(members) > 1:
-                for b in members:
-                    slot(b)
+        grouped = Exporter.print_objects(doc, bodies)
+        has_multi_part = any(len(members) > 1 for _name, members in grouped)
+        if has_multi_part:
+            for _name, members in grouped:
+                if len(members) > 1:
+                    for b in members:
+                        slot(b)
+            for _name, members in grouped:
+                if len(members) == 1 and members[0].body_id in body_colors:
+                    slot(members[0])
+
         next_id = 1
-        for idx, (name, members) in enumerate(Exporter.print_objects(doc, visible_bodies), start=1):
+        for idx, (name, members) in enumerate(grouped, start=1):
             mesh_ids = []
             for b in members:
                 m = b.manifold.to_mesh()
@@ -175,6 +216,10 @@ class Exporter:
                 parts.append('        </triangles>\n      </mesh>\n    </object>\n')
             if len(mesh_ids) == 1:
                 build_items.append(f'    <item objectid="{mesh_ids[0]}"/>\n')
+                if has_multi_part and members[0].body_id in body_colors:
+                    settings.append(f'  <object id="{mesh_ids[0]}">\n'
+                                    f'    <metadata key="name" value="{attr(name or f"Body {idx}")}"/>\n'
+                                    f'    <metadata key="extruder" value="{slot(members[0])}"/>\n  </object>\n')
                 continue
             oid, next_id = next_id, next_id + 1
             settings.append(f'  <object id="{oid}">\n    <metadata key="name" value="{attr(name or f"Body {idx}")}"/>\n'

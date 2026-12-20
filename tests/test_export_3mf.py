@@ -117,3 +117,118 @@ def test_filament_slots_follow_colour_across_objects(tmp_path: Path):
         meta = {m.attrib["key"]: m.attrib["value"] for m in p.findall("metadata")}
         slots[meta["name"]] = meta["extruder"]
     assert slots == {"film 1": "1", "gul 1": "2", "vit 1": "3", "film 2": "1", "vit 2": "3"}
+
+
+def test_export_bodies_to_3mf_keeps_dekor_panels_fused_to_backing_and_matches_single_part_filament(tmp_path: Path):
+    """Exporting only the black 'dekor' brick panels (and standalone black arch) must pull in their mortar backing
+    bodies as multi-part 3MF objects so detached bricks stay attached on their backing, and assign the standalone
+    black arch the same filament slot as the black brick parts."""
+    import manifold3d as m3d
+    from omacad.scripting.api import ScriptContext
+
+    doc = Document()
+    ctx = ScriptContext(doc, name="Freyr spis")
+    stone, mortar, black = (0.93, 0.91, 0.86), (0.72, 0.71, 0.68), (0.14, 0.14, 0.16)
+    ctx.solid(m3d.Manifold.cube((100, 80, 16)), "Freyr spis sockel", color=stone)
+    hood = ctx.solid(m3d.Manifold.cube((60, 10, 40)), "Freyr spis eldstadsvalv", color=black)
+    back = ctx.solid(m3d.Manifold.cube((60, 60, 3.9)).translate((0, 20, 0)), "Freyr spis eldstad vänster sidokind", color=mortar)
+    # Two disconnected brick islands sitting on top of the mortar backing at z=3.9..4.5
+    bricks = (
+        m3d.Manifold.cube((14, 6, 0.6)).translate((4, 24, 3.9))
+        + m3d.Manifold.cube((14, 6, 0.6)).translate((24, 24, 3.9))
+    )
+    dekor = ctx.solid(bricks, "Freyr spis eldstad vänster sidokind dekor", part_of=back, color=black)
+
+    # User selects only the black bodies (the arch and the dekor bricks, NOT the mortar backing or stone plinth):
+    out = tmp_path / "paneler.3mf"
+    assert Exporter.export_bodies_to_3mf(doc, [hood.id, dekor.id], str(out)) is True
+
+    ns = {"m": "http://schemas.microsoft.com/3dmanufacturing/core/2015/02"}
+    with zipfile.ZipFile(out) as zf:
+        model = ET.fromstring(zf.read("3D/3dmodel.model"))
+        cfg = ET.fromstring(zf.read("Metadata/model_settings.config"))
+
+    objs = {o.attrib["id"]: o for o in model.findall(".//m:object", ns)}
+    items = [i.attrib["objectid"] for i in model.findall(".//m:build/m:item", ns)]
+    # Only 2 build items (eldstadsvalv + sidokind assembly); sockel excluded, mortar backing pulled in automatically!
+    assert [objs[i].attrib["name"] for i in items] == [
+        "Freyr spis eldstadsvalv",
+        "Freyr spis eldstad vänster sidokind",
+    ]
+    comps = [c.attrib["objectid"] for c in objs[items[1]].findall(".//m:component", ns)]
+    assert [objs[c].attrib["name"] for c in comps] == [
+        "Freyr spis eldstad vänster sidokind",
+        "Freyr spis eldstad vänster sidokind dekor",
+    ]
+
+    obj_slots = {}
+    part_slots = {}
+    for o in cfg.findall("object"):
+        om = {m.attrib["key"]: m.attrib["value"] for m in o.findall("metadata")}
+        obj_slots[om["name"]] = om["extruder"]
+        for p in o.findall("part"):
+            pm = {m.attrib["key"]: m.attrib["value"] for m in p.findall("metadata")}
+            part_slots[pm["name"]] = pm["extruder"]
+    # Mortar is slot 1, black is slot 2 across both the multi-part panel and the standalone black arch!
+    assert part_slots == {
+        "Freyr spis eldstad vänster sidokind": "1",
+        "Freyr spis eldstad vänster sidokind dekor": "2",
+    }
+    assert obj_slots["Freyr spis eldstadsvalv"] == "2"
+
+
+def test_set_print_part_attaches_detaches_and_undoes():
+    doc = Document()
+    backing = doc.add_box(20.0, 20.0, 3.0, name="Bakstycke")
+    panel = doc.add_box(18.0, 18.0, 0.6, name="Svart panel")
+
+    assert doc.set_print_part(panel.body_id, backing.body_id) is True
+    assert doc.print_parts == {panel.body_id: backing.body_id}
+    # Rejects cycles
+    assert doc.set_print_part(backing.body_id, panel.body_id) is False
+
+    doc.undo()
+    assert doc.print_parts == {}
+    doc.redo()
+    assert doc.print_parts == {panel.body_id: backing.body_id}
+
+    assert doc.set_print_part(panel.body_id, None) is True
+    assert doc.print_parts == {}
+
+
+def test_browser_context_menu_exports_selected_bodies_as_3mf(monkeypatch):
+    from PySide6.QtCore import QPoint
+    from PySide6.QtWidgets import QApplication, QMenu
+    from omacad.ui import browser as browser_module
+    from omacad.ui.browser import BrowserTree
+    from omacad.ui.object_browser import ROLE
+
+    QApplication.instance() or QApplication([])
+    doc = Document()
+    b1 = doc.add_box(10.0, 10.0, 3.0, name="Bakstycke")
+    b2 = doc.add_box(8.0, 8.0, 0.6, name="Panel dekor")
+    doc.set_print_part(b2.body_id, b1.body_id)
+    doc.add_box(5.0, 5.0, 5.0, name="Sockel")
+
+    browser = BrowserTree(doc)
+    emitted = []
+    browser.export_bodies_3mf.connect(lambda bids: emitted.append(list(bids)))
+
+    captured_menus = []
+
+    class Recorded(QMenu):
+        def exec(self, *args):
+            captured_menus.append(self)
+
+    monkeypatch.setattr(browser_module, "QMenu", Recorded)
+    body_item = next(it for it, _ in browser._walk() if it.data(0, ROLE) == ("body", b2.body_id))
+    assert "3MF part of: Bakstycke" in body_item.toolTip(0)
+    monkeypatch.setattr(browser.tree, "itemAt", lambda pos: body_item)
+    browser.show_context_menu(QPoint(0, 0))
+    assert captured_menus
+    menu = captured_menus[-1]
+    act_3mf = next(a for a in menu.actions() if "Export" in a.text() and "3MF" in a.text())
+    act_3mf.trigger()
+    assert emitted == [[b2.body_id]]
+    assert Exporter.print_part_family_ids(doc, emitted[0]) == [b1.body_id, b2.body_id]
+

@@ -170,8 +170,9 @@ EXTRA = [
     # files
     Topic("New, Open, Save", "FILE", "Projects are .omacad files with the full history. Open Recent lists the last ones.",
           "Ctrl+N / Ctrl+O / Ctrl+S", "File menu", "project document"),
-    Topic("Export STL / STEP", "FILE", "All bodies (File menu) or one body (right-click it in the browser).",
-          "", "File menu, browser", "print 3d printer slicer bambu cad exchange"),
+    Topic("Export 3MF / STL / STEP", "FILE", "All bodies or selected bodies as 3MF (File menu), or right-click a body, "
+          "object or selection in the browser (3MF keeps attached multi-colour parts fused on their backing body).",
+          "", "File menu, browser", "print 3d printer slicer bambu 3mf multicolour cad exchange"),
     Topic("Import 3MF", "FILE", "Brings the bodies of a 3MF file in as steps.", "", "File menu, SOLID › CREATE › Insert",
           "mesh import"),
     # edit and view

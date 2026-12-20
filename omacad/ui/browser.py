@@ -34,6 +34,7 @@ class BrowserTree(QWidget):
     edit_section_requested = Signal(str)
     export_body_stl = Signal(str)
     export_body_step = Signal(str)
+    export_bodies_3mf = Signal(list)
     edit_sketch_requested = Signal(str)
     edit_sketch_text_requested = Signal(str, str)     # sketch_id, entity_id
     split_body_requested = Signal(str, str)
@@ -708,6 +709,85 @@ class BrowserTree(QWidget):
         if QMessageBox.question(self, "Delete object", text) == QMessageBox.StandardButton.Yes:
             self.doc.delete_object(object_id)
 
+    def _selected_export_body_ids(self, item_type: str, item_id: str) -> list:
+        """Collects body IDs across the current multi-selection when right-clicking a body, object, or object group."""
+        selected_items = self.tree.selectedItems()
+        history = self.doc.object_history
+        bids = []
+
+        def add_bid(b):
+            if b in self.doc.bodies and b not in bids:
+                bids.append(b)
+
+        def add_oid(oid):
+            obj = history.objects.get(oid)
+            if obj:
+                for b in obj.body_ids:
+                    add_bid(b)
+
+        def add_gid(gid):
+            for b in self.doc.object_group_body_ids(gid):
+                add_bid(b)
+
+        clicked_in_selection = any(it.data(0, Qt.ItemDataRole.UserRole) == (item_type, item_id) for it in selected_items)
+        if clicked_in_selection and len(selected_items) > 1:
+            for it in selected_items:
+                d = it.data(0, Qt.ItemDataRole.UserRole)
+                if not d:
+                    continue
+                if d[0] == "body":
+                    add_bid(d[1])
+                elif d[0] == "object":
+                    add_oid(d[1])
+                elif d[0] == "object_group":
+                    add_gid(d[1])
+        if not bids:
+            if item_type == "body":
+                add_bid(item_id)
+            elif item_type == "object":
+                add_oid(item_id)
+            elif item_type == "object_group":
+                add_gid(item_id)
+        return bids
+
+    def _add_print_part_menu(self, menu: QMenu, body_id: str):
+        """Submenu to attach or detach a body as a 3MF part (`doc.print_parts`) of another body."""
+        other_bodies = [b for bid, b in self.doc.bodies.items() if bid != body_id]
+        current_parent_id = (getattr(self.doc, "print_parts", {}) or {}).get(body_id)
+        current_parent = self.doc.bodies.get(current_parent_id) if current_parent_id else None
+        attached_children = [
+            self.doc.bodies[cid] for cid, pid in (getattr(self.doc, "print_parts", {}) or {}).items()
+            if pid == body_id and cid in self.doc.bodies
+        ]
+        if not other_bodies and not current_parent and not attached_children:
+            return
+        label = f"🔗 3MF Part of ({current_parent.name})" if current_parent else "🔗 Attach as 3MF Part of…"
+        sub = menu.addMenu(theme.emoji_icon("🔗", 22), label)
+        theme.style_menu(sub)
+        if current_parent is not None:
+            sub.addAction(f"✂️ Detach from {current_parent.name}").triggered.connect(
+                lambda checked=False, b=body_id: self.doc.set_print_part(b, None)
+            )
+            sub.addSeparator()
+        if attached_children:
+            for ch in attached_children:
+                sub.addAction(f"✂️ Detach part: {ch.name}").triggered.connect(
+                    lambda checked=False, c=ch.body_id: self.doc.set_print_part(c, None)
+                )
+            sub.addSeparator()
+        # Put selected bodies first if user multi-selected, then remaining root bodies
+        sel_ids = set(self.doc.selected_body_ids)
+        candidates = sorted(
+            [b for b in other_bodies if (getattr(self.doc, "print_parts", {}) or {}).get(b.body_id) != body_id],
+            key=lambda b: (b.body_id not in sel_ids,),
+        )
+        for cand in candidates:
+            if cand.body_id == current_parent_id:
+                continue
+            sub.addAction(cand.name).triggered.connect(
+                lambda checked=False, b=body_id, p=cand.body_id: self.doc.set_print_part(b, p)
+            )
+
     def show_context_menu(self, pos):
         reason = getattr(self, 'busy_reason', lambda: '')()
         if reason:
@@ -792,6 +872,16 @@ class BrowserTree(QWidget):
             rename()
             add("Show complete object", lambda: self.doc.object_fast_forward(item_id))
             show_hide()
+            obj_bids = self._selected_export_body_ids("object", item_id)
+            if obj_bids:
+                menu.addSeparator()
+                lbl_3mf = f"📤 Export {len(selected_oids)} Objects as 3MF…" if len(selected_oids) > 1 else "📤 Export as 3MF…"
+                add(lbl_3mf, lambda checked=False, bids=list(obj_bids): self.export_bodies_3mf.emit(bids))
+                if len(obj_bids) == 1:
+                    only_bid = obj_bids[0]
+                    add("📤 Export as STL…", lambda checked=False, b=only_bid: self.export_body_stl.emit(b))
+                    add("📤 Export as STEP…", lambda checked=False, b=only_bid: self.export_body_step.emit(b))
+                    self._add_print_part_menu(menu, only_bid)
             menu.addSeparator()
             add("🗑️ Delete\tDel", lambda: self.delete_object_prompt(item_id))
         elif item_type == "object_group":
@@ -812,6 +902,10 @@ class BrowserTree(QWidget):
             add("✥ Move group…", lambda: self.move_group_prompt(item_id))
             rename()
             add("📁 Ungroup objects", lambda: self.doc.remove_object_group(item_id))
+            grp_bids = self._selected_export_body_ids("object_group", item_id)
+            if grp_bids:
+                menu.addSeparator()
+                add("📤 Export Group as 3MF…", lambda checked=False, bids=list(grp_bids): self.export_bodies_3mf.emit(bids))
             menu.addSeparator()
             show_hide()
         elif item_type in ("parameter", "dimension", "polygon_sides", "hole_dim", "group_param"):
@@ -867,8 +961,12 @@ class BrowserTree(QWidget):
             show_hide()
             find("body")
             menu.addSeparator()
+            body_bids = self._selected_export_body_ids("body", item_id)
+            lbl_body_3mf = f"📤 Export {len(body_bids)} Bodies as 3MF…" if len(body_bids) > 1 else "📤 Export as 3MF…"
+            add(lbl_body_3mf, lambda checked=False, bids=list(body_bids): self.export_bodies_3mf.emit(bids))
             add("📤 Export as STL…", lambda: self.export_body_stl.emit(item_id))
             add("📤 Export as STEP…", lambda: self.export_body_step.emit(item_id))
+            self._add_print_part_menu(menu, item_id)
             menu.addSeparator()
             add("🗑️ Delete", lambda: self.doc.delete_body(item_id))
 

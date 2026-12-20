@@ -1,4 +1,10 @@
-# Hybrid-experiment — 0.9.9.80.289
+# Hybrid-experiment — 0.9.9.80.290
+
+## 0.9.9.80.290 - 2026-12-20
+
+### Added
+- **Export Selected / Bodies as 3MF**: `File → Export Selected as 3MF…` and right-click `Export as 3MF…` on any body, object, multi-selection, or object group in the browser. Exporting a decorative inlay/brick layer (`dekor`) or its backing automatically exports the full `print_parts` pair as one multi-part 3MF object so multi-colour parts stay attached on their backing in Bambu Studio/PrusaSlicer, and standalone single-part bodies share filament slots by colour with multi-part objects.
+- **Attach / detach 3MF parts in the browser**: right-click a body or object (`🔗 Attach as 3MF Part of…` / `3MF Part of (…)`) to link or unlink bodies in `doc.print_parts` with undo/redo support.
 
 ## 0.9.9.80.289 - 2026-12-20
 
