@@ -153,7 +153,7 @@ class ScriptPromptsMixin:
             return False
         settings = get_settings()
         key = str(path.resolve())
-        for setting in ("trusted_scripts", "script_values", "script_groups"):
+        for setting in ("trusted_scripts", "script_values", "script_groups", "script_locations"):
             entries = dict(settings.get(setting) or {})
             if entries.pop(key, None) is not None:
                 settings.set(setting, entries)
@@ -201,6 +201,7 @@ class ScriptPromptsMixin:
             report = f"RESULT: FAILED\nScript name: {r.name}\nError: {r.error}\nValues used: {r.values}\n\n{r.details}"
             self._show_script_error(r.name, path, report, r.error)
             return False
+        self.last_run_script = Path(path)
         if res.adjusted:
             saved[key] = dict(res.values, __name__=name)
             settings.set("script_values", saved)

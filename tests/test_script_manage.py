@@ -239,3 +239,23 @@ def test_render_script_images_for_own_scripts(win, folder):
     assert (folder / "own_flange.png").exists()
     sdlg.reject()
     sdlg.deleteLater()
+
+
+def test_current_view_icon_follows_camera(win, folder):
+    from omacad.ui.scripts_ui import ScriptsDialog
+    from omacad.ui.script_library import icon_path
+    path = folder / "angled.py"
+    path.write_text('PARAMS = []\ndef run(ctx, params): ctx.box(60, 20, 10)\n')
+    get_settings().set("trusted_scripts", sfolder.trust({}, path))
+    assert win.run_user_script(path, values={})
+    win.viewport.zoom_fit()
+    dlg = ScriptsDialog(win, win.script_watcher)
+    assert dlg._info().path == path
+    images = []
+    for angle in (15., 80.):
+        win.viewport.azimuth = angle
+        dlg.capture.click()
+        images.append(QImage(str(icon_path(path))))
+        assert not images[-1].isNull() and win.viewport.azimuth == angle
+    assert images[0] != images[1]
+    dlg.reject()

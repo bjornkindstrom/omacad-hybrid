@@ -259,3 +259,49 @@ def test_params_panel_has_a_name_field_that_is_remembered(win, folder, monkeypat
     assert seen == ["Gear"] and "Drev 12" in [o.name for o in win.doc.object_history.objects.values()]
     assert win.run_user_script(gear)
     assert seen == ["Gear", "Drev 12"]                          # the last name is offered again
+
+
+def test_script_library_current_view_and_folders(win, folder, monkeypatch):
+    from types import SimpleNamespace
+    from PySide6.QtGui import QImage
+    from PySide6.QtWidgets import QInputDialog
+    from omacad.ui.scripts_ui import ScriptsDialog
+    from omacad.ui.script_library import icon_path
+
+    path = folder / "gear_generator.py"
+    monkeypatch.setattr(win, "last_run_script", path, raising=False)
+    dlg = ScriptsDialog(win, win.script_watcher)
+    assert dlg._info().path == path
+    body = SimpleNamespace(visible=True, selected=True)
+    view = SimpleNamespace(doc=SimpleNamespace(bodies={1: body}), update=lambda: None)
+
+    def grab():
+        assert view.capture_model_only and not body.selected
+        image = QImage(100, 100, QImage.Format_RGB32)
+        image.fill(0xffffffff)
+        image.setPixel(50, 50, view.colour)
+        return image
+
+    view.grabFramebuffer = grab
+    with monkeypatch.context() as patch:
+        patch.setattr(win, "viewport", view)
+        for colour in (0xffff0000, 0xff0000ff):
+            view.colour = colour
+            dlg.capture.click()
+            assert body.selected and not view.capture_model_only
+            assert QImage(str(icon_path(path))).pixel(0, 0) == colour
+            assert dlg.lbl_image.pixmap().toImage().pixel(0, 0) == colour
+    monkeypatch.setattr(QInputDialog, "getText", lambda *a, **kw: ("Parts", True))
+    dlg.folders.edit_folder()
+    dlg._move(str(path.resolve()), "Parts")
+    dlg.folders.setCurrentRow(1)
+    monkeypatch.setattr(QInputDialog, "getText", lambda *a, **kw: ("Gears", True))
+    dlg.folders.edit_folder(True)
+    dlg.reject()
+    dlg = ScriptsDialog(win, win.script_watcher)
+    dlg.folders.setCurrentRow(1)
+    assert dlg.folders.currentItem().text() == "Gears"
+    assert dlg._info().path == path
+    dlg.search.setText("no match here")
+    assert not dlg.capture.isEnabled()
+    dlg.reject()

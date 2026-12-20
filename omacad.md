@@ -99,6 +99,10 @@ Kör aldrig tester på den riktiga skärmen (Björns regel, `~/.claude/CLAUDE.md
 
 # Dagbok (senaste först)
 
+## Scriptbibliotek — 2026-12-20 (0.9.9.80.288)
+
+Rapport 20261220-181618. Virtuella mappar i inställningarna, sökning och bild-/listvy. Shift+S väljer senast körda script. Use Current View as Icon sparar synliga kroppar från aktuell kamera i .icons/ utan att köra om scriptet eller skriva över originalbilden. Test i test_scripts_ui.py och test_script_manage.py.
+
 ## Make a Lid — 2026-12-20 (0.9.9.80.287)
 
 Rapport 20261220-180556. Jämför takhöjden med samma float32-precision som kantmeshen. Vid 62,85 mm missade annars både Chamfer och Fillet alla kanter. Test i test_make_lid.py.

@@ -1,4 +1,9 @@
-# Hybrid-experiment — 0.9.9.80.287
+# Hybrid-experiment — 0.9.9.80.288
+
+## 0.9.9.80.288 - 2026-12-20
+
+### Added
+- Organize scripts in named folders, search in tile or list view, and save the current camera view as a script icon.
 
 ## 0.9.9.80.287 - 2026-12-20
 

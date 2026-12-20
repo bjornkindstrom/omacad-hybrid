@@ -5,13 +5,15 @@ from pathlib import Path
 from typing import Dict, Optional, Tuple
 
 from PySide6.QtCore import QObject, QProcess, QSize, Qt, QTimer, Signal
-from PySide6.QtGui import QKeySequence, QPixmap
+from PySide6.QtGui import QIcon, QImage, QKeySequence, QPixmap
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDoubleSpinBox, QFormLayout, QGridLayout,
                                QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMenu, QPlainTextEdit,
-                               QPushButton, QScrollArea, QSpinBox, QVBoxLayout, QWidget)
+                               QPushButton, QScrollArea, QSpinBox, QStyle, QVBoxLayout, QWidget)
 
 from omacad.scripting.folder import IMAGE_SUFFIXES, list_scripts, safe_file_name
 from omacad.scripting.groups import layout_for
+from omacad.ui.script_library import ScriptFolders, capture_icon, icon_path
+from omacad.ui.settings import get_settings
 from omacad.scripting.loader import Param, ScriptInfo
 from omacad.scripting.runner import check_file_for
 from omacad.ui.dialogs.base import BaseFeatureDialog
@@ -178,7 +180,7 @@ class ScriptsDialog(QDialog):
         self.chosen: Optional[Path] = None
         self.action = ""                       # "run" or "ai" when the dialog closes with a request
         self.setWindowTitle("Scripts")
-        self.resize(720, 440)
+        self.resize(1120, 620)
         lay = QVBoxLayout(self)
         intro = QLabel(f"Your scripts in <a href='folder'>{watcher.folder}</a>. Pick one and press Run; right-click "
                        "it to edit its setting buttons, rename or delete it.")
@@ -193,7 +195,36 @@ class ScriptsDialog(QDialog):
         self.list.itemDoubleClicked.connect(lambda *_: self._run())
         self.list.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.list.customContextMenuRequested.connect(self._context_menu)
-        body.addWidget(self.list)
+        self.list.setDragDropMode(QListWidget.DragOnly)
+        self.list.setDefaultDropAction(Qt.CopyAction)
+        self.list.setResizeMode(QListWidget.Adjust)
+        self.folders = ScriptFolders(self, watcher.folder)
+        self.folders.moved.connect(self._move)
+        self.folders.setToolTip("Drag scripts here to organise them. Drop on All scripts to remove from a folder.")
+        tools = QHBoxLayout()
+        new = QPushButton("+ New folder")
+        new.clicked.connect(lambda: self.folders.edit_folder())
+        rename = QPushButton("Rename folder")
+        rename.setEnabled(False)
+        rename.clicked.connect(lambda: self.folders.edit_folder(True))
+        self.folders.currentRowChanged.connect(lambda row: rename.setEnabled(row > 0))
+        self.folders.currentRowChanged.connect(self._filter)
+        self.search = QLineEdit()
+        self.search.setPlaceholderText("Search scripts…")
+        self.search.setClearButtonEnabled(True)
+        self.search.textChanged.connect(self._filter)
+        view = QComboBox()
+        view.addItems(["Tiles", "List"])
+        view.currentIndexChanged.connect(self._view)
+        self._view(0)
+        self.capture = QPushButton("Use Current View as Icon")
+        self.capture.setToolTip("Run a script, rotate the model, then reopen Scripts (Shift+S) to capture visible bodies.")
+        self.capture.clicked.connect(self._capture)
+        for widget in (new, rename, self.search, view, self.capture):
+            tools.addWidget(widget)
+        lay.addLayout(tools)
+        body.addWidget(self.folders)
+        body.addWidget(self.list, 2)
         right = QVBoxLayout()
         self.lbl_title = QLabel()
         self.lbl_title.setStyleSheet("font-size: 16px; font-weight: 600;")
@@ -269,20 +300,70 @@ class ScriptsDialog(QDialog):
                 pass
         self.watcher.listen(False)
 
+    def _view(self, index):
+        self.list.setViewMode(QListWidget.ListMode if index else QListWidget.IconMode)
+        self.list.setMovement(QListWidget.Static)
+        self.list.setDragEnabled(True)
+        self.list.setIconSize(QSize(40, 40) if index else QSize(140, 108))
+        self.list.setGridSize(QSize() if index else QSize(166, 150))
+        self.list.setWordWrap(not index)
+
+    def _move(self, key, folder):
+        locations = dict(get_settings().get("script_locations") or {})
+        if folder:
+            locations[key] = folder
+        else:
+            locations.pop(key, None)
+        get_settings().set("script_locations", locations)
+        self._filter()
+
+    def _filter(self):
+        locations = get_settings().get("script_locations") or {}
+        folder = self.folders.currentItem().text() if self.folders.currentRow() > 0 else ""
+        query = self.search.text().casefold()
+        first = None
+        for row, info in enumerate(self.infos):
+            item = self.list.item(row)
+            match = not folder or locations.get(str(info.path.resolve())) == folder
+            item.setHidden(not match or query not in item.text().casefold())
+            if not item.isHidden() and first is None:
+                first = item
+        if not self.list.currentItem() or self.list.currentItem().isHidden():
+            self.list.setCurrentItem(first)
+        self._show()
+
+    def _capture(self):
+        from PySide6.QtWidgets import QMessageBox
+        info = self._info()
+        if info:
+            try:
+                capture_icon(self.window_.viewport, info.path)
+            except (OSError, ValueError) as error:
+                QMessageBox.warning(self, "Script icon", str(error))
+                return
+            self.refresh()
+
     def refresh(self) -> None:
-        current = self._info().path if self._info() else None
+        current = self._info().path if self._info() else getattr(self.window_, "last_run_script", None)
         self.infos = sorted(list_scripts(self.watcher.folder), key=lambda i: self._label(i).lower())
         self.list.clear()
         for info in self.infos:
             item = QListWidgetItem(self._mark(info) + self._label(info))
             item.setData(Qt.ItemDataRole.UserRole, str(info.path))
             item.setToolTip(info.description or info.path.name)
+            custom = icon_path(info.path)
+            picture = custom if custom.exists() else info.image_path
+            if picture:
+                pix = QPixmap.fromImage(QImage(str(picture)).scaled(280, 216, Qt.KeepAspectRatio, Qt.SmoothTransformation))
+                item.setIcon(QIcon(pix))
+            else:
+                item.setIcon(self.style().standardIcon(QStyle.SP_FileIcon))
             self.list.addItem(item)
             if current is not None and info.path == current:
                 self.list.setCurrentItem(item)
         if self.list.currentRow() < 0 and self.list.count():
             self.list.setCurrentRow(0)
-        self._show()
+        self._filter()
 
     @staticmethod
     def _label(info: ScriptInfo) -> str:
@@ -307,23 +388,25 @@ class ScriptsDialog(QDialog):
     def _show(self) -> None:
         info = self._info()
         has = info is not None
+        self.capture.setEnabled(has)
         for b in (self.btn_run, self.btn_easy, self.btn_test, self.btn_edit, self.btn_modify, self.btn_pic):
             b.setEnabled(has)
         self.btn_copy.setEnabled(False)
         if not has:
-            self.lbl_title.setText("No scripts yet")
+            self.lbl_title.setText("No matching scripts" if self.infos else "No scripts yet")
             self.lbl_file.setText("")
             self.lbl_image.clear()
             self.lbl_image.hide()
-            self.lbl_desc.setText("Press “New Script with AI…” and describe a tool you want, or put a .py file in the folder.")
+            self.lbl_desc.setText("Check the search or choose All scripts." if self.infos else "Press “New Script with AI…” and describe a tool you want, or put a .py file in the folder.")
             self.lbl_params.setText("")
             self.lbl_status.setText("")
             return
         self.lbl_title.setText(info.name)
         self.lbl_file.setText(info.path.name)
-        img_path = getattr(info, "image_path", None)
+        custom = icon_path(info.path)
+        img_path = custom if custom.exists() else info.image_path
         if img_path and img_path.exists():
-            pix = QPixmap(str(img_path))
+            pix = QPixmap.fromImage(QImage(str(img_path)))
             if not pix.isNull():
                 scaled = pix.scaled(240, 140, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation)
                 self.lbl_image.setPixmap(scaled)
@@ -373,6 +456,11 @@ class ScriptsDialog(QDialog):
         groups.setEnabled(not info.error)
         run = menu.addAction("Run")
         run.setEnabled(not info.error)
+        move = menu.addMenu("Move to folder")
+        for row in range(self.folders.count()):
+            folder = self.folders.item(row).text() if row else ""
+            move.addAction(folder or "No folder").triggered.connect(
+                lambda checked=False, name=folder: self._move(str(info.path.resolve()), name))
         rename = menu.addAction("Rename…  (F2)")
         modify = menu.addAction("Modify with AI…")
         pic = menu.addAction("Create Picture")
