@@ -104,8 +104,7 @@ Kör aldrig tester på den riktiga skärmen (Björns regel, `~/.claude/CLAUDE.md
 - Bara användarskriptet `~/.config/omacad/scripts/freyr_oppen_spis.py` (backup `.bak-forstark`), ingen appkod.
 - **Orsak**: när `save_filament` urholkar övre kransen stod de invändiga styrtungorna för ytterväggarna som fristående 1,6 mm tunna, 36,4 mm långa blad rakt ned från det 2 mm tjocka kranstaket (och de främre tungorna på sidovingarna halverades dessutom av valvfasaden till bara 8,3 mm² tvärsnitt), så ett sidotryck vid montering kunde knäcka av dem längs lagerfogarna.
 - **Lösning**:
-  - Styrtungorna är nu 3,4 mm tjocka inåt vid spetsen (11 mm breda) och kilas ut med lutande triangulära strävstöd inåt mot kranstaket upp till ~12,3 mm djup (väggsidan förblir helt vertikal så väggarna och hörnets V-stolpe glider rakt på plats).
-  - Sidoväggarnas tungor fördelas längs den fria innersträckan bakom valvfasaden och klipps mot insidan av ytterskalet (`inner_foot`), så ingen tunga skärs av till halv bredd eller sticker ut över hörnets geringsfog.
+  - De 9 raka styrtungorna är på exakt samma platser som förut (`(gamla_kransen - nya_kransen).volume() == 0,000000 mm³`, bakre V-fickan för bakstolpen är helt orörd), men breddade inåt till 3,4 mm vid spetsen och kilade ut med lutande triangulära strävstöd inåt mot kranstaket upp till ~12,3 mm djup (väggsidan förblir helt vertikal).
   - Uppdaterade även utskriftsexporterna `~/Projects/eldstad/Freyr_hornspis_alla_delar_platt.3mf` och `~/Projects/eldstad/Freyr_ovre_krans_platt.3mf`.
 - Kontroll: 16 fall (rapportens hörnspis, rak/hörn, Klassisk/Nordisk, 180 mm delad krans, min/max-mått, pelarutstick) ger `0,000 mm³` överlapp, `1` solid del per kropp och `0,00 mm²` överhäng i utskriftsläget (`180°` upp-och-ned); `--check-script` och panelregeln (Easy, Advanced och alla grupper) OK.
 
