@@ -99,6 +99,15 @@ Kör aldrig tester på den riktiga skärmen (Björns regel, `~/.claude/CLAUDE.md
 
 # Dagbok (senaste först)
 
+## Freyr öppen spis: galler framför elden med ställbar höjd och utseende — 2026-12-22 (rapport 20261222-192952)
+
+- Bara användarskriptet `~/.config/omacad/scripts/freyr_oppen_spis.py` (backup `.bak-galler`), ingen appkod.
+- **Önskemål**: ett galler (gnistskydd) på den låga härdkanten framför öppningen (de röda pilarna), där höjd och utseende ställs i skriptet.
+- **Lösning**: ny grupp *Galler framför elden*: `fender_style` (Inget / Spjälor / Rutnät / Ruter (diagonalt) / Ringar / Bågar (smide), standard Spjälor), `fender_height` (8–70 mm, standard 22), `fender_bar` (stångtjocklek), `fender_pitch` (avstånd mellan stänger) och `fender_color` (svart smide, mässing, brons, stenfärg). Stil och höjd är också med i Easy.
+  - `_fender_pattern` ritar ramen (stolpar + över-/underlist, alltid kraftigare än stängerna) och mönstret i (X, Z). Stängerna fördelas jämnt över bredden och glipan hålls ≥ 2 mm. Allt är en enda extrudering i Y, så gallret skrivs ut platt på ryggen (`(-90, 0, 0)`) utan support.
+  - Gallret är en egen kropp `<namn> galler`, `±(öppningens halva bredd + 5 mm)` brett. Det ersätter den låga härdkanten (`curb`) och står med en 1,6 mm fot i en falsad spårkant i härden, som de andra modulerna (`_extend_foot` + `vertical_solids`). Höjden begränsas via `ctx.adjust` till stängerna och valvets början.
+- Kontroll: 20 körningar (alla stilar × rak/hörn, höjd 8/70 mm, stång 1,2/4 mm, avstånd 6/25 mm, Nordisk, 180 mm-delning i utskriftsläge, sprängskiss, min/max-mått) ger 0,000 mm³ överlapp. Mönstret är en sammanhängande del i alla 360 kombinationer av stil, höjd, stång, avstånd och bredd. `--check-script` och panelregeln (Easy och Advanced, alla grupper) OK. Inte provutskrivet.
+
 ## Freyr öppen spis: löst svart eldstadstak som sluter eldstaden uppåt — 2026-12-22 (rapport 20261222-185131)
 
 - Bara användarskriptet `~/.config/omacad/scripts/freyr_oppen_spis.py` (backup `.bak-eldstadstak`), ingen appkod.
