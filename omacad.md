@@ -99,6 +99,16 @@ Kör aldrig tester på den riktiga skärmen (Björns regel, `~/.claude/CLAUDE.md
 
 # Dagbok (senaste först)
 
+## Servettring med namnspår: tunt elliptiskt insticksspår med en enda sidoöppning utan support — 2026-12-22 (rapport 20261222-190656)
+
+- Bara nytt användarskript `~/.config/omacad/scripts/servettring_namnspar.py` (+ `servettring_namnspar.png`), ingen appkod (`Servettring_V08.py` lämnas helt oförändrad enligt Björns val).
+- **Önskemål**: utgå från den elliptiska servettringen och Björns skissade U-spårsprincip men behålla ellipsformen, ha ett mycket tunt spår längs framsidans halva varv för en egen utskriven/skriven namnruta (ca 0,2–0,4 mm), ha en enda insticksöppning från ena sidan med fast stopp i andra änden, samt undvika support.
+- **Lösning**:
+  - Elliptisk servettring (standard 39 × 24 × 24 mm) med 45° invändig kantfas, supportfria dekorlister (dubbla med valfri 3MF-färgrand, enkel list eller slät) och ett böjt namnspår längs framsidan (`slot_gap` 0,45 mm som standard för 0,2–0,35 mm papper; preset 0,60 mm för 0,3–0,4 mm plast/kort).
+  - En enda sidoöppning (vänster eller höger): namnrutan läggs mot en tangentiell införingshylla med urtag (`finger_notch`) och skjuts in under en vertikal 2,4 mm hållbygel, längs underläppens kontinuerliga U-spår och in mot det stängda stoppet i motsatt ände.
+  - För att undvika hängande krökta bryggor i luften har både spårtaket och fönstrets övre ram ~40° lutning (`slope = 1.20`) kombinerat med 40° konsolflikar (`top_arch_span`, standard 5 mm) från sidobygeln och stoppsidan som låser rutans båda övre sidor medan hela mittfönstret hålls fritt för texten. Valfri 0,3 mm prov-/utskriftsruta (`sample_label`) kan läggas platt bredvid på `z = 0` eller visas isatt i spåret.
+- Kontroll: 15 parameterfall (vänster/höger öppning, alla 3 presets, isatt och platt ruta, enkel/slät/dubbel list, utan/max urtag, liten/stor ring, 0,30–0,85 mm spalt) ger `Error.NoError`, `1` sammanhängande solid del, `z = 0`, `0,000000 mm³` överlapp och `< 0,09 mm²` yta brantare än 45°; `--check-script` och panelregeln (Easy, Advanced och alla grupper) OK.
+
 ## Freyr öppen spis: galler framför elden med ställbar höjd och utseende — 2026-12-22 (rapport 20261222-192952)
 
 - Bara användarskriptet `~/.config/omacad/scripts/freyr_oppen_spis.py` (backup `.bak-galler`), ingen appkod.
