@@ -99,6 +99,16 @@ Kör aldrig tester på den riktiga skärmen (Björns regel, `~/.claude/CLAUDE.md
 
 # Dagbok (senaste först)
 
+## Freyr öppen spis: löst svart eldstadstak som sluter eldstaden uppåt — 2026-12-22 (rapport 20261222-185131)
+
+- Bara användarskriptet `~/.config/omacad/scripts/freyr_oppen_spis.py` (backup `.bak-eldstadstak`), ingen appkod.
+- **Önskemål**: ett löst svart eldstadstak / täcklock som vilar ovanpå eldstadsväggarna (`z ≈ 137,1 mm`) så det svarta innerrummet blir slutet uppåt, utan att ändra en enda millimeter på någon av de befintliga delarna.
+- **Lösning**:
+  - Ny parameter `firebox_roof` (`Eldstadstak (täcklock ovanpå eldstad)`, på som standard) bygger den separata modulen `Freyr spis eldstadstak` (2,4 mm täckplatta ovanpå `eldstadsvalv` + eldstadsväggarna med 0,06 mm limspel, samt en 2,4 mm djup × 3,0 mm bred invändig styrkant med `clearance`-spel som håller ihop sidokinder och bak-/hörnväggar upptill).
+  - Alla 17 befintliga kroppar i rapportens modell är 100 % oförändrade (`0,000000 mm³` symmetrisk volymskillnad), och taket skrivs ut upp-och-ned (`180°`) platt på `z = 0` med `0,00 mm²` överhäng.
+  - Exporterade `~/Projects/eldstad/Freyr_eldstadstak_platt.3mf` (samt uppdaterade `Freyr_eldstadspaneler_platt.3mf` och `Freyr_hornspis_alla_delar_platt.3mf`).
+- Kontroll: rapportens modell + 14 parameterfall (rak/hörn, Klassisk/Nordisk, monterad/sprängskiss/utskrift, 180 mm, min/max-mått, utan `save_filament`/murbruk) ger `0,000000 mm³` överlapp, `1` solid del och `0,00 mm²` överhäng; `--check-script` och panelregeln (Easy, Advanced och alla grupper) OK.
+
 ## Freyr öppen spis: invändig strävförstärkning av kransens styrtungor — 2026-12-21 (rapport 20261221-185556)
 
 - Bara användarskriptet `~/.config/omacad/scripts/freyr_oppen_spis.py` (backup `.bak-forstark`), ingen appkod.
