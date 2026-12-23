@@ -1,0 +1,83 @@
+"""The napkin ring user script (report 20261223-194807): a clean pocket behind the strip, text on several rows, the
+number of text layers, and strips without a ring."""
+from pathlib import Path
+
+import numpy as np
+import pytest
+import shapely
+from PySide6.QtWidgets import QApplication
+
+from omacad.model.document import Document
+from omacad.scripting.runner import run_script
+
+SCRIPT = Path.home() / ".config/omacad/scripts/servettring_namnspar.py"
+pytestmark = pytest.mark.skipif(not SCRIPT.exists(), reason="the user script is not installed")
+
+
+def bodies(**values):
+    QApplication.instance() or QApplication([])          # the letters come from Qt
+    doc = Document()
+    run_script(doc, SCRIPT, {"names": "EVA", **values})
+    return {b.name: b.manifold for b in doc.bodies.values()}
+
+
+def area(manifold, z):
+    polys = [shapely.Polygon(p) for p in manifold.slice(z).to_polygons()]
+    out = shapely.Polygon()
+    for p in polys:
+        out = out.symmetric_difference(p.buffer(0))
+    return out
+
+
+def test_the_pocket_has_no_ledge_under_the_upper_bead():
+    """The pocket's roof ran down away from the bead at its ends and left a wedge in the window."""
+    ring = bodies(view="Bara ringen")["Servettring namnspår"]
+    base = 0.4 + 0.2 + 0.8 - 0.27 * 2            # slot + frame - the bead's bulge
+    roof = 18 - 2 - 1.08 * base
+    depth = 0.1                                  # look 0.1 mm into the wall; the pocket is 0.35 deep
+    t = np.radians(np.linspace(-150, -60, 400))
+    n = np.hypot(np.cos(t) / 19.5, np.sin(t) / 12)
+    off = 0.9 - depth
+    at = shapely.points(19.5 * np.cos(t) + off * np.cos(t) / 19.5 / n, 12 * np.sin(t) + off * np.sin(t) / 12 / n)
+    pocket = ~shapely.contains(area(ring, 9.0), at)
+    under_roof = ~shapely.contains(area(ring, roof - 1.08 * depth - 0.03), at)
+    assert pocket.sum() > 50
+    assert (pocket == under_roof).all()
+
+
+def test_long_text_gets_larger_on_more_rows():
+    size = {}
+    for lines in ("En rad", "Auto"):
+        text = bodies(names="Anna Karin Andersson", lines=lines, view="Bara remsor")
+        size[lines] = text["Textremsa Anna Karin Andersson text"].volume()
+    assert size["Auto"] > 1.8 * size["En rad"]
+
+
+@pytest.mark.parametrize("layers, thickness", [(1, 0.4), (2, 0.6), (3, 0.8)])
+def test_text_layers_keep_a_solid_back(layers, thickness):
+    parts = bodies(text_layers=layers, view="Bara remsor")
+    assert len(parts) == 2                       # the strip and its text, no ring
+    x0, y0, z0, x1, y1, z1 = parts["Textremsa EVA text"].bounding_box()
+    assert (z0, z1) == pytest.approx((0, 0.2 * layers))
+    strip = parts["Textremsa EVA"]
+    assert strip.bounding_box()[5] == pytest.approx(thickness)
+    full = area(strip, thickness - 0.05).area    # the back has the slot but no letters
+    assert strip.volume() + parts["Textremsa EVA text"].volume() == pytest.approx(full * thickness, rel=1e-4)
+
+
+@pytest.mark.parametrize("soft", [0, 60, 100])
+def test_soft_edges_print_without_support(soft):
+    parts = bodies(soft=soft, lock=0, view="Bara ringen")
+    mesh = parts["Servettring namnspår"].to_mesh64()
+    v, t = np.array(mesh.vert_properties)[:, :3], np.array(mesh.tri_verts)
+    n = np.cross(v[t[:, 1]] - v[t[:, 0]], v[t[:, 2]] - v[t[:, 0]])
+    size = np.linalg.norm(n, axis=1)
+    k = (size > 1e-9) & (v[t][:, :, 2].mean(axis=1) > 0.05)
+    assert size[k][n[k, 2] / size[k] < -np.cos(np.radians(44))].sum() / 2 < 0.05        # mm2 flatter than 44 degrees
+
+
+def test_the_strip_has_air_all_around_in_the_ring():
+    parts = bodies(view="Monterad", inner_width=80, inner_depth=80, window=100, height=50)
+    ring, strip = parts["Servettring namnspår monterad EVA"], parts["Textremsa EVA monterad"]
+    for z in (5.0, 20.0, 35.0):
+        assert area(ring, z).intersection(area(strip, z)).area < 1e-6

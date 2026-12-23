@@ -99,6 +99,17 @@ Kör aldrig tester på den riktiga skärmen (Björns regel, `~/.claude/CLAUDE.md
 
 # Dagbok (senaste först)
 
+## Servettring med namnspår: kil i fickan, textrader, textlager, mjuk rundning och SCAD för MakerWorld — 2026-12-23 (rapport 20261223-194807)
+
+- Användarskriptet `~/.config/omacad/scripts/servettring_namnspar.py` (backup `.bak-rader`), ingen appkod.
+- **Orsak**: fickan bakom remsan skars ur väggen med ett eget nät (`hull` + `bend`), och dess tak gick snett nedåt från listen i ändarna. Det gav en kil och småflisor upptill i fönstret.
+- **Lösning**: ringen är nu ett svept nät (`loft`) där fickan ingår i tvärsnittet. Fickans tak fortsätter i listens lutning och ändarna är mjuka. Ramen använder samma snitt som ringen.
+- **Nytt**: `lines` (Auto/en/två/tre rader, `|` = egen radbrytning), `text_layers` (1–3 lager, alltid en hel baksida, remsan görs tjockare vid behov), `soft` (0–100 %, standard 60; undersidan högst 45°) och snabbknappen *Bara namnremsor*. Remsan får vara upp till 0,8 mm.
+- Bokstäver läggs ut med egen kerning (`_row`), och girlang och småfigurer väljs med avstånd i ett rutnät i stället för shapely-ytor. Därför kan OpenSCAD räkna likadant.
+- **SCAD**: `~/Projects/servettring/Napkin ring with name strip makerworld.scad` genereras av `make_servettring_scad.py` ur skriptet och `servettring_mall.scad`. Ändra aldrig den färdiga filen; kör om generatorn efter varje ändring i skriptet. Formler i `_artwork`, `_text` och `loft` måste ändras i båda. `jamfor_scad.py` jämför färg för färg (kräver OpenSCAD).
+- **Fällor**: `a ^ (a ^ b)` lämnar tunna hinnor, använd samma verktyg för båda delarna. Manifold kan ge falsk volym för två nät som ligger 0,1 mm isär (kontrollera i snitt), och läser in SCAD-filer fel om punkter ligger nästan på varandra (`all_ink` slår ihop dem).
+- Kontroll: 14 fall mot OpenSCAD 2026.12.22, högst 0,5 % av en dels volym skiljer (ringen ≤ 0,01 %). 28 fall med 1 del per ring och 0 mm³ överlapp, `--check-script` och panelregeln OK. Test: `tests/test_napkin_ring_script.py`. Inte provutskrivet och inte provkört på MakerWorld.
+
 ## Skriptens förhandsvisning väntar medan man skriver — 2026-12-23 (0.9.9.80.291, Björn)
 
 - **Orsak**: förhandsvisningen körs i fönstrets tråd och startade 150 ms efter varje tangent; för servettringen låste den fältet i 1–3 s.
