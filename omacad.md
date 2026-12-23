@@ -109,6 +109,7 @@ Kör aldrig tester på den riktiga skärmen (Björns regel, `~/.claude/CLAUDE.md
 - Borttaget: `open_side`, `lock`, `lip_height`. Gamla remsor passar inte.
 - SCAD-färger: `colour_scheme` står på *My own colours*. Med *Motif colours* som standard gjorde färgväljarna ingenting när ett motiv var valt. `coloured_edges` slår på egen färg uppe och nere.
 - SCAD för Bambu Studio: MakerWorld slår ihop allt till ett nät med färgerna målade på ytan (`paint_color`). `part_gap` (0,02 mm) håller varje färg som ett eget slutet skal, så att *Split to parts* fungerar (förut satt text och remsa ihop). `jamfor_scad.py` kör med `part_gap=0`.
+- SCAD-filens standardmått är Björns utskrivna ring (`scad_malou 2.3mf`): höjd 24, vägg 1,2, remsa 0,6 mm, text i 2 lager. Omacad-skriptet har kvar sina (18, 0,9, 0,4, 1); `jamfor_scad.py` läser måtten ur SCAD-filen.
 - Kontroll: böjsimulering i 2D (elastisk remsa mot ringens snitt): ca 2 mm utböjning och ca 1 % töjning med 0,4 mm remsa och 1,1 mm grepp; 0,6 mm remsa ca 1,5–2 %. 28 fall med 1 del per ring och 0 mm³ överlapp. SCAD: ringen lika, högst 0,5 % skillnad i någon del. Inte provutskrivet. Test: `test_the_strip_is_caught_in_closed_pockets`.
 
 ## Servettring med namnspår: kil i fickan, textrader, textlager, mjuk rundning och SCAD för MakerWorld — 2026-12-23 (rapport 20261223-194807)
