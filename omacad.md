@@ -99,13 +99,15 @@ Kör aldrig tester på den riktiga skärmen (Björns regel, `~/.claude/CLAUDE.md
 
 # Dagbok (senaste först)
 
-## Servettring med namnspår: spärrklack i öppningen — 2026-12-23 (Björn, efter provutskrift)
+## Servettring med namnspår: slutna fickor, fingerhål och symmetriska lister — 2026-12-23 (Björn, efter provutskrift)
 
-- Användarskriptet `servettring_namnspar.py` (backup `.bak-klack`) och SCAD-mallen, ingen appkod.
-- **Orsak**: remsan gick för lätt att dra ur även med `lock` 0,5. Rörelseprov: nedtryckt i fickan gled den helt fritt ut. Ett finger som trycker lätt och drar gör just det, så en högre tapp hjälper inte.
-- **Lösning**: `step` (*Spärrklack*, 0,8 mm, 0–1,5, 0 = av) är en massiv klack längst ner i öppningen, bakom ramens sida. Remsans ände står bakom den och har rakt hörn där. Ut: tryck ner, lyft över klacken, skjut utåt. Tappen i slitsen hindrar lyftet så länge remsan inte är nedtryckt.
-- Remsan är 0,7 mm lägre för att kunna lyftas, så det syns mer vägg ovanför den. Gamla och nya delar passar inte ihop: gamla remsor är för höga för att gå över klacken, och slitsen sitter 0,4 mm lägre på de nya. Fickans tak är flackare (0,5 × djupet) så att lyftet går även nedtryckt.
-- Kontroll: orörd, bara nedtryckt och bara lyft remsa tar emot, nedtryckt + lyft går fritt (0 mm³). 28 fall med 1 del per ring, SCAD-jämförelsen ≤ 0,5 %. Inte provutskrivet. Test: `test_a_step_blocks_the_opening_until_the_strip_is_lifted`.
+- Användarskriptet `servettring_namnspar.py` (backup `.bak-ficka`, `.bak-klack`) och SCAD-mallen, ingen appkod.
+- **Orsak**: remsan gick för lätt att dra ur även med `lock` 0,5: nedtryckt i väggfickan gled den helt fritt ut åt sidan. En spärrklack i öppningen provades i modellen, men Björn valde slutna fickor.
+- **Lösning**: ingen sidoöppning, tapp eller slits. Ramen är två sidor med en sluten ficka bakom var (`side`, speglad). Remsan är längre än fönstret: `grip` (1,2 mm) är det som alltid är kvar bakom ramen även om den skjuts åt sidan. Den böjs in framifrån, en ände i taget, och går bara ut om mitten böjs utåt.
+- `push_hole` (*Fingerhål*, 14 mm brett): åttkantigt hål i väggen bakom remsan, för att trycka ut den inifrån.
+- Den nedre listen lutar in mot väggen precis som den övre (`floor_z`). Remsans ändar står på plana klackar dolda bakom ramens sidor.
+- Borttaget: `open_side`, `lock`, `lip_height`. Gamla remsor passar inte.
+- Kontroll: böjsimulering i 2D (elastisk remsa mot ringens snitt): ca 2 mm utböjning och ca 1 % töjning med 0,4 mm remsa och 1,1 mm grepp; 0,6 mm remsa ca 1,5–2 %. 28 fall med 1 del per ring och 0 mm³ överlapp. SCAD: ringen lika, högst 0,5 % skillnad i någon del. Inte provutskrivet. Test: `test_the_strip_is_caught_in_closed_pockets`.
 
 ## Servettring med namnspår: kil i fickan, textrader, textlager, mjuk rundning och SCAD för MakerWorld — 2026-12-23 (rapport 20261223-194807)
 

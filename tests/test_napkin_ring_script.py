@@ -29,20 +29,22 @@ def area(manifold, z):
     return out
 
 
-def test_the_pocket_has_no_ledge_under_the_upper_bead():
-    """The pocket's roof ran down away from the bead at its ends and left a wedge in the window."""
-    ring = bodies(view="Bara ringen")["Servettring namnspår"]
-    base = 0.4 + 0.2 + 0.8 - 0.27 * 2            # slot + frame - the bead's bulge
-    roof = 18 - 2 - 1.08 * base
-    depth = 0.1                                  # look 0.1 mm into the wall; the pocket is 0.35 deep
-    t = np.radians(np.linspace(-150, -60, 400))
-    n = np.hypot(np.cos(t) / 19.5, np.sin(t) / 12)
-    off = 0.9 - depth
-    at = shapely.points(19.5 * np.cos(t) + off * np.cos(t) / 19.5 / n, 12 * np.sin(t) + off * np.sin(t) / 12 / n)
-    pocket = ~shapely.contains(area(ring, 9.0), at)
-    under_roof = ~shapely.contains(area(ring, roof - 1.08 * depth - 0.03), at)
-    assert pocket.sum() > 50
-    assert (pocket == under_roof).all()
+def curve(d, u0=-180, u1=0):
+    """Points along the front of the ring, d mm outside the wall, and the length along them from the middle."""
+    a, b, off = 19.5, 12.0, 0.9 + d
+    t = np.radians(np.linspace(u0, u1, 6001))
+    n = np.hypot(np.cos(t) / a, np.sin(t) / b)
+    x, y = a * np.cos(t) + off * np.cos(t) / a / n, b * np.sin(t) + off * np.sin(t) / b / n
+    s = np.concatenate([[0], np.cumsum(np.hypot(np.diff(x), np.diff(y)))])
+    return shapely.points(x, y), s - s[3000]
+
+
+def test_the_window_wall_is_smooth_up_to_the_bead():
+    """A pocket cut in the wall left a wedge under the upper bead. The lower bead slopes just like the upper one."""
+    ring = bodies(view="Bara ringen", push_hole=0)["Servettring namnspår"]
+    roof = 18 - 2 - 1.08 * (0.4 + 0.2 + 0.8 - 0.27 * 2)
+    for z in (18 - roof + 0.05, 9.0, roof - 0.05):
+        assert shapely.contains(area(ring, z), curve(-0.02)[0]).all()
 
 
 def test_long_text_gets_larger_on_more_rows():
@@ -67,7 +69,7 @@ def test_text_layers_keep_a_solid_back(layers, thickness):
 
 @pytest.mark.parametrize("soft", [0, 60, 100])
 def test_soft_edges_print_without_support(soft):
-    parts = bodies(soft=soft, lock=0, view="Bara ringen")
+    parts = bodies(soft=soft, push_hole=0, view="Bara ringen")
     mesh = parts["Servettring namnspår"].to_mesh64()
     v, t = np.array(mesh.vert_properties)[:, :3], np.array(mesh.tri_verts)
     n = np.cross(v[t[:, 1]] - v[t[:, 0]], v[t[:, 2]] - v[t[:, 0]])
@@ -83,22 +85,27 @@ def test_the_strip_has_air_all_around_in_the_ring():
         assert area(ring, z).intersection(area(strip, z)).area < 1e-6
 
 
-def test_a_step_blocks_the_opening_until_the_strip_is_lifted():
-    """Pressing the strip in was enough to slide it out by mistake (Björn 2026-12-23)."""
-    ring = bodies(view="Bara ringen", step=0.8)["Servettring namnspår"]
-    a, b = 19.5, 12.0
-    t = np.radians(np.linspace(-180, -90, 2000))
-    n = np.hypot(np.cos(t) / a, np.sin(t) / b)
 
-    def way_out(z, d):
-        """Is the slot open all the way along the curve d mm outside the wall?"""
-        off = 0.9 + d
-        at = shapely.points(a * np.cos(t) + off * np.cos(t) / a / n, b * np.sin(t) + off * np.sin(t) / b / n)
-        return not shapely.contains(area(ring, z), at).any()
-    for d in (0.05, 0.25):                       # pressed in, past the peg
-        assert not way_out(2.0 + 0.7, d)
-        assert way_out(2.0 + 0.9, d)
-    parts = bodies(view="Monterad", step=0.8)
+@pytest.mark.parametrize("grip", [0.5, 1.2])
+def test_the_strip_is_caught_in_closed_pockets(grip):
+    """It could be pulled out sideways by mistake (Björn 2026-12-23): both sides are closed now, and the strip is so
+    long that it stays behind both sides however far it slides."""
+    parts = bodies(view="Monterad", grip=grip)
     ring, strip = parts["Servettring namnspår monterad EVA"], parts["Textremsa EVA monterad"]
-    for z in (2.1, 2.5, 9.0, 14.0):
+    at, s = curve(0.3)                           # the middle of the slot
+    slot = area(ring, 14.5)
+    front = shapely.contains(slot, curve(1.0)[0])
+    window = np.abs(s[front]).min()              # half the opening between the sides
+    pocket = np.abs(s[shapely.contains(slot, at)]).min()
+    half_strip = np.abs(s[shapely.contains(area(strip, 9.0), at)]).max()
+    assert window == pytest.approx(17, abs=0.1)
+    assert half_strip < pocket - 0.2             # it has room...
+    assert 2 * half_strip - pocket - window == pytest.approx(grip, abs=0.1)      # ...but never lets go
+    for z in (2.1, 9.0, 14.0):
         assert area(ring, z).intersection(area(strip, z)).area < 1e-6
+
+
+def test_the_beads_are_mirror_images():
+    ring = bodies(view="Bara ringen", push_hole=0, soft=0)["Servettring namnspår"]
+    for z in (0.5, 1.5, 2.2, 2.7, 3.5):
+        assert area(ring, z).area == pytest.approx(area(ring, 18 - z).area, rel=0.02), z      # + the hidden ledges
