@@ -99,6 +99,25 @@ Kör aldrig tester på den riktiga skärmen (Björns regel, `~/.claude/CLAUDE.md
 
 # Dagbok (senaste först)
 
+## Servettring med namnspår: remsans ändar dolda, snäppkant i öppningen — 2026-12-23 (rapport 20261223-173005)
+
+- Bara användarskriptet `~/.config/omacad/scripts/servettring_namnspar.py` (backup `.bak-snapp`), ingen appkod.
+- **Önskemål**: vänster ände ska hållas i spänn av en liten kant som inte syns framifrån, höger ände ska döljas helt, gärna med mindre remsa.
+- **Orsak**: greppkanten (`tab` 3 mm) stack ut på båda sidor om ramen, och den stängda sidan var en lös klack utanför ramen.
+- **Lösning**: remsan slutar `HOLD` 1,5 mm (+ 0,15 mm spel) innanför ramens ytterkanter (46,0 → 36,7 mm, samma fönster). Den stängda sidan är fylld mellan vägg och ram. På baksidan av den öppna sidan sitter en snäppkant (`latch` 0,3 mm, ersätter `tab`): jämn ramp från mynningen, 45°-hake, bara på mittersta 60 % av höjden där ramen fjädrar. Remsan vill räta ut sig och trycks därför ut bakom haken. Ta ut: tryck remsan mot väggen i fönstret och skjut mot öppningen.
+- Haken klämmer `latch − clearance` = 0,1 mm när remsan passerar. För trögt: sänk Snäppkant till 0,2; för löst: höj.
+- Kontroll: 16 fall med 1 del per ring, överlapp ≤ 0,004 mm³, överhäng > 45° ≤ 0,1 mm² (färgrandens ring räknad utan sin rand undantagen). Flyttas remsan 0,5 mm åt något håll tar den emot. `--check-script` och panelregeln OK, renderad framifrån och från sidorna. Inte provutskrivet.
+
+## Servettring med namnspår: ny konstruktion, utbytbara textremsor och lite filament — 2026-12-23 (Björn)
+
+- Bara användarskriptet `~/.config/omacad/scripts/servettring_namnspar.py` (omskrivet, backup `.bak-forsok1`), ingen appkod.
+- **Önskemål**: ett bättre försök, utbytbara textremsor och minimalt med filament.
+- **Lösning**: väggen är rak i höjdled, så remsan bara böjs åt ett håll. Listerna och ramen ligger utanpå väggen. Nedre listen är remsans hylla, ramen är ett U (två sidor + underkant) som står på den och går upp i övre listen. Remsan skjuts in bakom ena sidan och stannar mot en smal klack utanför den andra; den är lika lång åt båda håll så att namnet hamnar mitt på (första versionen hade greppkant bara till vänster, namnet satt snett på remsan). Den vill räta ut sig, så ändarna trycks mot ramens sidor och mitten mot väggen; därför behövs ingen överläpp (som skulle hänga i luften).
+- Remsorna skrivs platt: `names` (en per namn, komma emellan; tomt = blank), texten är en egen färgdel i översta lagret (0,2 mm).
+- `view`: *Monterad* ger en ring per namn med remsan på plats, *Båda* visar även utskriftsdelarna; snabbknappar för lägena.
+- Standard: vägg 0,9 mm, en list, 18 mm hög, ca 2,8 g. `rims` ger dubbla lister och färgrand (mer spill).
+- Kontroll: 15 fall utan fel, 1 del per ring, överhäng > 45° under 0,17 mm², överlapp ≤ 0,02 mm³ (böjda facetter), hela inskjutningsvägen fri, `--check-script` och panelregeln OK. Inte provutskrivet.
+
 ## Servettring med namnspår: tunt elliptiskt insticksspår med en enda sidoöppning utan support — 2026-12-22 (rapport 20261222-190656)
 
 - Bara nytt användarskript `~/.config/omacad/scripts/servettring_namnspar.py` (+ `servettring_namnspar.png`), ingen appkod (`Servettring_V08.py` lämnas helt oförändrad enligt Björns val).
