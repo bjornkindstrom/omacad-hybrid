@@ -81,3 +81,24 @@ def test_the_strip_has_air_all_around_in_the_ring():
     ring, strip = parts["Servettring namnspår monterad EVA"], parts["Textremsa EVA monterad"]
     for z in (5.0, 20.0, 35.0):
         assert area(ring, z).intersection(area(strip, z)).area < 1e-6
+
+
+def test_a_step_blocks_the_opening_until_the_strip_is_lifted():
+    """Pressing the strip in was enough to slide it out by mistake (Björn 2026-12-23)."""
+    ring = bodies(view="Bara ringen", step=0.8)["Servettring namnspår"]
+    a, b = 19.5, 12.0
+    t = np.radians(np.linspace(-180, -90, 2000))
+    n = np.hypot(np.cos(t) / a, np.sin(t) / b)
+
+    def way_out(z, d):
+        """Is the slot open all the way along the curve d mm outside the wall?"""
+        off = 0.9 + d
+        at = shapely.points(a * np.cos(t) + off * np.cos(t) / a / n, b * np.sin(t) + off * np.sin(t) / b / n)
+        return not shapely.contains(area(ring, z), at).any()
+    for d in (0.05, 0.25):                       # pressed in, past the peg
+        assert not way_out(2.0 + 0.7, d)
+        assert way_out(2.0 + 0.9, d)
+    parts = bodies(view="Monterad", step=0.8)
+    ring, strip = parts["Servettring namnspår monterad EVA"], parts["Textremsa EVA monterad"]
+    for z in (2.1, 2.5, 9.0, 14.0):
+        assert area(ring, z).intersection(area(strip, z)).area < 1e-6

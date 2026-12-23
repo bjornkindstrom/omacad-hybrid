@@ -99,6 +99,14 @@ Kör aldrig tester på den riktiga skärmen (Björns regel, `~/.claude/CLAUDE.md
 
 # Dagbok (senaste först)
 
+## Servettring med namnspår: spärrklack i öppningen — 2026-12-23 (Björn, efter provutskrift)
+
+- Användarskriptet `servettring_namnspar.py` (backup `.bak-klack`) och SCAD-mallen, ingen appkod.
+- **Orsak**: remsan gick för lätt att dra ur även med `lock` 0,5. Rörelseprov: nedtryckt i fickan gled den helt fritt ut. Ett finger som trycker lätt och drar gör just det, så en högre tapp hjälper inte.
+- **Lösning**: `step` (*Spärrklack*, 0,8 mm, 0–1,5, 0 = av) är en massiv klack längst ner i öppningen, bakom ramens sida. Remsans ände står bakom den och har rakt hörn där. Ut: tryck ner, lyft över klacken, skjut utåt. Tappen i slitsen hindrar lyftet så länge remsan inte är nedtryckt.
+- Remsan är 0,7 mm lägre för att kunna lyftas, så det syns mer vägg ovanför den. Gamla och nya delar passar inte ihop: gamla remsor är för höga för att gå över klacken, och slitsen sitter 0,4 mm lägre på de nya. Fickans tak är flackare (0,5 × djupet) så att lyftet går även nedtryckt.
+- Kontroll: orörd, bara nedtryckt och bara lyft remsa tar emot, nedtryckt + lyft går fritt (0 mm³). 28 fall med 1 del per ring, SCAD-jämförelsen ≤ 0,5 %. Inte provutskrivet. Test: `test_a_step_blocks_the_opening_until_the_strip_is_lifted`.
+
 ## Servettring med namnspår: kil i fickan, textrader, textlager, mjuk rundning och SCAD för MakerWorld — 2026-12-23 (rapport 20261223-194807)
 
 - Användarskriptet `~/.config/omacad/scripts/servettring_namnspar.py` (backup `.bak-rader`), ingen appkod.
