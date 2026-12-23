@@ -107,6 +107,7 @@ Kör aldrig tester på den riktiga skärmen (Björns regel, `~/.claude/CLAUDE.md
 - `push_hole` (*Fingerhål*, 14 mm brett): åttkantigt hål i väggen bakom remsan, för att trycka ut den inifrån.
 - Den nedre listen lutar in mot väggen precis som den övre (`floor_z`). Remsans ändar står på plana klackar dolda bakom ramens sidor.
 - Borttaget: `open_side`, `lock`, `lip_height`. Gamla remsor passar inte.
+- SCAD-färger: `colour_scheme` står på *My own colours*. Med *Motif colours* som standard gjorde färgväljarna ingenting när ett motiv var valt. `coloured_edges` slår på egen färg uppe och nere.
 - Kontroll: böjsimulering i 2D (elastisk remsa mot ringens snitt): ca 2 mm utböjning och ca 1 % töjning med 0,4 mm remsa och 1,1 mm grepp; 0,6 mm remsa ca 1,5–2 %. 28 fall med 1 del per ring och 0 mm³ överlapp. SCAD: ringen lika, högst 0,5 % skillnad i någon del. Inte provutskrivet. Test: `test_the_strip_is_caught_in_closed_pockets`.
 
 ## Servettring med namnspår: kil i fickan, textrader, textlager, mjuk rundning och SCAD för MakerWorld — 2026-12-23 (rapport 20261223-194807)
