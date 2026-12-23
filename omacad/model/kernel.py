@@ -69,6 +69,21 @@ class RenderMesh:
     _display: Optional[dict] = field(default=None, repr=False)
     _patch_display: dict = field(default_factory=dict, repr=False)
     mesh_id: int = field(default_factory=lambda: next(_mesh_id_counter), repr=False)
+    color_ranges: Optional[list] = field(default=None, repr=False)   # [(first vertex, count, rgb)]: a coloured preview
+
+    @staticmethod
+    def merged(parts) -> "RenderMesh":
+        """One mesh of [(mesh, rgb)] that remembers which vertices have which colour (`color_ranges`)."""
+        ranges, first = [], 0
+        for mesh, rgb in parts:
+            ranges.append((first, len(mesh.vertices), tuple(rgb[:3])))
+            first += len(mesh.vertices)
+        meshes = [mesh for mesh, _ in parts]
+        low = np.min([m.bounds_min for m in meshes], axis=0)
+        high = np.max([m.bounds_max for m in meshes], axis=0)
+        return RenderMesh(vertices=np.vstack([m.vertices for m in meshes]), normals=np.vstack([m.normals for m in meshes]),
+                          sharp_lines=np.vstack([m.sharp_lines for m in meshes]), bounds_min=low, bounds_max=high,
+                          center=(low + high) * 0.5, color_ranges=ranges)
 
     def drawn_edges(self, tangent: bool) -> np.ndarray:
         """Edge lines to draw: the sharp lines (+ tangent lines when shown) without the stray bits a boolean or a

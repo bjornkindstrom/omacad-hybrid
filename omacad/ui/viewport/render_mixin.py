@@ -193,10 +193,16 @@ class RenderGLMixin:
         GL.glUseProgram(prog)
         GL.glUniformMatrix4fv(GL.glGetUniformLocation(prog, "u_mvp"), 1, GL.GL_TRUE, mvp.flatten())
         loc_col = GL.glGetUniformLocation(prog, "u_color")
-        GL.glDepthMask(GL.GL_FALSE)
+        opacity, edge_rgba, edge_px = preview_style()
+        ranges = getattr(mesh, "color_ranges", None)
+        if ranges:          # a script's own colours: opaque, with thin dark edges, so text and patterns can be read
+            opacity, edge_rgba, edge_px = 1.0, (0.08, 0.09, 0.11, 0.55), 1.0
+            GL.glEnable(GL.GL_POLYGON_OFFSET_FILL)
+            GL.glPolygonOffset(1.0, 1.0)
+        else:
+            GL.glDepthMask(GL.GL_FALSE)
         if inside:
             GL.glDisable(GL.GL_DEPTH_TEST)
-        opacity, edge_rgba, edge_px = preview_style()
         GL.glUniform4f(loc_col, r, g, b, min(0.92, opacity + 0.08) if inside else opacity)
         if lit:      # shaded like a body (tinted, see-through), so the preview reads as a solid, not a flat blob
             az, el = math.radians(getattr(self, "azimuth", 0.0)), math.radians(getattr(self, "elevation", 0.0))
@@ -204,7 +210,10 @@ class RenderGLMixin:
                            math.cos(el) * math.sin(az), -math.cos(el) * math.cos(az), math.sin(el))
         if entry is not None:
             GL.glBindVertexArray(entry["vao_solid"])
-            GL.glDrawArrays(GL.GL_TRIANGLES, 0, entry["vert_count"])
+            for first, count, rgb in ranges or [(0, entry["vert_count"], (r, g, b))]:
+                if ranges:
+                    GL.glUniform4f(loc_col, *rgb, opacity)
+                GL.glDrawArrays(GL.GL_TRIANGLES, first, count)
             GL.glBindVertexArray(0)
         elif lit:
             self.draw_buffer_arrays(GL.GL_TRIANGLES, GL.glGetAttribLocation(prog, "in_pos"), mesh.vertices,
@@ -212,6 +221,8 @@ class RenderGLMixin:
         else:
             self.draw_buffer_arrays(GL.GL_TRIANGLES, GL.glGetAttribLocation(prog, "in_pos"), mesh.vertices)
         GL.glDepthMask(GL.GL_TRUE)
+        if ranges:
+            GL.glDisable(GL.GL_POLYGON_OFFSET_FILL)
         GL.glUseProgram(0)
         if len(mesh.sharp_lines) > 0:
             if entry is None or not self._draw_cached_thick_edges(mvp, entry, mesh.sharp_lines, edge_rgba, edge_px):

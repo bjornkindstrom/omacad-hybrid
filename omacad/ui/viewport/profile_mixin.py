@@ -6,10 +6,11 @@ import numpy as np
 import manifold3d as m3d
 from PySide6.QtCore import QObject, Qt, Signal
 from omacad import applog
-from omacad.model.kernel import CadKernel
+from omacad.model.kernel import CadKernel, RenderMesh
 from omacad.model.timeline import profile_cross_section
 from omacad.ui.math3d import ray_from_screen, ray_plane_intersect
 
+PREVIEW_COLOR = (0.30, 0.65, 0.95)  # a new solid without a colour of its own
 PREVIEW_SMOOTH_TRIANGLES = 60000    # above this, smooth normals take over a second per preview: shade it flat until OK
 ASYNC_PREVIEW_TRIANGLES = 30000     # a preview this big has its mesh read on a worker thread (see set_preview)
 
@@ -63,19 +64,24 @@ class ProfileMixin:
             self.flash_sketch_id = sketch_id
             self.update()
     def set_preview(self, manifold: Optional[m3d.Manifold], operation: str = "new_body", extra=None, extra_op: str = "join",
-                    min_thickness: float = 0.0):
+                    min_thickness: float = 0.0, colored=None):
         """Shows a translucent preview solid (None clears it). `extra` is a second solid in another colour
         (a pattern both adds and removes material). Under a section view only the kept side is shown, like the bodies.
-        Material thinner than `min_thickness` is not drawn (the skins in the difference between two states)."""
+        Material thinner than `min_thickness` is not drawn (the skins in the difference between two states).
+        `colored` ([(solid, rgb or None)], together the same shape as `manifold`) shows it opaque in its own colours."""
         manifold, extra = self.section_trim(manifold), self.section_trim(extra)
         # previews are lit with their flat per-triangle normals (free); smooth normals took 3-4 s at 100k triangles
         mesh = lambda solid: CadKernel.extract_render_mesh(solid, min_thickness=min_thickness, smooth=False)
         manifold = None if manifold is None or manifold.is_empty() else manifold
         extra = None if extra is None or extra.is_empty() else extra
+        parts = [(s, rgb or PREVIEW_COLOR) for s, rgb in ((self.section_trim(s), rgb) for s, rgb in colored or ())
+                 if not s.is_empty()] if manifold is not None else []
         self._preview_generation = getattr(self, "_preview_generation", 0) + 1     # anything still on its way is stale
 
         def build():
-            return (mesh(manifold) if manifold is not None else None,
+            main = RenderMesh.merged([(mesh(s), rgb) for s, rgb in parts]) if parts else (
+                mesh(manifold) if manifold is not None else None)
+            return (main,
                     (mesh(extra), extra_op) if extra is not None else None, operation)
 
         # The boolean behind a preview holds the GIL, so it is evaluated here (num_tri); reading its mesh is numpy work

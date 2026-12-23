@@ -1,4 +1,10 @@
-# Hybrid-experiment — 0.9.9.80.290
+# Hybrid-experiment — 0.9.9.80.291
+
+## 0.9.9.80.291 - 2026-12-23
+
+### Changed
+- **Script preview in real colours**: the live preview of a script that gives its bodies colours is now drawn opaque in those colours with thin edges, so flush text and patterns can be read before pressing Run. Scripts without colours keep the see-through blue preview.
+- **Script preview waits while you type**: in a text field (names, labels) the preview is redrawn 1.2 s after the last key instead of 0.15 s, so typing no longer stalls. Other values wait as long as the script's last preview took (0.15 to 1.2 s).
 
 ## 0.9.9.80.290 - 2026-12-20
 

@@ -1,14 +1,19 @@
 """Scripts in the main window: Scripts… (Shift+S), New Script with AI…, Open Scripts Folder, and running a script."""
+import time
 from pathlib import Path
 from typing import Optional
 
 from PySide6.QtCore import QTimer
-from PySide6.QtWidgets import QApplication, QMessageBox
+from PySide6.QtWidgets import QApplication, QLineEdit, QMessageBox
 
 from omacad import applog
 
 
 class ScriptPromptsMixin:
+    # The preview runs in the window's own thread, so nothing can be typed while it works: wait until the typing stops.
+    PREVIEW_DELAY_MS = 150          # after a click, a choice or a step in a number
+    PREVIEW_TYPING_MS = 1200        # after the last key in a text field
+    PREVIEW_SLOW_MAX_MS = 1200      # a slow script waits as long as its last preview took, at most this
 
     # ---- folder and watcher ---------------------------------------------------------------------------------------
     def scripts_folder(self) -> Path:
@@ -103,7 +108,7 @@ class ScriptPromptsMixin:
     def rename_user_script(self, path, new_name: Optional[str] = None) -> bool:
         """Rename… (right-click in a menu or in Scripts): sets the name the menus show; the file stays. A script the user
         trusted stays trusted (only its NAME line changed, by Omacad)."""
-        from PySide6.QtWidgets import QInputDialog, QLineEdit
+        from PySide6.QtWidgets import QInputDialog
         from omacad.scripting.folder import is_trusted, rename_script, trust
         from omacad.scripting.loader import read_info
         from omacad.ui.settings import get_settings
@@ -219,7 +224,7 @@ class ScriptPromptsMixin:
         """Live preview while the values are set: the script runs on a private document after each change."""
         from omacad.scripting.runner import ScriptRunError, preview_run
 
-        done = []
+        done, took = [], [0.0]
         dlg.finished.connect(lambda *_: done.append(True))
 
         def refresh():
@@ -229,8 +234,10 @@ class ScriptPromptsMixin:
                 values, name = dlg.values(), dlg.name()
             except RuntimeError:         # the panel is already closed
                 return
+            colored, start = [], time.monotonic()
             try:
                 solid, res = preview_run(path, values, name, changed=getattr(dlg, "last_changed", None))
+                colored = res.colored
                 dlg.lbl_problem.setText("" if solid is not None else "Preview: the script makes nothing new.")
                 if res.adjusted:
                     dlg.set_values(res.adjusted)
@@ -244,10 +251,20 @@ class ScriptPromptsMixin:
             except Exception as e:      # never let a preview break the panel
                 solid = None
                 dlg.lbl_problem.setText(f"Preview: {e}")
-            self.viewport.set_preview(solid)
+            self.viewport.set_preview(solid, colored=colored if solid is not None else None)
             self.viewport.update()
+            took[0] = (time.monotonic() - start) * 1000
 
-        self._connect_debounced_preview(dlg, refresh, interval_ms=150)
+        timer = self._connect_debounced_preview(dlg, refresh, interval_ms=self.PREVIEW_DELAY_MS)
+
+        def wait():
+            field = dlg.fields.get(dlg.last_changed)
+            if field is not None and isinstance(field[1], QLineEdit):
+                delay = self.PREVIEW_TYPING_MS
+            else:
+                delay = min(max(self.PREVIEW_DELAY_MS, took[0]), self.PREVIEW_SLOW_MAX_MS)
+            timer.start(int(delay))         # restarted by every change
+        dlg.changed.connect(wait)
         QTimer.singleShot(0, dlg, refresh)      # dropped if the panel is gone first
 
     def _show_script_error(self, name: str, path: Path, report: str, short: str) -> None:

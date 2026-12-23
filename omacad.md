@@ -99,6 +99,38 @@ Kör aldrig tester på den riktiga skärmen (Björns regel, `~/.claude/CLAUDE.md
 
 # Dagbok (senaste först)
 
+## Skriptens förhandsvisning väntar medan man skriver — 2026-12-23 (0.9.9.80.291, Björn)
+
+- **Orsak**: förhandsvisningen körs i fönstrets tråd och startade 150 ms efter varje tangent; för servettringen låste den fältet i 1–3 s.
+- **Lösning**: `_script_preview` startar om timern vid varje ändring: 1,2 s i textfält, annars lika länge som förra förhandsvisningen tog (0,15–1,2 s). Körningen är fortfarande i samma tråd.
+- Test: `tests/test_script_preview_delay.py`.
+
+## Servettringens remsa låses med slits och tapp — 2026-12-23 (användarskript, Björn)
+
+- `servettring_namnspar.py`: snäppkanten (`latch`) ersatt av `lock` (0,4 mm). Tapp på ramens baksida på öppna sidan, ramp åt öppningen, brant sida inåt, 45° undersida. Slits 1,6 × 5 mm i remsans ände, dold bakom ramen.
+- Lossas genom att remsan trycks mot väggen: 0,35 mm djup ficka i väggen (`dip`) ger plats, minst 0,45 mm vägg kvar. Tappen kortas annars.
+- Ramens sidor 3,0 → 4,6 mm och `HOLD` 1,5 → 1,0. Remsan blev 40,9 mm (var 36,7), så gamla remsor och ringar passar inte ihop med nya.
+- Kontrollerat i snitt: utfjädrad remsa tar emot tappen, nedtryckt går den fri. Ej provutskrivet. Backup: `.bak-slits`.
+
+## Skriptens förhandsvisning i riktiga färger — 2026-12-23 (0.9.9.80.291, Björn)
+
+- **Orsak**: `preview_run` slog ihop alla kroppar till en och `_render_preview_mesh` ritade den genomskinligt blå, så infälld text och mönster syntes inte.
+- **Lösning**: `RunResult.colored` = [(solid, rgb)] grupperat per färg när någon kropp har färg. `set_preview(colored=)` slår ihop dem till ett nät med `RenderMesh.color_ranges` (gränser, cache och bakgrundstråd som förut), som ritas täckande med tunna mörka kanter. Skript utan färger ser ut som förut.
+- `servettring_namnspar.py`: i utskriftsläget visar förhandsvisningen (`ctx.preview`) även monterade ringar till höger; Run ger bara utskriftsdelarna. Isatta remsan byggs som ett nät av plana fält med fickor (`curved`).
+- **Fälla**: två delar som ligger kant i kant i samma kropp ger 180°-kanter i skarven, och `EDGE_DEPTH_BIAS` drar fram dem genom 0,2 mm material som skräplinjer.
+- Test: `tests/test_script_preview_colors.py` (volym per färg, färgade pixlar). `tests/test_preview_over_section_cap.py` faller under xvfb (11842 < 21435 röda pixlar), likadant utan ändringen.
+
+## Servettring med namnspår: framsidan nedåt, motiv, egen SVG och färger — 2026-12-23 (Björn)
+
+- Bara användarskriptet `~/.config/omacad/scripts/servettring_namnspar.py` (backup `.bak-motiv`), ingen appkod. Snäppkanten och de dolda ändarna är oförändrade.
+- **Önskemål**: texten mot plattan, motiv (jul, nyår, fest, kalas) invävda med namnet, egen SVG, flera färger i remsan och egen färg överst och nederst på ringen.
+- **Lösning**:
+  - `face_down` vrider remsan 180° (ingen spegling), text och motiv ligger i första lagret (z 0–0,2).
+  - `_artwork` ger text, motivfärg 1 och 2 utan överlapp. `layout`: *Invävt* (motiv på sidorna, girlang bakom namnet, små figurer i luckorna), *På sidorna*, *Före namnet*. Allt smalare än 0,45 mm tas bort (`_printable`).
+  - `svg`: sökväg eller del av filnamn (Downloads, Pictures, Desktop, skriptmappen). `_svg` ritar filen med QtSvg i 500 px och läser av den, så linjer och grupper följer med; mörkt = motivfärg 1, ljust = 2, vitt = remsans färg. Tunna linjer görs bredare.
+  - `edge_colour`/`edge_h` delar ringen med plana snitt, alltså två färgbyten per ring. Snabbknapparna för temana ger högst fyra filament.
+- Kontroll: 28 fall med 1 del per ring och ≤ 0,02 mm³ överlapp, 3MF-export av alla fyra teman (4 filamentplatser), `--check-script` och panelregeln OK. Inte provutskrivet.
+
 ## Servettring med namnspår: remsans ändar dolda, snäppkant i öppningen — 2026-12-23 (rapport 20261223-173005)
 
 - Bara användarskriptet `~/.config/omacad/scripts/servettring_namnspar.py` (backup `.bak-snapp`), ingen appkod.
