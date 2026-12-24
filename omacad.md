@@ -99,6 +99,14 @@ Kör aldrig tester på den riktiga skärmen (Björns regel, `~/.claude/CLAUDE.md
 
 # Dagbok (senaste först)
 
+## Servettring med namnspår: ramen lutar rakt ned mot ringen — 2026-12-24 (rapport 20261224-084435)
+
+- Användarskriptet `servettring_namnspar.py` (backup `.bak-ramlutning`), SCAD-mallen och generatorn, ingen appkod.
+- **Orsak**: ramens rundning mot ringen var fast 1 mm (`ROUND`). Med 4,6 mm breda sidor (Björns mått) stod resten kvar i full höjd som en klump utanför fickan.
+- **Lösning**: `shoulder` rundar framsidan runt fickans yttre hörn med radien `lip`, så godset där är lika tjockt som ramen. Sedan går den rakt ned till väggen vid ramens ytterkant. `ROUND` är borttagen. På smala ramar (2,6 mm) finns ingen plats för lutningen och rundningen slutar rakt mot väggen.
+- *Ramens sidor* har nu standard 4,6 mm (var 2,6), även i SCAD-filen, så att lutningen kommer med. Remsa, grepp och ficka är oförändrade, så utskrivna remsor passar.
+- Kontroll: 16 fall mot OpenSCAD 2026.12.22, ringen lika i alla och högst 0,6 % skillnad i någon del. 0 mm³ överlapp mellan ring och remsa i tre rammått. `--check-script` OK. Inte provutskrivet. Test: `test_the_frame_slopes_straight_down_to_the_ring`.
+
 ## Servettring med namnspår: smalare, rundade ramsidor — 2026-12-24 (rapport 20261224-083407)
 
 - Användarskriptet `servettring_namnspar.py` (backup `.bak-smalram`), SCAD-mallen och generatorn, ingen appkod.

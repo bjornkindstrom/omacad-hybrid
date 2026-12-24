@@ -126,13 +126,31 @@ def test_the_frame_follows_the_beads_rounding():
 
 
 def test_the_frame_sides_are_slim_and_rounded():
-    """Report 20261224-083407: 3.2 mm wide sides with hard edges. Now 2.6 mm, falling smoothly to the wall."""
-    ring = area(bodies(view="Bara ringen", push_hole=0)["Servettring namnspår"], 9.0)
+    """Report 20261224-083407: 3.2 mm wide sides with hard edges. At 2.6 mm they fall smoothly to the wall."""
+    ring = area(bodies(view="Bara ringen", push_hole=0, bar=2.6)["Servettring namnspår"], 9.0)
     s = curve(0.3)[1]                            # the sides are measured in the middle of the slot
     width = []
     for d in (0.1, 0.5, 0.9, 1.3):
         on = np.abs(s[shapely.contains(ring, curve(d)[0]) & (s > 0)])
         width.append(on.max() - 17)
     assert width[0] == pytest.approx(2.6, abs=0.1)
-    assert width == sorted(width, reverse=True) and width[0] - width[-1] > 0.5       # rounded towards the ring
+    assert width == sorted(width, reverse=True) and width[0] - width[-1] > 0.4       # rounded towards the ring
     assert 17.2 < np.abs(s[shapely.contains(ring, curve(1.35)[0])]).min() < 17.6     # and towards the window
+
+
+@pytest.mark.parametrize("side", [1, -1])
+def test_the_frame_slopes_straight_down_to_the_ring(side):
+    """Report 20261224-084435: a lump stood out beyond the strip's pocket. From the pocket the front now falls in a
+    straight slope to the wall, equally on both sides, and it is never thinner than the frame around the pocket."""
+    ring = area(bodies(view="Bara ringen", push_hole=0)["Servettring namnspår"], 9.0)
+    s = side * curve(0.3)[1]
+    d = np.array([0.1, 0.4, 0.7, 1.0])
+    out = np.array([s[shapely.contains(ring, curve(x)[0])].max() - 17 for x in d])
+    assert out[0] == pytest.approx(4.3, abs=0.15)
+    assert np.diff(out) == pytest.approx(np.full(3, np.diff(out).mean()), abs=0.03)       # straight
+    assert np.diff(out).mean() / 0.3 < -1.3                                               # flatter than 40 degrees
+    for turn in np.radians([0, 20, 40, 60, 80]):                 # around the pocket's outer corner, from the front
+        for r, inside in ((0.76, True), (0.84, turn > 0.9)):       # the slope takes over at 30 degrees
+            points = curve(0.6 + r * np.cos(turn))[0]
+            at = np.abs(s - (17 + 1.2 + 2 * 0.3 + r * np.sin(turn))).argmin()
+            assert shapely.contains(ring, points[at]) == inside, (turn, r)
