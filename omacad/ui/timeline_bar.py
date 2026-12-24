@@ -355,15 +355,6 @@ class TimelineBar(QWidget):
                           (self.btn_next, "timeline_forward"), (self.btn_ff, "timeline_end")):
             btn.setIcon(theme.tool_icon(name, 16))
 
-    def find_step(self, index: int):
-        """Find in Timeline: scroll to that step and colour what it changed."""
-        item = self.nodes_layout.itemAt(index)
-        if item is None or item.widget() is None:
-            return
-        self.scroll_area.ensureWidgetVisible(item.widget())
-        if self._highlighted != index + 1:
-            self.on_node_clicked(index + 1)
-
     def _blocked(self) -> bool:
         """True (and says why) while a tool is open: rebuilding would swap the bodies it works on."""
         reason = self.busy_reason()

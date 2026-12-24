@@ -1,4 +1,10 @@
-# Hybrid-experiment — 0.9.9.80.293
+# Hybrid-experiment — 0.9.9.80.294
+
+## 0.9.9.80.294 - 2026-12-24
+
+### Changed
+- **Restarts itself on a new version** when run from source: after a commit that changes the app, your work, open sketch and camera are saved and restored. It waits while a tool or dialog is open. Turn it off in Settings (Saving & updates). Built versions are not affected.
+- Internal clean-up: each kind of step has its own edit function.
 
 ## 0.9.9.80.293 - 2026-12-24
 

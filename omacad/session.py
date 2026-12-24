@@ -1,6 +1,6 @@
 """Restart with a new version without losing work: the document, the sketch being edited and the camera are saved to a
 session file, the app starts again, and the new process puts everything back. `code_version` is what tells the running
-app that the code on disk has moved on (a new commit, e.g. from the agent that fixed a reported problem)."""
+app that its code has moved on (a commit that changes the app, e.g. from the agent that fixed a reported problem)."""
 import json
 import os
 import subprocess
@@ -15,15 +15,16 @@ RESUME_FLAG = "--resume"
 
 
 def code_version(root: Path) -> Optional[str]:
-    """The commit the source tree is at, or None when it is not a git checkout (an installed or built copy)."""
+    """What the app's own code is at the latest commit, or None when this is not a git checkout (a built copy).
+    Commits that only touch the diary, tests or scripts outside the app leave it the same."""
     if not (root / ".git").exists():
         return None
     try:
-        out = subprocess.run(["git", "rev-parse", "HEAD"], cwd=root, capture_output=True, text=True, timeout=5)
+        out = subprocess.run(["git", "rev-parse", "HEAD:omacad", "HEAD:app.py"], cwd=root, capture_output=True, text=True, timeout=5)
     except (OSError, subprocess.SubprocessError) as e:
         applog.log("session", f"git rev-parse failed: {e}")
         return None
-    return out.stdout.strip() or None
+    return out.stdout.strip() if out.returncode == 0 else None
 
 
 def save(doc, path: Optional[str], camera: dict, file: Path = SESSION_FILE) -> None:

@@ -51,7 +51,7 @@ Ett native parametriskt 3D-CAD för Omarchy Linux (Python 3.14, PySide6/Qt6 + Op
 Användaren trycker **F10 / "Report problem"** (F9 hör till Omarchy) i appen. `omacad/feedback.py` skriver en mapp i `.state/data/feedback/<tid>/` med skärmbilder, `document.omacad` + `document.json`, `report.json`, `log.txt` och `PROMPT.md`, och startar Omarchys standardagent via `omarchy agent prompt`. Gör så: titta på bilderna, reproducera från dokumentet, hitta rotorsaken, rätta, lägg ett regressionstest i `tests/`, kör testerna, skriv i lösningsloggen, commita.
 
 ## Omstart på ny version
-`omacad/session.py` + `MainWindow.start_restart_watch/restart_app/restore_session`: appen jämför `git rev-parse HEAD` var 3:e sekund; ny commit => sparar dokument, öppen skiss och kamera i `.state/data/session.json`, startar `app.py --resume` och stänger sig. Efter en rättning (commit) startar alltså appen om av sig själv, så **commita först när testerna är gröna**. Inställningen `auto_restart` stänger av det.
+`omacad/session.py` + `MainWindow.start_restart_watch/restart_app/restore_session` (startas i `app.py`, inte i byggda versioner): appen jämför var 3:e sekund git-hashen för `omacad/` och `app.py` i HEAD; ändrad appkod => sparar dokument, öppen skiss och kamera i `.state/data/session.json`, startar `app.py --resume` och stänger sig. Dagboks- och testcommits startar inte om. Väntar medan ett verktyg eller en dialog är öppen. **Commita först när testerna är gröna**. Inställningen `auto_restart` stänger av det.
 
 ## Kodkarta
 | Modul | Ansvar |
@@ -107,6 +107,12 @@ Kör aldrig tester på den riktiga skärmen (Björns regel, `~/.claude/CLAUDE.md
 - Standardväggen är kvar på 0,9 mm i Omacad (infällt 0,1 mm) och 1,2 mm i SCAD-filen. Remsornas mått är oförändrade, så utskrivna remsor passar.
 - `jamfor_scad.py` tar `0/3`, `1/3`, `2/3` för att köra delar samtidigt.
 - Kontroll: 16 fall med 1 del per ring och 0 mm³ överlapp; enda överhänget är fingerhålets brygga. Ringen är lika i alla 19 fall mot OpenSCAD 2026.12.22. Panelregeln och `--check-script` OK. Inte provutskrivet. Test: `test_the_strip_is_sunk_into_the_wall`.
+
+## Automatisk omstart tillbaka, `_edit_feature` uppdelad — 2026-12-24 (0.9.9.80.294, Björn)
+
+- `app.py` startar `start_restart_watch` igen (togs bort i 4b4d952). `session.code_version` = hash för `omacad/` + `app.py`, så dagbokscommits inte startar om appen; `_busy_reason()` hindrar omstart mitt i ett verktyg.
+- `omacad/ui/feature_edit.py`: 863 rader `if t == ...` blev en funktion per stegtyp i `EDITORS`; `can_edit` läser samma tabell. Grenarna är oförändrade (jämförda som syntaxträd).
+- `TimelineBar.find_step` borttagen (oanvänd dubblett). Menyvalet Find in Timeline går via `MainWindow.find_in_timeline` och finns kvar.
 
 ## Servettring med namnspår: ramen lutar rakt ned mot ringen — 2026-12-24 (rapport 20261224-084435)
 

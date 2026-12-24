@@ -467,7 +467,7 @@ class FileSessionMixin:
                 self.status_label.setText(f"Exported {body.name} to {filepath}")
 
     def start_restart_watch(self, interval_ms: int = 3000) -> None:
-        """When the source tree gets a new commit (the agent finished a fix), save everything and restart on it."""
+        """When a new commit changes the app (the agent finished a fix), save everything and restart on it."""
         from omacad import feedback, session
         self._code_root = feedback.repo_root()
         self._code_version = session.code_version(self._code_root)
@@ -483,13 +483,22 @@ class FileSessionMixin:
         from PySide6.QtWidgets import QApplication
         from omacad import session
         from omacad.ui.settings import get_settings
-        if not get_settings().get("auto_restart", True) or QApplication.activeModalWidget() is not None:
-            return                                  # never pull the app away under an open dialog
+        if (not get_settings().get("auto_restart", True) or QApplication.activeModalWidget() is not None
+                or self._busy_reason()):
+            return                                  # never pull the app away under an open dialog or tool
         version = session.code_version(self._code_root)
         if version and version != self._code_version:
             self._restart_timer.stop()
             self.status_label.setText("New version committed: saving your work and restarting ...")
-            QTimer.singleShot(1500, self.restart_app)
+            QTimer.singleShot(1500, self._restart_if_idle)
+
+    def _restart_if_idle(self) -> None:
+        """The announced restart, or back to watching when a tool or dialog was opened in the meantime."""
+        from PySide6.QtWidgets import QApplication
+        if busy.active() or QApplication.activeModalWidget() is not None or self._busy_reason():
+            self._restart_timer.start()
+        else:
+            self.restart_app()
 
     def restart_app(self) -> None:
         """Saves the session and starts a fresh process that resumes it, then closes this one."""

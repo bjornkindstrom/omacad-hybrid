@@ -131,6 +131,8 @@ def main():
     busy_dialog.install(window)     # here, not in MainWindow: tests call the model on the main thread
     window.viewport.ASYNC_PREVIEW = True    # big previews read their mesh on a worker thread (latest one wins)
     window.start_autosave()
+    if not getattr(sys, "frozen", False):
+        window.start_restart_watch()    # running from source: a new version is picked up by itself
     from omacad.ui.settings import get_settings
     if get_settings().get("brep_bodies"):
         from omacad.model import brep

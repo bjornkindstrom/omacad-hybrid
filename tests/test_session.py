@@ -28,12 +28,51 @@ def test_missing_or_broken_session_is_none(tmp_path):
     assert session.load(bad) is None
 
 
-def test_code_version_changes_on_commit(tmp_path):
-    def git(*a):
-        subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *a], cwd=tmp_path, check=True, capture_output=True)
+def test_code_version_follows_the_app_code_only(tmp_path):
+    def commit(file, text):
+        path = tmp_path / file
+        path.parent.mkdir(exist_ok=True)
+        path.write_text(text)
+        for a in (["add", file], ["commit", "-q", "-m", text]):
+            subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *a], cwd=tmp_path, check=True, capture_output=True)
     assert session.code_version(tmp_path) is None            # not a checkout
-    git("init", "-q")
-    git("commit", "-q", "--allow-empty", "-m", "one")
+    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True, capture_output=True)
+    commit("omacad/a.py", "one")
+    assert session.code_version(tmp_path) is None            # not Omacad's checkout
+    commit("app.py", "one")
     v1 = session.code_version(tmp_path)
-    git("commit", "-q", "--allow-empty", "-m", "two")
-    assert v1 and session.code_version(tmp_path) not in (None, v1)
+    commit("omacad.md", "diary")
+    assert v1 and session.code_version(tmp_path) == v1
+    commit("omacad/a.py", "two")
+    assert session.code_version(tmp_path) not in (None, v1)
+
+
+def test_restart_waits_for_an_open_tool(monkeypatch):
+    from PySide6.QtWidgets import QApplication
+    from omacad.ui.main_window import MainWindow
+    QApplication.instance() or QApplication([])
+    win = MainWindow()
+    versions, restarts, reason = ["v1"], [], [None]
+    monkeypatch.setattr(session, "code_version", lambda root: versions[-1])
+    monkeypatch.setattr(win, "restart_app", lambda: restarts.append(1))
+    monkeypatch.setattr(win, "_busy_reason", lambda: reason[0])
+    win.start_restart_watch(interval_ms=10 ** 6)
+    try:
+        win._check_code_version()
+        assert win._restart_timer.isActive()                 # same version: keeps watching
+        versions.append("v2")
+        reason[0] = "Finish the tool"
+        win._check_code_version()
+        assert win._restart_timer.isActive()                 # a tool is open: later
+        reason[0] = None
+        win._check_code_version()
+        assert not win._restart_timer.isActive()             # announced
+        reason[0] = "Finish the tool"
+        win._restart_if_idle()
+        assert win._restart_timer.isActive() and not restarts
+        reason[0] = None
+        win._restart_if_idle()
+        assert restarts == [1]
+    finally:
+        win._restart_timer.stop()
+        win.close()
