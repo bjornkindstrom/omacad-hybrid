@@ -1,10 +1,15 @@
 """Command search (S), Repeat Last (.), Look At (N), Isolate (Shift+I) and Select Other (O)."""
+import os
+
 import numpy as np
 import pytest
 from PySide6.QtCore import Qt
 from PySide6.QtTest import QTest
 
 from tests.test_press_pull_and_solid_bar_ui import escape, top_face, window     # noqa: F401
+
+# These read what OpenGL drew; CI runs the suite offscreen, without it.
+needs_gl = pytest.mark.skipif(os.environ.get("QT_QPA_PLATFORM") == "offscreen", reason="needs OpenGL")
 
 
 def search_box(w):
@@ -94,7 +99,8 @@ def test_isolate_makes_the_rest_faint_and_click_through(window):
     doc.select_body(None)
     doc.add_cylinder(3, 5)                                          # rebuilt and new bodies: only the old one stays faint
     assert [b.ghost for b in doc.bodies.values()] == [True, False, False]
-    vp.grabFramebuffer()
+    if os.environ.get("QT_QPA_PLATFORM") != "offscreen":            # drawing needs OpenGL
+        vp.grabFramebuffer()
     escape(vp)
     assert not vp.ghosted_body_ids and all(b.pickable for b in doc.bodies.values())
 
@@ -156,6 +162,7 @@ def test_select_other_away_from_the_model(window):
     assert "pointer" in window.status_label.text()
 
 
+@needs_gl
 def test_a_hidden_face_is_lit_through_the_model(window):
     vp = window.viewport
     vp.set_view("FRONT")

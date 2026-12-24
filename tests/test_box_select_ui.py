@@ -1,4 +1,6 @@
 """Box selection in the 3D view (Ctrl+drag or B), Undo History (Ctrl+H) and a status line the Browser never covers."""
+import os
+
 import numpy as np
 import pytest
 from PySide6.QtCore import QEvent, Qt
@@ -6,6 +8,9 @@ from PySide6.QtWidgets import QApplication, QMenu
 
 from omacad.ui.viewport.box_select_mixin import segments_touch
 from tests.test_press_pull_and_solid_bar_ui import click, escape, mouse, on_edge, window     # noqa: F401
+
+# These read what OpenGL drew; CI runs the suite offscreen, without it.
+needs_gl = pytest.mark.skipif(os.environ.get("QT_QPA_PLATFORM") == "offscreen", reason="needs OpenGL")
 
 CTRL = Qt.KeyboardModifier.ControlModifier
 
@@ -144,6 +149,7 @@ def test_undo_history_menu_goes_straight_there(window):
     assert len(doc.bodies) == 3
 
 
+@needs_gl
 def test_the_browser_never_covers_the_status_lines(window):
     vp = window.viewport
     for i in range(12):
@@ -159,6 +165,7 @@ def test_the_browser_never_covers_the_status_lines(window):
         assert rect.left() > panel.right() or rect.top() >= panel.bottom()
 
 
+@needs_gl
 def test_the_isolated_chip_can_be_clicked(window):
     vp, doc = window.viewport, window.doc
     doc.add_cylinder(3, 5)

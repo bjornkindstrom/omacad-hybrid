@@ -1,4 +1,6 @@
 """Hole > Made for fills in screw and insert measures; Select Similar takes all holes at once."""
+import os
+
 import numpy as np
 import pytest
 from PySide6.QtCore import Qt
@@ -7,6 +9,9 @@ from omacad.model.print_holes import hole_values
 from omacad.ui.dialogs import HoleDialog
 from omacad.ui.settings import get_settings
 from tests.test_press_pull_and_solid_bar_ui import click, on_edge, on_face, window     # noqa: F401  (fixture)
+
+# These read what OpenGL drew; CI runs the suite offscreen, without it.
+needs_gl = pytest.mark.skipif(os.environ.get("QT_QPA_PLATFORM") == "offscreen", reason="needs OpenGL")
 
 
 @pytest.fixture
@@ -108,6 +113,7 @@ def test_nothing_selected_says_so(window):
     assert window.viewport.show_similar_menu() is None and "first" in said[-1]
 
 
+@needs_gl
 def test_a_long_status_message_stays_clear_of_the_navigation_bar(window):
     vp = window.viewport
     nav = lambda: (vp.width() - 260) / 2.0
