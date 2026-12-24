@@ -109,3 +109,17 @@ def test_the_beads_are_mirror_images():
     ring = bodies(view="Bara ringen", push_hole=0, soft=0)["Servettring namnspår"]
     for z in (0.5, 1.5, 2.2, 2.7, 3.5):
         assert area(ring, z).area == pytest.approx(area(ring, 18 - z).area, rel=0.02), z      # + the hidden ledges
+
+
+def test_the_frame_follows_the_beads_rounding():
+    """Report 20261224-082438: the frame went straight up over the bead as a flat block with a hard edge. Its front
+    follows the bead's curve inwards and comes out again, at the top and at the bottom."""
+    ring = bodies(view="Bara ringen", push_hole=0)["Servettring namnspår"]
+    s = curve(0)[1]
+    frame = (np.abs(s) > 17.3) & (np.abs(s) < 19.9)
+    depth, base = 0.4 + 0.2 + 0.8, 0.4 + 0.2 + 0.8 - 0.27 * 2
+    for up, d in ((1.5, (depth + base) / 2), (2.0, base), (2.5, (depth + base) / 2), (3.0, depth), (9.0, depth)):
+        for z in (up, 18 - up):
+            solid = area(ring, z)
+            assert shapely.contains(solid, curve(d - 0.03)[0][frame]).all(), (z, d)
+            assert not shapely.contains(solid, curve(d + 0.03)[0][frame]).any(), (z, d)

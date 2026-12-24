@@ -99,6 +99,14 @@ Kör aldrig tester på den riktiga skärmen (Björns regel, `~/.claude/CLAUDE.md
 
 # Dagbok (senaste först)
 
+## Servettring med namnspår: ramen följer listens rundning — 2026-12-24 (rapport 20261224-082438)
+
+- Användarskriptet `servettring_namnspar.py` (backup `.bak-ramkant`) och SCAD-mallen, ingen appkod.
+- **Orsak**: ramens sidor var ett rakt block ända upp till listens krön. De täckte listens rundning med en platt klack med hård kant.
+- **Lösning**: framsidan (`cove`) följer listens kurva inåt och går lika mjukt ut igen, uppe och nere. Över listen ligger den 0,02 mm innanför ytan. `NECK` (0,25 mm) är minsta tjocklek mellan rundningens botten och fickan. Fasen mot fönstret (`mouth`) slutar i 45° vid fickans tak.
+- `loft` klarar nu snitt som inte är konvexa (även i SCAD).
+- Kontroll: 16 fall med 1 del per ring och 0 mm³ överlapp, inget överhäng brantare än 45°. SCAD-ringen är lika i alla 14 fall (OpenSCAD 2026.12.22). Inte provutskrivet. Test: `test_the_frame_follows_the_beads_rounding`.
+
 ## Snabbare ångra/gör om, SVD och skissprofiler — 2026-12-24 (0.9.9.80.292, Björn)
 
 - **Orsak**: ångra/gör om gick genom `Exporter.apply_dict`, som tömde alla checkpoints och byggde om hela historiken.
