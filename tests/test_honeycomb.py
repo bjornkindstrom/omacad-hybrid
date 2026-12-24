@@ -355,10 +355,10 @@ POT_P = dict(shape="voronoi", size=5.0, wall=1.5, margin=0.0, depth=1.0, through
 def pot():
     doc = Document()
     with open(DATA_DIR / "voronoi_pot.omacad", encoding="utf-8") as f:
-        Exporter.apply_dict(doc, json.load(f))
-    index, feat = next((i, f) for i, f in enumerate(doc.timeline.features) if f.feature_type == "honeycomb")
-    doc.timeline.marker_index = index
-    doc.timeline.recompute(doc)
+        data = json.load(f)
+    index = next(i for i, step in enumerate(data["timeline"]) if step["feature_type"] == "honeycomb")
+    Exporter.apply_dict(doc, {**data, "marker_index": index})       # built up to the cells, not with them and back again
+    feat = doc.timeline.features[index]
     return doc.bodies[feat.target_body_id].manifold, feat.faces[0]
 
 

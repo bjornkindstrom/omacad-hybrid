@@ -103,6 +103,13 @@ Kör aldrig tester på den riktiga skärmen (Björns regel, `~/.claude/CLAUDE.md
 
 # Dagbok (senaste först)
 
+## Snabbare testsvit (2026-12-24, ingen appkod)
+
+- **Orsak 1**: Manifold startar en tråd per kärna, så 12 xdist-processer blev ca 200 trådar. `conftest.cores_of_worker` ger varje testprocess egna kärnor (minst två). Tester på 8 s tog förut 2 minuter i sviten.
+- **Orsak 2**: fönster från färdiga testfiler levde kvar och fick ny stil vid varje temabyte. `close_windows_of_the_file` tar bort dem efter varje fil.
+- Krukans fixturer laddar med `marker_index` i stället för att bygga allt och backa. `test_sketch_keys_ui` väntar på att fönstret blir aktivt innan en menytangent trycks.
+- Samma tester och samma kontroller. Summan av delarna gick från 977 till 729 s, med 8 processer i stället för 12.
+
 ## Ramval i 3D och ångra-historik (0.9.9.80.303, 2026-12-24)
 
 - `viewport/box_select_mixin.py`: vänsterdrag är fortfarande rotation, så rutan ritas med Ctrl+drag eller efter `B`. Den använder skissens `_rubber`; utan öppen skiss avslutas den i `_box_release`, och en ruta som inte flyttats är ett vanligt klick.

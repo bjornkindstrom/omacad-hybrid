@@ -211,10 +211,10 @@ def pot():
     QApplication.instance() or QApplication([])
     doc = Document()
     with open(os.path.join(HERE, "data", "voronoi_pot.omacad"), encoding="utf-8") as f:
-        Exporter.apply_dict(doc, json.load(f))
-    index, feat = next((i, f) for i, f in enumerate(doc.timeline.features) if f.feature_type == "honeycomb")
-    doc.timeline.marker_index = index
-    doc.timeline.recompute(doc)
+        data = json.load(f)
+    index = next(i for i, step in enumerate(data["timeline"]) if step["feature_type"] == "honeycomb")
+    Exporter.apply_dict(doc, {**data, "marker_index": index})       # built up to the cells, not with them and back again
+    feat = doc.timeline.features[index]
     return doc.bodies[feat.target_body_id].manifold, feat.faces
 
 

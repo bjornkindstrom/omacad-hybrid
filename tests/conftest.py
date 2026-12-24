@@ -4,6 +4,19 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 
+def cores_of_worker(cores, worker: int, workers: int) -> list:
+    """The share of the processor cores one of several parallel test workers keeps to (at least two)."""
+    size = max(2, len(cores) // workers)
+    first = worker * size % len(cores)
+    return [cores[(first + i) % len(cores)] for i in range(min(size, len(cores)))]
+
+
+# Manifold starts one thread per core it may use. With a dozen pytest-xdist workers that was 200 threads on 16 cores,
+# and tests of 8 s took 2 minutes. Must come before manifold3d is imported.
+if os.environ.get("PYTEST_XDIST_WORKER", "").startswith("gw") and hasattr(os, "sched_setaffinity"):
+    os.sched_setaffinity(0, cores_of_worker(sorted(os.sched_getaffinity(0)), int(os.environ["PYTEST_XDIST_WORKER"][2:]),
+                                            int(os.environ.get("PYTEST_XDIST_WORKER_COUNT", "1"))))
+
 import pytest  # noqa: E402
 
 
@@ -65,6 +78,29 @@ def no_unanswered_message_box(monkeypatch):
         monkeypatch.setattr(QMessageBox, kind, refuse(kind))
     yield
     assert not opened, f"unexpected message box: {opened}"
+
+
+@pytest.fixture(autouse=True, scope="module")
+def close_windows_of_the_file():
+    """Delete the windows a test file opened when it is done. They stayed alive for the rest of the run, and every
+    theme switch in a later test restyled all of them: tests of 0.2 s took up to 2 minutes."""
+    widgets = sys.modules.get("PySide6.QtWidgets")
+    app = widgets.QApplication.instance() if widgets else None
+    before = list(app.topLevelWidgets()) if widgets and isinstance(app, widgets.QApplication) else []
+    yield
+    widgets = sys.modules.get("PySide6.QtWidgets")
+    app = widgets.QApplication.instance() if widgets else None
+    if widgets is None or not isinstance(app, widgets.QApplication):
+        return
+    from PySide6.QtCore import QEvent
+    from shiboken6 import isValid
+    for w in app.topLevelWidgets():
+        if isValid(w) and not any(w is b for b in before):
+            w.close()
+            if isValid(w):
+                w.deleteLater()
+    app.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+    app.processEvents()
 
 
 def pytest_sessionfinish(session, exitstatus):

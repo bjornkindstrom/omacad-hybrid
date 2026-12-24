@@ -27,6 +27,7 @@ def win():
 
 def _press(win, key, mods=Qt.KeyboardModifier.NoModifier):
     win.activateWindow()
+    assert QTest.qWaitForWindowActive(win, 5000)       # a menu shortcut only works in the active window
     win.viewport.setFocus()
     QApplication.processEvents()
     QTest.keyClick(win.viewport, key, mods)
