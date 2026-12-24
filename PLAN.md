@@ -168,6 +168,31 @@ För att garantera långsiktig stabilitet och förhindra tvetydigheter i kant- o
 - **Topologisk stabilitet (Persistent Naming):**
   - Entiteter får deterministiska ID:n baserade på sin geometriska historik så att funktioner som Fillet och Chamfer inte tappar referenser vid uppströmsändringar.
 
+## Del G – Lånat från andra appar (undersökt 2026-12-24)
+
+Förslag, inget är byggt än. Källor står i parentes.
+
+**Funktioner**
+1. Utskriftshål: M2–M5 för skruv eller värmeinsats i Hole, droppform på liggande hål, justerbara mått (Onshape-tillägg, Overhang Fixer). Se S4.
+2. Markera liknande: lika stora, parallella, samma ficka (Onshape Create Selection). Se S1.
+3. Split Body: tappar och laxstjärt. Läppkant med snäpp och spel finns redan (Bambu Studio Cut).
+4. Varianter: S/M/L i en lista och export av alla på en gång; parameteruppsättningar finns redan (Onshape Configurations). Se S7.
+5. Snäppfästen på utklickade punkter (Fusion Snap Fit).
+6. Levande urval sparade som regel (Onshape Query Variable).
+7. Smått: fas på undersidan mot elefantfot, Esc avbryter tunga beräkningar, Shift ger kvadrat, kvartssnitt med två plan.
+
+**Arbetssätt i gränssnittet**
+1. Zooma mot markören och rotera kring punkten under den. I dag: alltid mot vyns mitt.
+2. Klick på yta eller kant markerar den, med åtgärdsrad intill som i skissläget. I dag: klick tar hela kroppen (Shapr3D).
+3. Press Pull (`Q`): ett dragverktyg för profil, kant och yta (Fusion).
+4. Kommandosök vid markören, ersätter omvägen via hjälpfönstret (Fusion, `S`). Se S6.
+5. Repetera senaste kommandot (Fusion, uppåt i radialmenyn; Blender Shift+R).
+6. Välj annat: lista över det som ligger under markören (Fusion, Onshape `` ` ``).
+7. Isolera: allt annat blir genomskinligt (Onshape Shift+I).
+8. Rikta vyn mot yta med `N` (Onshape), fler tangenter för solider, egna tangenter i Settings.
+9. Klickbar ångra-historik (Blender Undo History).
+10. Ramval i 3D med riktning: helt inuti eller nuddar (Fusion).
+
 ## Arbetsregler
 
 - Fusions beteende undersöks *före* varje funktion byggs.
