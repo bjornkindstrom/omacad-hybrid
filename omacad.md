@@ -103,6 +103,13 @@ Kör aldrig tester på den riktiga skärmen (Björns regel, `~/.claude/CLAUDE.md
 
 # Dagbok (senaste först)
 
+## Servettring: fyra teman per namn — 2026-12-24 (Björn)
+
+- Nytt användarskript `servettring_fyra_teman.py`, ingen appkod. Bygger på en kopia av `servettring_namnspar.py`: ring, spår och remsans kontur är oförändrade, så ändras passformen i det ena ska det andra ändras likadant (testet jämför dem).
+- Varje namn får fyra remsor (Jul, Nyår, Fest, Kalas). `DESIGNS` ger varje tema en egen ordning av samma fyra färger (botten, text, motiv 1, motiv 2). Färg 1 är ringens guld, så allt ryms i fyra filamentplatser.
+- Standard: höjd 24, vägg 1,6, remsa 0,6 mm (Björns senaste mått) och 2 lager text, för ljust på mörk botten.
+- Kontroll: 1–6 namn, med hälsning, utan namn och med andra mått; ingen överlappning, fyra filament i 3MF. Inte provutskrivet. Test: `test_napkin_four_themes_script.py`.
+
 ## Print Check, Open in Slicer, Timeline Video, X-Ray, DXF och CI-hängningen — 2026-12-24 (0.9.9.80.296, Björn)
 
 - Björn bad om populära funktioner från nya CAD-program. Källor: Shapr3D 2026 (Slicer export, X-Ray), OwlCAD (print checks, DXF). Fusions "Find Under Constrained" fanns redan (*Find movable elements…*).
