@@ -99,6 +99,15 @@ Kör aldrig tester på den riktiga skärmen (Björns regel, `~/.claude/CLAUDE.md
 
 # Dagbok (senaste först)
 
+## Servettring med namnspår: remsan infälld i väggen — 2026-12-24 (rapport 20261224-085235 och 20261224-085432)
+
+- Användarskriptet `servettring_namnspar.py` (backup `.bak-infalld`), SCAD-mallen och generatorn, ingen appkod.
+- **Orsak**: hela spåret låg utanpå väggen, så ram och lister stack ut spalt + ram (1,6 mm med 0,6 mm remsa) hur tjock väggen än var.
+- **Lösning**: `sink` = vägg − `BACK` (0,8 mm, två linjer, alltid kvar bakom remsan), högst spaltens bredd. Ringens snitt är urtaget mellan fickornas bottnar (`section`), och listernas lutning fortsätter in till spårets botten. Utstick med 0,6 mm remsa: 1,2 mm vid 1,2 mm vägg och 0,8 mm vid 1,6 mm vägg (remsan i nivå med ringen). Ny snabbknapp *Infälld remsa* (vägg 1,6).
+- Standardväggen är kvar på 0,9 mm i Omacad (infällt 0,1 mm) och 1,2 mm i SCAD-filen. Remsornas mått är oförändrade, så utskrivna remsor passar.
+- `jamfor_scad.py` tar `0/3`, `1/3`, `2/3` för att köra delar samtidigt.
+- Kontroll: 16 fall med 1 del per ring och 0 mm³ överlapp; enda överhänget är fingerhålets brygga. Ringen är lika i alla 19 fall mot OpenSCAD 2026.12.22. Panelregeln och `--check-script` OK. Inte provutskrivet. Test: `test_the_strip_is_sunk_into_the_wall`.
+
 ## Servettring med namnspår: ramen lutar rakt ned mot ringen — 2026-12-24 (rapport 20261224-084435)
 
 - Användarskriptet `servettring_namnspar.py` (backup `.bak-ramlutning`), SCAD-mallen och generatorn, ingen appkod.

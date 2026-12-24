@@ -11,13 +11,14 @@ from omacad.model.document import Document
 from omacad.scripting.runner import run_script
 
 SCRIPT = Path.home() / ".config/omacad/scripts/servettring_namnspar.py"
+WALL = 0.8                       # no thicker than what is always left behind the strip, so the slot lies on the wall
 pytestmark = pytest.mark.skipif(not SCRIPT.exists(), reason="the user script is not installed")
 
 
 def bodies(**values):
     QApplication.instance() or QApplication([])          # the letters come from Qt
     doc = Document()
-    run_script(doc, SCRIPT, {"names": "EVA", **values})
+    run_script(doc, SCRIPT, {"names": "EVA", "wall": WALL, **values})
     return {b.name: b.manifold for b in doc.bodies.values()}
 
 
@@ -29,9 +30,9 @@ def area(manifold, z):
     return out
 
 
-def curve(d, u0=-180, u1=0):
+def curve(d, u0=-180, u1=0, wall=WALL):
     """Points along the front of the ring, d mm outside the wall, and the length along them from the middle."""
-    a, b, off = 19.5, 12.0, 0.9 + d
+    a, b, off = 19.5, 12.0, wall + d
     t = np.radians(np.linspace(u0, u1, 6001))
     n = np.hypot(np.cos(t) / a, np.sin(t) / b)
     x, y = a * np.cos(t) + off * np.cos(t) / a / n, b * np.sin(t) + off * np.sin(t) / b / n
@@ -154,3 +155,26 @@ def test_the_frame_slopes_straight_down_to_the_ring(side):
             points = curve(0.6 + r * np.cos(turn))[0]
             at = np.abs(s - (17 + 1.2 + 2 * 0.3 + r * np.sin(turn))).argmin()
             assert shapely.contains(ring, points[at]) == inside, (turn, r)
+
+
+@pytest.mark.parametrize("wall, sink", [(0.8, 0.0), (1.2, 0.4), (1.6, 0.8), (3.0, 0.8)])
+def test_the_strip_is_sunk_into_the_wall(wall, sink):
+    """Reports 20261224-085235 and -085432: the whole slot lay outside the wall, so the frame stood out 1.6 mm. It eats
+    into the wall down to 0.8 mm, and never deeper than the strip needs. Printed strips still fit."""
+    parts = bodies(view="Monterad", wall=wall, card_t=0.6, push_hole=0)
+    ring, strip = parts["Servettring namnspår monterad EVA"], parts["Textremsa EVA monterad"]
+    solid = area(ring, 9.0)
+
+    def on(d):
+        return shapely.contains(solid, curve(d, wall=wall)[0])
+    s = curve(0.4 - sink, wall=wall)[1]          # the middle of the slot
+    window, beside, away = np.abs(s) < 16.5, (np.abs(s) > 17.7) & (np.abs(s) < 18.7), np.abs(s) > 24
+    assert on(-sink - 0.03)[window].all() and not on(-sink + 0.03)[window].any()
+    assert on(1.6 - sink - 0.03)[beside].all() and not on(1.6 - sink + 0.03)[beside].any()
+    assert on(-0.03)[away].all() and not on(0.03)[away].any()
+    outer = 12 + wall + 1.6 - sink               # the beads stand out just as far as the frame
+    assert ring.bounding_box()[1] == pytest.approx(-outer, abs=0.01)
+    assert len(ring.decompose()) == 1
+    assert (ring ^ strip).volume() < 1e-3
+    x0, y0, z0, x1, y1, z1 = bodies(view="Bara remsor", wall=wall, card_t=0.6)["Textremsa EVA"].bounding_box()
+    assert (x1 - x0, y1 - y0) == pytest.approx((37.0, 11.41), abs=0.1)
