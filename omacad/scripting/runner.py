@@ -23,7 +23,7 @@ class RunResult:
     values: Dict[str, Any] = field(default_factory=dict)
     adjusted: Dict[str, Any] = field(default_factory=dict)   # values the script changed with ctx.adjust()
     notes: List[str] = field(default_factory=list)           # why it changed them
-    colored: List[Any] = field(default_factory=list)         # preview_run: [(solid, rgb or None)] if any body has a colour
+    colored: List[Any] = field(default_factory=list)         # preview_run: [(body's solid, rgb or None)] if any has a colour
 
 
 class ScriptRunError(Exception):
@@ -123,11 +123,10 @@ def preview_run(path, values: Optional[Dict[str, Any]] = None, name: Optional[st
     bodies = [b for b in doc.bodies.values() if b.manifold is not None and not b.manifold.is_empty()]
     parts = [b.manifold for b in bodies]
     if any(b.body_id in doc.body_colors for b in bodies):
-        by_color: Dict[Any, list] = {}
-        for b in bodies:
-            rgb = doc.body_colors.get(b.body_id)
-            by_color.setdefault(tuple(rgb[:3]) if rgb else None, []).append(b.manifold)
-        res.colored = [(m3d.Manifold.compose(solids), rgb) for rgb, solids in by_color.items()]
+        rgbs = [doc.body_colors.get(b.body_id) for b in bodies]
+        res.colored = [(b.manifold, tuple(rgb[:3]) if rgb else None) for b, rgb in zip(bodies, rgbs)]
+        res.colored.sort(key=lambda part: part[1] or ())        # one run of triangles per colour to draw
+    # composed only when somebody reads it (Manifold is lazy); the coloured preview never does, which saves over a second
     return (m3d.Manifold.compose(parts) if parts else None), res
 
 

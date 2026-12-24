@@ -103,6 +103,13 @@ Kör aldrig tester på den riktiga skärmen (Björns regel, `~/.claude/CLAUDE.md
 
 # Dagbok (senaste först)
 
+## Snabbare förhandsvisning av skript — 2026-12-24 (0.9.9.80.298)
+
+- **Orsak till väntan**: `preview_run` slog ihop alla kroppar till en solid två gånger bara för att visas (1,2 s + 0,4 s vid 500 000 trianglar), och varje `ctx.solid` gick via listor, ombyggd Manifold och `object_history.sync`.
+- **Lösning**: med `preview=True` lägger `ctx.solid` in solidens egen form (`Document.add_preview_solid`), och `ctx.group`/namn rör inte webbläsarträdet. `res.colored` har en rad per kropp (sorterad på färg), och `set_preview(colored=...)` läser aldrig den hopslagna soliden.
+- Skript kan själva förenkla med `getattr(ctx, "preview", False)`. `servettring_fyra_teman.py` ritar då ringens rundningar grövre; den färdiga körningen är oförändrad. Dess böjda remsor byggs nu med numpy/shapely i stället för Python-slingor (samma volym, yta och mått).
+- Mätt på servettskriptet (skript + nät): 4,5 → 1,5 s för ett namn, 13,3 → 3,2 s för tre, 0,4 s med bara en sorts remsa (nytt val **Remsor**). Övriga 42 skript ger samma former som före.
+
 ## Färger i 3MF — 2026-12-24 (0.9.9.80.297, Björn)
 
 - Har någon kropp färg skrivs färgerna som `basematerials` med `pid`/`pindex` per mesh. Bambu Studio 2.9 öppnar då sin färgmatchning ("Complete All" lägger till saknade filament) och varje del får ett helt filament.

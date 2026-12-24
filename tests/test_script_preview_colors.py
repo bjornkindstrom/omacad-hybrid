@@ -64,3 +64,43 @@ def test_colored_preview_mesh_and_pixels(script):
         assert vp.preview_mesh.color_ranges is None
     finally:
         win.close()
+
+
+def test_preview_uses_the_solids_as_they_are_and_never_joins_coloured_ones(script):
+    """Joining every solid only to show them took longer than many scripts; so did copying each mesh to lists."""
+    from omacad.ui.viewport.profile_mixin import ProfileMixin
+
+    class View(ProfileMixin):
+        section_trim = staticmethod(lambda solid: solid)
+        update = staticmethod(lambda: None)
+
+    class Unread:                       # any use of the joined solid fails
+        def __getattr__(self, name):
+            raise AssertionError(f"the joined solid was read: {name}")
+    _, res = preview_run(script)
+    view = View()
+    view.set_preview(Unread(), colored=res.colored)
+    assert np.allclose(view.preview_mesh.bounds_max, (27, 20, 2))
+    view.set_preview(None, colored=None)
+    assert view.preview_mesh is None
+
+
+def test_preview_gives_the_same_shape_as_the_run(tmp_path):
+    from omacad.model.document import Document
+    from omacad.scripting.runner import run_script
+    path = tmp_path / "moved.py"
+    path.write_text('''
+NAME = "Moved"
+def run(ctx, params):
+    import manifold3d as m3d
+    a = ctx.solid(m3d.Manifold.cube((10, 10, 2)), "a", color=(1, 0, 0))
+    b = ctx.solid(m3d.Manifold.sphere(4, 32).translate((20, 0, 0)), "b", color=(1, 0, 0))
+    ctx.group("both", [a, b])
+    ctx.move(a, dx=5)
+''')
+    doc = Document()
+    run_script(doc, path)
+    solid, res = preview_run(path)
+    assert solid.volume() == pytest.approx(sum(b.manifold.volume() for b in doc.bodies.values()))
+    boxes = sorted(b.manifold.bounding_box() for b in doc.bodies.values())
+    assert np.allclose(sorted(s.bounding_box() for s, _ in res.colored), boxes)

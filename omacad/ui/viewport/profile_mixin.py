@@ -68,14 +68,16 @@ class ProfileMixin:
         """Shows a translucent preview solid (None clears it). `extra` is a second solid in another colour
         (a pattern both adds and removes material). Under a section view only the kept side is shown, like the bodies.
         Material thinner than `min_thickness` is not drawn (the skins in the difference between two states).
-        `colored` ([(solid, rgb or None)], together the same shape as `manifold`) shows it opaque in its own colours."""
-        manifold, extra = self.section_trim(manifold), self.section_trim(extra)
+        `colored` ([(solid, rgb or None)], together the same shape as `manifold`) shows it opaque in its own colours;
+        `manifold` itself is then never evaluated."""
+        colored = colored if manifold is not None else None
+        manifold, extra = None if colored else self.section_trim(manifold), self.section_trim(extra)
         # previews are lit with their flat per-triangle normals (free); smooth normals took 3-4 s at 100k triangles
         mesh = lambda solid: CadKernel.extract_render_mesh(solid, min_thickness=min_thickness, smooth=False)
         manifold = None if manifold is None or manifold.is_empty() else manifold
         extra = None if extra is None or extra.is_empty() else extra
         parts = [(s, rgb or PREVIEW_COLOR) for s, rgb in ((self.section_trim(s), rgb) for s, rgb in colored or ())
-                 if not s.is_empty()] if manifold is not None else []
+                 if not s.is_empty()]
         self._preview_generation = getattr(self, "_preview_generation", 0) + 1     # anything still on its way is stale
 
         def build():
@@ -86,7 +88,7 @@ class ProfileMixin:
 
         # The boolean behind a preview holds the GIL, so it is evaluated here (num_tri); reading its mesh is numpy work
         # that lets the GUI thread run, so a big one goes to the worker and the old preview stays until it is ready.
-        size = sum(s.num_tri() for s in (manifold, extra) if s is not None)
+        size = sum(s.num_tri() for s in (manifold, extra, *(s for s, _ in parts)) if s is not None)
         if getattr(self, "ASYNC_PREVIEW", False) and size > ASYNC_PREVIEW_TRIANGLES:
             self._preview_worker().submit((self._preview_generation, build))
             return

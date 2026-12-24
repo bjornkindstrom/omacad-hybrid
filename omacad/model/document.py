@@ -2116,6 +2116,15 @@ class Document(BoxRowMixin, StarBracketsMixin, ScriptGroupMixin, SketchReference
         self.notify_changed()
         return feat
 
+    def add_preview_solid(self, name: str, solid) -> ImportMeshFeature:
+        """import_mesh for the private document of a live script preview: the step holds the solid itself, and nobody
+        is told (that brings the whole browser tree up to date once per body)."""
+        feat = ImportMeshFeature(self._feature_id("import"), name, [], [], source_file="script")
+        feat.preview_solid = solid
+        self.timeline.add_feature(feat)
+        feat.execute(self)
+        return feat
+
     # ---- Canvases / Reference Images ----------------------------------------
     @undoable("Insert Canvas")
     def add_canvas(self, name: str, plane_id: str, image_data: str, width_mm: float, height_mm: float,

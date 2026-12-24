@@ -176,6 +176,7 @@ class ImportMeshFeature(Feature):
     """Imports a 3D solid mesh from external files (e.g. 3MF, STL)."""
 
     LOAD_DEFAULTS = {"vertices": [], "triangles": []}
+    preview_solid: Optional[m3d.Manifold] = None        # the finished solid, in a live script preview (never saved)
 
     def __init__(
         self,
@@ -193,6 +194,11 @@ class ImportMeshFeature(Feature):
         self.created_body_id = created_body_id or f"body_{feature_id}"
 
     def execute(self, doc: Any) -> None:
+        if self.preview_solid is not None:
+            body = Body(body_id=self.created_body_id, name=self.name, manifold=self.preview_solid)
+            body.update_render_mesh()
+            doc.bodies[body.body_id] = body
+            return
         # float64: in float32 a part placed ~500 mm out gets ~3e-5 mm noise, enough to split the facets of a
         # tessellated wall into separate "flat faces" with tangent lines down their sides
         verts = np.ascontiguousarray(self.vertices, dtype=np.float64).reshape(-1, 3)

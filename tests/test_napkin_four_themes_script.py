@@ -56,3 +56,37 @@ def test_strips_and_ring_are_those_of_the_ring_script():
 def test_two_equal_colours_are_refused():
     with pytest.raises(Exception, match="fyra olika färger"):
         run(SCRIPT, names="Eva", accent="Guld")
+
+
+def test_only_one_sort_of_strips():
+    _, every = run(SCRIPT, names="Bo, Eva")
+    _, jul = run(SCRIPT, names="Bo, Eva", strips="Jul")
+    assert set(jul) == {n for n in every if " – " not in n or " – Jul" in n}
+    assert len([n for n in jul if n.startswith("Servettring")]) == 2
+    for name, body in jul.items():
+        assert body.manifold.volume() == pytest.approx(every[name].manifold.volume())
+
+
+def test_simple_themes_use_three_of_the_four_colours():
+    doc, bodies = run(SCRIPT, names="Eva", strips="Alla enkla")
+    for theme, ground in {"Stjärnor": "Mörkgrön", "Hjärtan": "Vit", "Linjer": "Röd"}.items():
+        parts = [n for n in bodies if n.startswith(f"Eva – {theme}")]
+        colours = {tuple(doc.body_colors[bodies[n].body_id][:3]) for n in parts}
+        assert len(parts) == len(colours) == 3 and colours <= set(RGB.values())
+        assert tuple(doc.body_colors[bodies[f"Eva – {theme}"].body_id][:3]) == RGB[ground]
+
+
+@pytest.mark.parametrize("font", ["Serif", "Kalligrafi"])
+def test_text_and_motifs_can_be_printed_with_a_04_nozzle(font):
+    """The front is the first layer; a line narrower than about 0.42 mm would be left out by the slicer."""
+    QApplication.instance() or QApplication([])
+    from omacad.scripting.loader import load_module
+    script = load_module(SCRIPT)
+    for theme in script.DESIGNS:
+        P = {"font": font, "lines": "Auto", "text_height": 8.0, "layout": "Invävt", "motif": theme}
+        text, *motifs = script._artwork("Alexandra", P, 34.0, 18.5)
+
+        def thin(shape):
+            return (shape - shape.buffer(-0.21, quad_segs=8).buffer(0.23, quad_segs=8)).area
+        assert thin(text) < 0.3 and all(thin(m) < 0.05 for m in motifs), theme
+        assert text.area > 5 and motifs[0].area > 5

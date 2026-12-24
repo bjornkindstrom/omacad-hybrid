@@ -1,4 +1,9 @@
-# Hybrid-experiment — 0.9.9.80.297
+# Hybrid-experiment — 0.9.9.80.298
+
+## 0.9.9.80.298 - 2026-12-24
+
+### Changed
+- **The live preview of a script appears faster**: the finished bodies are shown as they are, instead of being copied and joined into one solid first. A script with many coloured bodies gains the most.
 
 ## 0.9.9.80.297 - 2026-12-24
 

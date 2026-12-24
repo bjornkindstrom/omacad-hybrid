@@ -634,11 +634,15 @@ class ScriptContext:
             raise ScriptError(f"ctx.solid needs a manifold3d.Manifold, got {type(shape).__name__}.")
         if shape.is_empty() or shape.volume() <= 1e-9:
             raise ScriptError("ctx.solid got an empty shape (no volume): check the booleans that built it.")
-        mesh = shape.to_mesh64()    # float32 tips thin facets off their plane far from the origin (lines on a wall)
-        verts = np.asarray(mesh.vert_properties, dtype=float)[:, :3].tolist()
-        tris = np.asarray(mesh.tri_verts, dtype=int).tolist()
         label = str(name).strip() if name else self.name
-        feat, step, new, _ = self._run_step(lambda: self._doc.import_mesh(label, verts, tris, source_file="script"))
+        if self.preview:        # shown and thrown away: the shape itself, not a copy of its mesh as lists to save
+            add = lambda: self._doc.add_preview_solid(label, shape)
+        else:
+            mesh = shape.to_mesh64()    # float32 tips thin facets off their plane far from the origin (lines on a wall)
+            verts = np.asarray(mesh.vert_properties, dtype=float)[:, :3].tolist()
+            tris = np.asarray(mesh.tri_verts, dtype=int).tolist()
+            add = lambda: self._doc.import_mesh(label, verts, tris, source_file="script")
+        feat, step, new, _ = self._run_step(add)
         bid = new[0] if new else getattr(feat, "created_body_id", f"body_{feat.feature_id}")
         if lid and hasattr(self._doc, "lids"):
             self._doc.lids.add(bid)
@@ -659,6 +663,8 @@ class ScriptContext:
 
     def group(self, name: str, bodies: Sequence[Body]) -> None:
         """Puts the objects of these bodies in one group in the browser (a click selects them all)."""
+        if self.preview:                    # no browser shows it
+            return
         oids = []
         for b in bodies:
             oid = self._object_of(b.id)
@@ -693,6 +699,10 @@ class ScriptContext:
         name = name.strip()
         if not name:
             raise ScriptError("A name can't be empty.")
+        if self.preview:                    # no browser shows it
+            self._doc.bodies[body_id].name = name
+            self._named.add(body_id)
+            return
         self._doc.rename_item("body", body_id, name)
         oid = self._object_of(body_id)
         if oid:

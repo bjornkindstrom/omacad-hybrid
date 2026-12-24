@@ -76,7 +76,11 @@ class RenderMesh:
         """One mesh of [(mesh, rgb)] that remembers which vertices have which colour (`color_ranges`)."""
         ranges, first = [], 0
         for mesh, rgb in parts:
-            ranges.append((first, len(mesh.vertices), tuple(rgb[:3])))
+            rgb = tuple(rgb[:3])
+            if ranges and ranges[-1][2] == rgb:
+                ranges[-1] = (ranges[-1][0], ranges[-1][1] + len(mesh.vertices), rgb)
+            else:
+                ranges.append((first, len(mesh.vertices), rgb))
             first += len(mesh.vertices)
         meshes = [mesh for mesh, _ in parts]
         low = np.min([m.bounds_min for m in meshes], axis=0)
