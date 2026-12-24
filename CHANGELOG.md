@@ -1,4 +1,15 @@
-# Hybrid-experiment — 0.9.9.80.302
+# Hybrid-experiment — 0.9.9.80.303
+
+## 0.9.9.80.303 - 2026-12-24
+
+### Added
+- **Box Select in 3D (Ctrl+drag, or B and drag)**: to the right takes what lies fully inside, to the left also what the box touches. A menu then asks for edges, flat faces, holes and round faces or bodies, with counts, and offers hidden ones too. With Fillet or Chamfer open it picks edges at once.
+- **Undo History (Ctrl+H)**: all steps in a list; a click goes straight back or forward, in one rebuild for steps in a row.
+- The "Isolated" sign at the top of the view can be clicked to show all bodies.
+
+### Fixed
+- The message and camera lines at the lower left could end up behind a long Browser tree.
+- Select Similar > Same height counted a rounded outline and its pieces twice.
 
 ## 0.9.9.80.302 - 2026-12-24
 

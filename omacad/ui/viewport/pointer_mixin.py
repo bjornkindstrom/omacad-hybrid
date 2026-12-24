@@ -74,6 +74,8 @@ class PointerMixin:
         if event.button() == Qt.MouseButton.LeftButton and chip is not None and chip.contains(x, y):
             if self._loosen_offer is not None:
                 self.let_go_and_move()
+            elif self.doc.active_sketch is None and self.ghosted_body_ids:
+                self.toggle_isolate()
             elif self.conflict_choices:
                 self.show_conflict_menu(event.globalPosition().toPoint())
             else:
@@ -462,6 +464,9 @@ class PointerMixin:
         if (event.button() == Qt.MouseButton.LeftButton and self.doc.active_sketch and self.sketch_tool == "NONE"
                 and not self.plane_pick_mode and self.measure is None and self._pick_entity(x, y) is None
                 and self._start_rubber(event)):
+            return
+
+        if event.button() == Qt.MouseButton.LeftButton and self._box_press(event):
             return
 
         # Standard Navigation

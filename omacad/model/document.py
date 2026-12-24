@@ -342,6 +342,39 @@ class Document(BoxRowMixin, StarBracketsMixin, ScriptGroupMixin, SketchReference
         self._history_changed()
         return name
 
+    def undo_history(self) -> tuple:
+        """(names of all states, oldest first, index of the present one): the name of a state is the step that led to it."""
+        done = [self._entry_label(e) for e in self.undo_stack]
+        return ["Start", *done, *(self._entry_label(e) for e in reversed(self.redo_stack))], len(done)
+
+    def go_to_undo_step(self, index: int) -> None:
+        """Undo or redo to state `index` of `undo_history`. Steps in a row are taken in one rebuild."""
+        steps = index - len(self.undo_stack)
+        source, target = (self.undo_stack, self.redo_stack) if steps < 0 else (self.redo_stack, self.undo_stack)
+
+        def travel():
+            left = min(abs(steps), len(source))
+            while left > 0:
+                run = 0
+                while run < left and source[-1 - run][0] == "doc":
+                    run += 1
+                if run < 2:
+                    had = len(source)
+                    self._swap_state(source, target)
+                    left -= had - len(source)
+                    continue
+                taken = [source.pop() for _ in range(run)]
+                now = self.snapshot()
+                states = [now, *(snap for _, _, snap in taken[:-1])]       # what each step is to come back to
+                target.extend(("doc", label, state) for (_, label, _), state in zip(taken, states))
+                goal = taken[-1][2]
+                self.restore(goal, self._unchanged_steps(now, goal))
+                left -= run
+
+        if steps:
+            busy.run("Undoing" if steps < 0 else "Redoing", travel)
+            self._history_changed()
+
     @staticmethod
     def _entry_label(entry) -> str:
         return entry[1] if entry[0] == "doc" else "Sketch Edit"

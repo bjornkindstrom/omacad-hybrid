@@ -374,6 +374,8 @@ class InspectorPanel(QWidget):
             "F - Fit View / Center",
             "N - Look at the face",
             "O - Select other (behind)",
+            "Ctrl+drag / B - Box select",
+            "Ctrl+H - Undo history",
             "Shift+I - Isolate the selection",
             "I - Measure tool",
             "Ctrl+P - Parameters",

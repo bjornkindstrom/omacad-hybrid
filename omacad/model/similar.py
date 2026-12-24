@@ -11,6 +11,13 @@ def _close(a, b, rel: float = 1e-3) -> bool:
     return abs(a - b) <= rel * max(1.0, abs(a), abs(b))
 
 
+def pieces_only(edges) -> list:
+    """Without the outlines whose single lines and arcs are edges too: those would count twice."""
+    from omacad.model.faces_edges import loop_contains
+    pieces = [e for e in edges if e.kind in ("line", "circle")]
+    return [e for e in edges if e.kind != "loop" or not any(loop_contains(e, p) for p in pieces)]
+
+
 # ---- Edges ----------------------------------------------------------------------------------------------------------
 def _length(edge) -> float:
     pts = np.asarray(edge.polyline(), dtype=np.float64)
@@ -40,6 +47,8 @@ def _level(edge):
 
 def similar_edges(edge, edges) -> dict:
     """{rule: edges alike, `edge` itself among them}; rules that find nothing more are left out."""
+    if edge.kind != "loop":
+        edges = pieces_only(edges)
     found = {SAME_SIZE: [e for e in edges if _edge_same_size(edge, e)]}
     if edge.kind == "line":
         d = _direction(edge)

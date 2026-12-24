@@ -134,6 +134,8 @@ class Ribbon(QWidget):
     select_similar_clicked = Signal()
     select_other_clicked = Signal()
     look_at_clicked = Signal()
+    box_select_clicked = Signal()
+    undo_history_clicked = Signal()
     isolate_clicked = Signal()
     command_search_clicked = Signal()
     repeat_last_clicked = Signal()

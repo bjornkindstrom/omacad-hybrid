@@ -93,7 +93,7 @@ COMMAND_ICONS = {
     "joint": "joint", "line": "line", "spline": "spline", "control_spline": "control_spline", "smart_circle": "smart_circle", "pattern_linear": "pattern_linear",
     "pattern_circular": "pattern_circular", "pattern_fill": "pattern_fill", "offset_face": "offset_face", "press_pull": "press_pull", "select_similar": "select_similar",
     "select_other": "select_other", "look_at": "look_at", "isolate": "isolate", "command_search": "command_search",
-    "repeat_last": "repeat_last",
+    "repeat_last": "repeat_last", "box_select": "box_select", "undo_history": "undo_history",
     "section": "section", "finish_sketch": "finish", "move_sketch": "move", "modify_body": "body",
     "scale_sketch": "scale", "screenshot": "screenshot", "copy_image": "copy_image", "turntable": "turntable",
     "box_row": "box_row", "star_brackets": "star_brackets", "import_svg": "import_svg",

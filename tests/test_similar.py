@@ -77,3 +77,16 @@ def test_a_blind_hole_with_its_bottom_is_a_pocket(plate):
 def test_the_outside_of_a_plate_is_no_pocket(plate):
     top = max(plate.faces, key=lambda f: f.area * (f.normal[2] > 0.9))
     assert POCKET not in similar_faces(top, plate)
+
+
+def test_an_outline_and_its_pieces_do_not_count_twice():
+    from omacad.model.similar import pieces_only
+    doc = Document()
+    doc.add_box(30, 20, 10, outer_round=4.0)
+    body = next(iter(doc.bodies.values()))
+    edges = pieces_only(body.edges)
+    kinds = [e.kind for e in edges]
+    assert kinds.count("loop") == 0 or not any(k in ("line", "circle") for k in kinds)
+    straight = next((e for e in edges if e.kind == "line" and abs(e.p0[2] - e.p1[2]) < 1e-6), None)
+    if straight is not None:
+        assert all(e.kind != "loop" for e in similar_edges(straight, body.edges)[SAME_HEIGHT])

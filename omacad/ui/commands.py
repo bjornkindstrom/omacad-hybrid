@@ -80,6 +80,10 @@ _ALL = [
        "parallel, same height, or the whole pocket", signal="select_similar_clicked"),
     _c("select_other", "Select Other", "🗂️", "List everything behind the pointer, also what is hidden, and choose from it",
        "O", "select_other_clicked"),
+    _c("box_select", "Box Select", "⬚", "Drag a box over edges, faces or bodies: to the right takes what is inside, to the "
+       "left also what it touches (or just Ctrl+drag)", "B", "box_select_clicked"),
+    _c("undo_history", "Undo History", "🕘", "All steps in a list: click one to go straight back or forward to it", "Ctrl+H",
+       "undo_history_clicked"),
     _c("look_at", "Look At", "👁️", "Turn the view straight at the selected face, or the one under the pointer; in a sketch, "
        "at its plane", "N", "look_at_clicked"),
     _c("isolate", "Isolate", "🔦", "Only the selected bodies stay solid and clickable, the others turn faint; again shows all",
@@ -269,7 +273,7 @@ MENUS: List[Tuple[str, list]] = [
     ("Create", ["create_sketch", "extrude", "hole", "revolve", "sweep", "loft", "emboss", "make_lid", None, PRIMITIVES, BUILTIN_SCRIPTS,       # a tuple is a submenu that opens to the right (saves vertical space)
                 None, "pattern_linear", "pattern_circular", "mirror", "pattern_fill", None,
                 "offset_plane", "canvas"]),
-    ("Modify", ["press_pull", "select_similar", "select_other", None, "fillet", "chamfer", "shell", "surface_texture", "offset_face", None, "combine", "cut_thread", "split_body", "move", "joint", None,
+    ("Modify", ["press_pull", "select_similar", "select_other", "box_select", None, "fillet", "chamfer", "shell", "surface_texture", "offset_face", None, "combine", "cut_thread", "split_body", "move", "joint", None,
                 "parameters", "delete"]),
     ("Assemble", ["joint"]),
     ("Inspect", ["measure", "section", "print_check", "statistics"]),
@@ -278,11 +282,12 @@ MENUS: List[Tuple[str, list]] = [
 
 
 # These join the Edit and View menus, below what those have of their own.
-EDIT_MENU = ["command_search", "repeat_last"]
+EDIT_MENU = ["undo_history", "command_search", "repeat_last"]
 VIEW_MENU = ["look_at", "isolate"]
 
 # Looking around, choosing and settings: Repeat Last goes past them to the last real tool.
-NOT_REPEATED = {"command_search", "repeat_last", "look_at", "isolate", "select_other", "select_similar", "settings",
+NOT_REPEATED = {"command_search", "repeat_last", "look_at", "isolate", "select_other", "select_similar", "box_select",
+                "undo_history", "settings",
                 "delete"}
 
 # What the current selection suggests (Ribbon.sync_context): those buttons get an accent border. Nothing moves, so

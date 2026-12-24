@@ -185,6 +185,13 @@ class ViewportEventsMixin:
             if hasattr(self, "_hole_key") and self._hole_key(event):
                 return
 
+        if event.key() == Qt.Key.Key_Escape and self.doc.active_sketch is None and (self.box_armed or self._rubber is not None):
+            self._rubber = self._press_pos = None
+            self.disarm_box_select()
+            self.status_message.emit("Box Select cancelled.")
+            self.update()
+            return
+
         # A tool panel is open (Extrude, Fillet, Chamfer, Shell, ...): typing a number or a parameter name in the 3D
         # view goes straight into its main field, Enter is OK. Backspace stays "undo last edge" while edges are picked.
         tool_dlg = self._typing_panel()
@@ -498,8 +505,11 @@ class ViewportEventsMixin:
             self.update()
             return
         if self._rubber is not None and event.button() == Qt.MouseButton.LeftButton:
-            self._finish_rubber(event)
-            return
+            if self.doc.active_sketch is not None:
+                self._finish_rubber(event)
+                return
+            if self._box_release(event):
+                return
         if self.sketch_tool == "ROTATE" and self._rotate_drag is not None and event.button() == Qt.MouseButton.LeftButton:
             self._rotate_release(event.position().x(), event.position().y())
             return

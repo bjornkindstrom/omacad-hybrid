@@ -103,6 +103,13 @@ Kör aldrig tester på den riktiga skärmen (Björns regel, `~/.claude/CLAUDE.md
 
 # Dagbok (senaste först)
 
+## Ramval i 3D och ångra-historik (0.9.9.80.303, 2026-12-24)
+
+- `viewport/box_select_mixin.py`: vänsterdrag är fortfarande rotation, så rutan ritas med Ctrl+drag eller efter `B`. Den använder skissens `_rubber`; utan öppen skiss avslutas den i `_box_release`, och en ruta som inte flyttats är ett vanligt klick.
+- "Syns" provas med strålar mot punkter på kanten eller ytan (`_in_plain_sight`). För ytor tas punkter nära trianglarnas hörn: av ett djupt hål syns bara väggen vid kanten.
+- `similar.pieces_only` tar bort konturer vars linjer och bågar också är egna kanter. Använd den överallt där kanter räknas.
+- `Document.go_to_undo_step`: flera dokumentsteg i rad tas med en enda `restore`. Skissteg sparar bara skissen och måste tas ett i taget. Testet jämför varje hopp med steg för steg.
+
 ## Kommandosök, Isolera, Välj annat (0.9.9.80.302, 2026-12-24)
 
 - `ui/command_search.py` använder samma sökning som F1 (`help_topics.search`). Kommandon som bara finns i en meny får också hjälpämnen (`commands.EDIT_MENU`, `VIEW_MENU`).

@@ -11,8 +11,12 @@ Connects Ribbon, Viewport, Browser, Timeline, and Menu Bar.
 from pathlib import Path
 from typing import Optional
 from PySide6.QtCore import Qt, QTimer, QThreadPool, QRunnable, Signal, Slot, QObject
-from PySide6.QtWidgets import QMainWindow, QWidget, QVBoxLayout, QMessageBox
-from PySide6.QtGui import QKeySequence, QIcon, QShortcut
+from PySide6.QtWidgets import QMainWindow, QWidget, QVBoxLayout, QMenu, QMessageBox
+from PySide6.QtGui import QCursor, QKeySequence, QIcon, QShortcut
+
+
+STATUS_LINES_PX = 48       # the message and camera lines at the lower left: the Browser stops above them
+HISTORY_ROWS = 30          # rows Undo History shows, around the present one
 
 
 class _WorkerSignals(QObject):
@@ -153,10 +157,11 @@ class MainWindow(QMainWindow, ToolPromptsMixin, TextPromptsMixin, EmbossPromptMi
             browser_top = max(top_pad, 4 + self.workspace_bar.sizeHint().height() + 2)
             h = max(100, size.height() - browser_top - bottom_pad)
             self.browser.setGeometry(10, browser_top, self.browser.preferred_width(size.width()),
-                                     self.browser.preferred_height(h))      # only as tall as its rows: more drawing area
+                                     self.browser.preferred_height(max(100, h - STATUS_LINES_PX)))   # only as tall as its rows
             self.inspector.move(self.inspector.x(), top_pad)
             self.inspector.set_max_height(h)          # the panel fits its content and anchors to the right edge
 
+        self.viewport.left_panel = self.browser
         self.browser.content_width_changed.connect(_update_overlays)
         self.viewport._on_viewport_resized = _update_overlays
         _update_overlays()
@@ -238,6 +243,8 @@ class MainWindow(QMainWindow, ToolPromptsMixin, TextPromptsMixin, EmbossPromptMi
         self.ribbon.press_pull_clicked.connect(self.prompt_press_pull)
         self.ribbon.select_similar_clicked.connect(lambda: self.viewport.show_similar_menu())
         self.ribbon.select_other_clicked.connect(lambda: self.viewport.show_select_other())
+        self.ribbon.box_select_clicked.connect(self.viewport.arm_box_select)
+        self.ribbon.undo_history_clicked.connect(self.show_undo_history)
         self.ribbon.look_at_clicked.connect(lambda: self.viewport.look_at_selection())
         self.ribbon.isolate_clicked.connect(self.viewport.toggle_isolate)
         self.ribbon.command_search_clicked.connect(self.show_command_search)
@@ -454,6 +461,35 @@ class MainWindow(QMainWindow, ToolPromptsMixin, TextPromptsMixin, EmbossPromptMi
         name = self.doc.undo()
         self._after_history_change()
         self.status_label.setText(f"Undo: {name}." if name else "Nothing to undo.")
+
+    def show_undo_history(self):
+        """Every step that can be undone or redone, oldest first; a click goes straight there."""
+        busy = self._busy_reason()
+        if busy:
+            self.status_label.setText(busy)
+            return None
+        names, now = self.doc.undo_history()
+        if len(names) < 2:
+            self.status_label.setText("Undo History: nothing has been done yet.")
+            return None
+        menu = QMenu(self)
+        menu.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+        first = max(0, min(now - HISTORY_ROWS // 2, len(names) - HISTORY_ROWS))
+        for i in range(first, min(len(names), first + HISTORY_ROWS)):
+            act = menu.addAction(f"{names[i]}   (now)" if i == now else f"{names[i]}   (undone)" if i > now else names[i])
+            act.setCheckable(True)
+            act.setChecked(i == now)
+            act.triggered.connect(lambda _=False, i=i: self.go_to_undo_step(i))
+        menu.popup(QCursor.pos())
+        return menu
+
+    def go_to_undo_step(self, index: int):
+        names, now = self.doc.undo_history()
+        if index == now or not 0 <= index < len(names):
+            return
+        self.doc.go_to_undo_step(index)
+        self._after_history_change()
+        self.status_label.setText(f"Undo History: back at {names[index]}." if index < now else f"Undo History: forward to {names[index]}.")
 
     def _escape_pressed(self):
         from PySide6.QtGui import QKeyEvent

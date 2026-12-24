@@ -51,11 +51,12 @@ from omacad.ui.solid_context_bar import SolidContextBar
 from omacad.ui.viewport.navigation_mixin import NavigationMixin
 from omacad.ui.viewport.solid_selection_mixin import SolidSelectionMixin
 from omacad.ui.viewport.view_tools_mixin import ViewToolsMixin
+from omacad.ui.viewport.box_select_mixin import BoxSelectMixin
 from omacad.ui.constraint_help import ConstraintHelp
 from omacad.ui.constraint_help import GUIDE_STEPS
 from omacad.ui import theme
 
-class Viewport3D(NavigationMixin, SolidSelectionMixin, ViewToolsMixin, DimensionOverlayMixin, ViewportEventsMixin, MeasureMixin, ContextMenuMixin, SketchToolsMixin, PointerMixin, ProfileMixin, SketchMoveMixin, SketchDimensionsMixin, SketchOperationMixin, QOpenGLWidget, RenderGLMixin, GizmoMixin, PickerMixin, OverlayMixin, TextToolMixin, SketchRotateMixin, SketchScaleMixin,
+class Viewport3D(NavigationMixin, SolidSelectionMixin, ViewToolsMixin, BoxSelectMixin, DimensionOverlayMixin, ViewportEventsMixin, MeasureMixin, ContextMenuMixin, SketchToolsMixin, PointerMixin, ProfileMixin, SketchMoveMixin, SketchDimensionsMixin, SketchOperationMixin, QOpenGLWidget, RenderGLMixin, GizmoMixin, PickerMixin, OverlayMixin, TextToolMixin, SketchRotateMixin, SketchScaleMixin,
                  PointPickMixin, SketchPatternMixin):
     """Modern OpenGL 3D CAD canvas with Fusion 360 look and feel."""
 

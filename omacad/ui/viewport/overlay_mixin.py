@@ -960,11 +960,15 @@ class OverlayMixin:
         if message:
             painter.setPen(QPen(qcolor(175, 180, 190)))
             shown = fm.elidedText(message, Qt.TextElideMode.ElideRight, int(w * 0.62))
-            y = h - 16 - fm.height() - 2
-            if 16 + fm.horizontalAdvance(shown) > nav_bar.left() - 8:
+            x, y = 16, h - 16 - fm.height() - 2
+            if x + fm.horizontalAdvance(shown) > nav_bar.left() - 8:
                 y = int(nav_bar.top()) - 8
-            self._status_text_rect = QRectF(16, y - fm.ascent(), fm.horizontalAdvance(shown), fm.height())
-            painter.drawText(16, y, shown)
+                panel = getattr(self, "left_panel", None)         # the Browser reaches down to the two lines at most
+                if panel is not None and panel.isVisible() and panel.geometry().bottom() > y - fm.height():
+                    x = panel.geometry().right() + 12
+                    shown = fm.elidedText(message, Qt.TextElideMode.ElideRight, int(w * 0.8) - x)
+            self._status_text_rect = QRectF(x, y - fm.ascent(), fm.horizontalAdvance(shown), fm.height())
+            painter.drawText(x, y, shown)
         right = [t for t in (self.hud_sketch.text(), "Units: mm") if t]
         if right:
             painter.setPen(QPen(qcolor(140, 145, 155)))

@@ -132,6 +132,13 @@ MORE = {
     "select_other": ("Rest the pointer on the model and press O: a list of every face, hole and body along the line of "
                      "sight, nearest first. Pointing at a row lights it up in the model; click to select it.",
                      "behind hidden through below under stacked list pick"),
+    "box_select": ("Hold Ctrl and drag, or press B and drag. To the right (blue box) takes what lies fully inside, to the left "
+                   "(green box) also what the box touches. Then choose edges, flat faces, holes and round faces or bodies; "
+                   "the lower part of the list also takes hidden ones. With Fillet or Chamfer open the box picks edges at "
+                   "once. Ctrl+drag adds to the selection.", "rectangle window marquee lasso area many crossing rubber band"),
+    "undo_history": ("Press Ctrl+H. The checked row is where you are; a click on another row undoes or redoes all steps "
+                     "between in one go. A new change after going back drops the undone steps, as with Ctrl+Z.",
+                     "back steps list jump redo versions earlier"),
     "look_at": ("Press N with a flat face selected, or with the pointer on one. In a sketch it turns back to the plane.",
                 "normal to face view straight camera orient perpendicular"),
     "isolate": ("Select a body (or a face or edge of it) and press Shift+I. The other bodies turn faint and clicks go "
