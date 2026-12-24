@@ -60,6 +60,8 @@ class SketchOperationMixin:
         self.sketch_second_uv = None
         self._spline_points = []
         self.sketch_current_uv = None
+        self.active_snap = None             # the last tool's guide lines go with it
+        self._dir_lock = self._hint_line = None
         if tool_name == "ROTATE" and not self._rotate_begin():
             self.sketch_tool = tool_name = "NONE"
         if tool_name == "SCALE" and not self._scale_begin():
@@ -69,6 +71,7 @@ class SketchOperationMixin:
         self.sketch_palette.set_tool(tool_name)
         self._show_tool_panel(tool_name)
         self.sketch_tool_changed.emit(tool_name)
+        self.context_bar.refresh()
         if tool_name == "ROTATE":
             self.status_message.emit("Rotate: " + ROTATE_INFO)
         if tool_name == "SCALE":

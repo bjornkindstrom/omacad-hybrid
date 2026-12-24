@@ -75,7 +75,7 @@ def test_status_chip_says_what_state_the_sketch_is_in():
     line = sk.add_line((0.0, 0.0), (20.0, 1.0))
     sketch_freedom(sk)
     text, colour = vp.sketch_status_chip()
-    assert text.startswith("Under defined · 3 degrees of freedom") and "1 element can move" in text
+    assert text == "Under defined · 1 element can move"
     doc.add_constraints(sk.sketch_id, [("FIX", [line.entity_id], [])])
     sketch_freedom(doc.active_sketch)
     assert vp.sketch_status_chip()[0] == "✓ Fully defined"
@@ -83,7 +83,7 @@ def test_status_chip_says_what_state_the_sketch_is_in():
     doc.add_constraints(doc.active_sketch.sketch_id, [("HORIZONTAL", [other.entity_id], [])])
     assert not doc.add_constraints(doc.active_sketch.sketch_id, [("VERTICAL", [other.entity_id], [])])
     text, _ = vp.sketch_status_chip()
-    assert text.startswith("⚠ New value / relation refused") and "click to choose" in text and vp.conflict_choices
+    assert text.startswith("⚠ Refused: conflicts with") and "click to choose" in text and vp.conflict_choices
     vp.deleteLater()
 
 

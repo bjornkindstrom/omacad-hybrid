@@ -1,4 +1,26 @@
-# Hybrid-experiment — 0.9.9.80.298
+# Hybrid-experiment — 0.9.9.80.299
+
+## 0.9.9.80.299 - 2026-12-24
+
+### Added
+- **What a snap shows is kept**: a point drawn at the origin, on an axis, in the middle of a line, square or parallel to a line stays there. A rectangle drawn from the origin with its two dimensions is fully defined at once. Small symbols beside the cursor tell what the next click will hold.
+- **A bar beside the selection** with only the relations that fit it, plus Dimension and Construction (switch: `sketch_context_bar`). Keys with elements selected: H, V, = and K (Fix).
+- **Auto Constrain**: suggests the relations and dimensions that would fully define the sketch. Point at a row to see its elements, untick what you do not want. One undo step.
+- **Shift holds the direction** while drawing; the end can be lined up with other points.
+- **Point at the status chip** to see arrows for how the loose points can move.
+- **Let go and move**: when relations refuse a drag, the chip offers to do it anyway and drops only those in the way.
+- **At Origin** in the Constraints menu, and dimensions can be measured to the origin axes.
+
+### Changed
+- Fully defined geometry is green instead of black. A saved black, the old default, is changed once.
+- Dimensions show their value with up to three decimals ("12.25"); the name appears when pointed at.
+- How defined the sketch is stands in one place: the chip at the top.
+
+### Fixed
+- Closed shapes hid whether their lines were loose or defined: the tint had an outline on top of them.
+- Picking a relation in the Constraints menu cleared the selection it was meant for.
+- The status chip covered the ViewCube's home button, relation symbols hid behind dimensions, and the inspector was cut off at the right.
+- Perpendicular between two slots or ellipses that were nearly parallel was refused.
 
 ## 0.9.9.80.298 - 2026-12-24
 

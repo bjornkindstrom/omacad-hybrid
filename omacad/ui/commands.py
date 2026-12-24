@@ -175,6 +175,8 @@ _ALL = [
     _c("fix_sketch", "Fix Sketch", "🩹", "Close what you drew into a face with the fewest changes: joins ends that nearly "
        "meet, extends lines that stop short, closes an open outline with one line", signal="fix_sketch_clicked",
        modes=("sketch",)),
+    _c("auto_constrain", "Auto Constrain", "🪄", "Suggests the relations and dimensions that would fully define the "
+       "sketch; you choose which to keep", signal="auto_constrain_clicked", modes=("sketch",)),
     _c("finish_sketch", "Finish Sketch", "✅", "Back to 3D modelling", signal="finish_sketch_clicked",
        modes=("sketch",)),
 ]
@@ -245,7 +247,7 @@ SKETCH_SPLITS = {
 SKETCH_GROUPS: List[Tuple[str, list]] = [
     ("CREATE", ["line", "rect", "circle", "arc", SKETCH_SHAPES, SKETCH_TOOLS, "dimension"]),
     ("MODIFY", ["trim", "fillet_sketch", SKETCH_TRANSFORM, "construction", "fix_sketch"]),
-    ("CONSTRAINTS", ["constraints"]),
+    ("CONSTRAINTS", ["constraints", "auto_constrain"]),
     ("INSPECT", ["measure"]),
 ]
 

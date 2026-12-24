@@ -6,7 +6,7 @@ from PySide6.QtCore import Qt, QRectF
 from PySide6.QtWidgets import QToolTip
 from omacad.model.dim_layout import describe_dimension
 from omacad.model import quality
-from omacad.model.sketch_snap import SketchSnapper, SnapResult
+from omacad.model.sketch_snap import SketchSnapper, SnapResult, lock_to_direction
 from omacad.model.sketch_tangent import snap_tangent_arc
 
 # drawing tools that show SolidWorks-style inference lines from existing points
@@ -21,7 +21,42 @@ def _ctrl_held() -> bool:
     return bool(QApplication.keyboardModifiers() & _Qt.KeyboardModifier.ControlModifier)
 
 
+# tools whose next point can be held to one direction from the last one
+_LOCK_TOOLS = {"LINE", "ARC", "SLOT", "ELLIPSE", "SPLINE", "CONTROL_SPLINE", "MOVE", "CIRCLE", "POLYGON", "CENTER_ARC"}
+
+
 class PointerMixin:
+    _dir_lock = None          # (start point, unit direction) while Shift holds the drawing direction
+    _hint_line = None         # the line the cursor last touched: the next line can be drawn parallel or square to it
+
+    def _direction_lock(self, event, raw, snap):
+        """Shift while drawing holds the direction shown when it was pressed (SketchUp); the cursor can then point at
+        other geometry and the end lands level with it on the held line."""
+        start = self.sketch_start_uv
+        if not event.modifiers() & Qt.KeyboardModifier.ShiftModifier or start is None or self.sketch_second_uv is not None \
+                or self.sketch_tool not in _LOCK_TOOLS:
+            self._dir_lock = None
+            return snap
+        if self._dir_lock is None or self._dir_lock[0] != start:
+            at = self.sketch_current_uv or snap.uv
+            length = math.dist(at, start)
+            if length < 1e-6:
+                return snap
+            self._dir_lock = (start, ((at[0] - start[0]) / length, (at[1] - start[1]) / length))
+        return lock_to_direction(start, self._dir_lock[1], raw, snap)
+
+    def _note_hint_line(self, snap) -> None:
+        """Remembers the line the cursor touches while a line is drawn (not the one it starts from)."""
+        if self.sketch_tool != "LINE" or self.sketch_start_uv is None:
+            self._hint_line = None
+            return
+        if snap.snap_type not in ("EDGE", "MIDPOINT"):
+            return
+        ent = next((e for e in self.doc.active_sketch.entities if e.entity_type == "line"
+                    and self._point_to_segment_dist(snap.uv, e.p1, e.p2) < 1e-6), None)
+        if ent is not None and min(math.dist(self.sketch_start_uv, ent.p1), math.dist(self.sketch_start_uv, ent.p2)) > 1e-6:
+            self._hint_line = ent.entity_id
+
     """Mouse press and move handlers used by :class:`Viewport3D`."""
 
     def mousePressEvent(self, event):
@@ -30,9 +65,16 @@ class PointerMixin:
         if getattr(self, "fan_menu", None) is not None and self.fan_menu.is_open:
             self.fan_menu.handle_mouse_move(x, y)
             return
+        if self._loosen_offer is not None and not (self._status_chip_rect is not None and self._status_chip_rect.contains(x, y)):
+            self._loosen_offer = None                 # doing something else declines the offer
+            self.update()
+        if event.button() == Qt.MouseButton.LeftButton and hasattr(self, "context_bar"):
+            self.context_bar.anchor = (x, y)
         chip = getattr(self, "_status_chip_rect", None)
         if event.button() == Qt.MouseButton.LeftButton and chip is not None and chip.contains(x, y):
-            if self.conflict_choices:
+            if self._loosen_offer is not None:
+                self.let_go_and_move()
+            elif self.conflict_choices:
                 self.show_conflict_menu(event.globalPosition().toPoint())
             else:
                 self.show_free_sketch_menu(event.globalPosition().toPoint())
@@ -469,6 +511,8 @@ class PointerMixin:
             self.is_panning = True
             self.last_mouse_pos = event.position().toPoint()
 
+        if event.buttons() == Qt.MouseButton.NoButton and self.hover_status_chip(x, y):
+            return
 
         if self.hole_place_mode:
             if not self.is_orbiting and not self.is_panning:
@@ -698,7 +742,9 @@ class PointerMixin:
                     enable_grid_snap=enable_grid,
                     enable_geom_snap=enable_pts,
                     infer=self.sketch_tool in _INFER_TOOLS,
+                    hint_line=self.doc.active_sketch.get_entity(self._hint_line) if self._hint_line else None,
                 )
+                snap_res = self._direction_lock(event, uv, snap_res)
                 if (self.sketch_tool == "ARC" and self.sketch_start_uv is not None and self.sketch_second_uv is not None
                         and snap_res.snap_type in ("NONE", "GRID")):   # a real snap point wins over the magnet
                     mid = snap_tangent_arc(self.sketch_start_uv, self.sketch_second_uv, snap_res.uv,
@@ -706,6 +752,7 @@ class PointerMixin:
                     if mid is not None:
                         snap_res = SnapResult(uv=mid, snap_type="TANGENT")
                 self.active_snap = snap_res
+                self._note_hint_line(snap_res)
                 if (self.sketch_tool == "CENTER_ARC" and self.sketch_start_uv is not None
                         and self.sketch_second_uv is not None):  # follow the mouse round: an arc past 180 degrees
                     from omacad.model.sketch_entities import sweep_step

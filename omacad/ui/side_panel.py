@@ -230,6 +230,7 @@ class InspectorPanel(QWidget):
         while self.hover_layout.count():
             item = self.hover_layout.takeAt(0)
             if item.widget():
+                item.widget().hide()
                 item.widget().deleteLater()
         if info:
             title, rows = info
@@ -254,6 +255,7 @@ class InspectorPanel(QWidget):
         while self.info_layout.count():
             item = self.info_layout.takeAt(0)
             if item.widget():
+                item.widget().hide()            # gone now, not at the next turn of the event loop
                 item.widget().deleteLater()
 
         # A. Measure active?
@@ -279,16 +281,7 @@ class InspectorPanel(QWidget):
             plane_name = sk.plane.name if hasattr(sk.plane, "name") else "Sketch Plane"
             form.addRow("Plane:", QLabel(plane_name))
 
-            status_str = self.doc.sketch_status(sk)
-            lbl_status = QLabel(status_str or "Under defined")
-            if "Fully" in status_str:
-                style(lbl_status, "color: #66BB6A; font-weight: bold; border: none; background: transparent;",
-                      "QLabel { color: @ok; font-weight: bold; }")   # the theme's own green: light green was unreadable on white
-            else:
-                style(lbl_status, "color: #FFA726; border: none; background: transparent;",
-                      "QLabel { color: @muted; }")
-            form.addRow("Status:", lbl_status)
-
+            # (how defined the sketch is: the chip at the top of the view says it, once)
             form.addRow("Elements:", QLabel(f"{len(sk.entities)}"))
             form.addRow("Constraints:", QLabel(f"{len(sk.constraints)}"))
             form.addRow("Dimensions:", QLabel(f"{len(sk.dimensions)}"))

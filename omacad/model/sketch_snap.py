@@ -37,6 +37,7 @@ class SnapResult:
     label: str = ""   # ANGLE snaps: the angle shown next to the cursor ("45°", "90°")
     # SolidWorks-style inference: dotted lines from existing points the cursor lines up with
     inferences: Tuple[Tuple[Tuple[float, float], Tuple[float, float]], ...] = ()
+    locked: bool = False      # Shift holds this direction
 
 
 def inference_anchors(sketch, start_uv=None) -> List[Tuple[float, float]]:
@@ -138,6 +139,26 @@ def _axis_snap(ru, rv, axes, snap_distance, step):
                       guide_line=((0.0, -2000.0), (0.0, 2000.0)), label=f"On {axes['v']} axis")
 
 
+def lock_to_direction(start, direction, raw, snap) -> SnapResult:
+    """The end of a line held to one direction from `start`: level with the point the cursor snapped to (a dotted line
+    shows which), else under the cursor."""
+    (su, sv), (du, dv) = start, direction
+    aim = snap.uv if snap.snap_type in ("ORIGIN", "ENDPOINT", "MIDPOINT", "EDGE") else raw
+    t = (aim[0] - su) * du + (aim[1] - sv) * dv
+    uv = (su + t * du, sv + t * dv)
+    if abs(du) < 1e-9:
+        uv = (su, uv[1])                 # exactly upright / level, so the relation is seen
+    elif abs(dv) < 1e-9:
+        uv = (uv[0], sv)
+    kind = "ORTHO_V" if abs(du) < 1e-9 else "ORTHO_H" if abs(dv) < 1e-9 else "ANGLE"
+    res = SnapResult(uv=uv, snap_type=kind, target_uv=uv, label="Locked",
+                     guide_line=((su - 2000.0 * du, sv - 2000.0 * dv), (su + 2000.0 * du, sv + 2000.0 * dv)))
+    res.locked = True
+    if aim is not raw and math.dist(aim, uv) > 1e-6:
+        res.inferences = ((aim, uv),)
+    return res
+
+
 class SketchSnapper:
     """Finds the best magnetic snap point for a given 2D cursor coordinate."""
 
@@ -152,14 +173,15 @@ class SketchSnapper:
         enable_geom_snap: bool = True,
         reference_segments=None,  # np.ndarray (N, 2, 2) of projected body edges
         infer: bool = False,      # dotted inference lines from the sketch's other points (drawing tools)
+        hint_line=None,           # a line the cursor touched: offer directions parallel and square to it
     ) -> SnapResult:
         res = SketchSnapper._snap(raw_uv, sketch, start_uv, snap_distance, grid_step, enable_grid_snap,
-                                  enable_geom_snap, reference_segments, infer)
+                                  enable_geom_snap, reference_segments, infer, hint_line)
         return res
 
     @staticmethod
     def _snap(raw_uv, sketch, start_uv, snap_distance, grid_step, enable_grid_snap, enable_geom_snap,
-              reference_segments, infer) -> SnapResult:
+              reference_segments, infer, hint_line=None) -> SnapResult:
         ru, rv = raw_uv
 
         if not enable_geom_snap and not enable_grid_snap:
@@ -323,6 +345,9 @@ class SketchSnapper:
             if prev is not None:
                 pu, pv = prev.p2[0] - prev.p1[0], prev.p2[1] - prev.p1[1]
                 dirs += [((-pv, pu), "90°"), ((pu - pv, pv + pu), "45°"), ((pu + pv, pv - pu), "45°")]
+            if hint_line is not None and enable_geom_snap:
+                hu, hv = hint_line.p2[0] - hint_line.p1[0], hint_line.p2[1] - hint_line.p1[1]
+                dirs = [((hu, hv), "∥"), ((-hv, hu), "⟂")] + dirs
             best = None
             for (du, dv), label in dirs:
                 n = math.hypot(du, dv)

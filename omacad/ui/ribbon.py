@@ -180,6 +180,7 @@ class Ribbon(QWidget):
     sketch_tool_selected = Signal(str)  # "LINE", "RECT", "CENTER_RECT", "CIRCLE", "ARC", "SLOT", "FILLET", "DIMENSION"
     finish_sketch_clicked = Signal()
     fix_sketch_clicked = Signal()
+    auto_constrain_clicked = Signal()
     toggle_construction_clicked = Signal()
     construction_tool_requested = Signal(str)     # draw this tool as construction geometry (LINE, CIRCLE)
 
@@ -492,7 +493,7 @@ class Ribbon(QWidget):
                 elif item == "constraints":
                     self._build_constraints(row, group_constraints, scale)
                 else:
-                    btn = self._command_button(item, checkable=item not in ("project", "measure", "fix_sketch"))
+                    btn = self._command_button(item, checkable=item not in ("project", "measure", "fix_sketch", "auto_constrain"))
                     if item in sketch_buttons:
                         setattr(self, sketch_buttons[item], btn)
                     row.addWidget(btn)
@@ -536,7 +537,8 @@ class Ribbon(QWidget):
         ("MIDPOINT", "Midpoint", "⋈", "Put an end point or circle centre on the middle of a line (select it, then the line)"),
         ("SYMMETRIC", "Symmetric", "⇋", "Mirror two lines or circles across a third selected line"),
         ("CENTER", "Center", "⊙", "Align two rectangle centres horizontally; dimension the vertical edge gap"),
-        ("FIX", "Fix", "🔒", "Lock selected lines/circles/points in place"),
+        ("ORIGIN", "At Origin", "⌖", "Hold an element's nearest end, or its centre, at the origin"),
+        ("FIX", "Fix", "🔒", "Lock selected elements in place"),
     )
 
     def _build_constraints(self, row, grouped: bool, scale: float):
@@ -556,9 +558,20 @@ class Ribbon(QWidget):
         for ctype, label, icon, tip in self.CONSTRAINTS:
             act = menu.addAction(theme.tool_icon(icon, 22), label)
             act.setToolTip(tip + "  (select elements first)")
+            act.setData(ctype)
             act.triggered.connect(lambda _=False, c=ctype: self.constraint_clicked.emit(c))
+        menu.aboutToShow.connect(lambda: self.sync_constraint_menu(menu))
         btn.setMenu(menu)
         row.addWidget(btn)
+
+    def sync_constraint_menu(self, menu) -> None:
+        """With elements selected only the relations that fit them can be picked (Shapr3D); with nothing selected all
+        can, and the clicks are then asked for one by one."""
+        view = getattr(self.window(), "viewport", None)
+        fits = view.fitting_constraints() if view is not None and view.selected_entities else None
+        for act in menu.actions():
+            if act.data():
+                act.setEnabled(fits is None or act.data() in fits)
 
     def _build_rect_button(self):
         """One rectangle button with a dropdown: the button itself draws the default rectangle,

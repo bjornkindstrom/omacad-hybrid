@@ -84,7 +84,7 @@ def test_line_drawn_ending_on_a_slanted_line_is_held_there():
     doc = Document()
     sk = doc.start_sketch()
     sk.add_line((0.0, 0.0), (40.0, 30.0))
-    post = sk.add_line((20.0, 15.0), (10.0, 40.0))            # drawn from a point snapped onto the slant
+    post = sk.add_line((28.0, 21.0), (10.0, 40.0))            # drawn from a point snapped onto the slant (not its middle)
     host = SimpleNamespace(doc=doc)
     SketchToolsMixin._auto_constrain_line(host, sk, post)
     assert [c.ctype for c in sk.constraints] == ["POINT_ON_LINE"]

@@ -34,3 +34,14 @@ Regressionstester täcker bågens ändpunkter och radie, avvisad inmatning via m
 Resultat: **113 tester passerade i 12 berörda testmoduler**, med `QT_QPA_PLATFORM=offscreen`. OpenGL-rendering och bilder av båge, ellips och navigering kontrollerades dessutom i isolerad Xvfb med GLX och mjukvarurendering. Inga testfönster öppnades på skrivbordet. Vid avslut skrev `manifold3d`/nanobind en varning om kvarvarande bindningsreferenser; testprocessen avslutades med kod 0. Den varningen är inte utredd i denna skissändring.
 
 Öppna ändar söker mot kurvornas segmentrepresentation. Analytisk kontroll mot en godtycklig punkt på en böjd kurva är fortsatt en möjlig förbättring. De tre funktionerna i tabellen ovan har nu implementerats (relationslista i `omacad/ui/sketch_inspector.py`, referensmått i `omacad/model/sketch_reference.py` och geometridiagnostik i `omacad/model/sketch_diagnostics.py`), verifierade i `tests/test_sketch_relations_reference_diagnostics.py`.
+
+## Uppföljning 0.9.9.80.299
+
+| Förebild | Nu i Omacad |
+| --- | --- |
+| [SketchUp: Shift låser riktningen](https://blog.sketchup.com/diyer/sketchup-training-series-inference-locking) | Shift under ritning, med tjockare hjälplinje |
+| [Shapr3D: bara relationer som passar](https://www.shapr3d.com/product/cad-constraints), [grönt när skissen är klar](https://www.shapr3d.com/content-library/introducing-fully-defined-sketches) | Raden vid markeringen, menyn och den gröna färgen |
+| [Onshape: relationer vid markören](https://cad.onshape.com/help/Content/Sketch/working_with_constraints.htm) | Symboler som visar vad nästa klick håller fast |
+| [Fusion: AutoConstrain](https://help.autodesk.com/cloudhelp/ENU/Fusion-Sketch/files/SKT-AUTO-CONSTRAIN.htm), [SOLIDWORKS: Fully Define Sketch](https://help.solidworks.com/2018/english/SolidWorks/sldworks/HIDD_FULLY_DEFINE_SKETCH.htm) | Auto Constrain med lista att bocka av |
+| [Inventor: Relax Mode](https://help.autodesk.com/cloudhelp/2015/ENU/Inventor-Help/files/GUID-9BEDBEDE-044B-4B4A-88B1-7EBB3380A490.htm) | "Click to let go and move" efter en nekad dragning, aldrig av sig självt |
+| Knepet "dra och se vad som rör sig" ([Onshape-forumet](https://forum.onshape.com/discussion/comment/17230/)) | Pilar när man pekar på statusraden |

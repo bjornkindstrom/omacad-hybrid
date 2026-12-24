@@ -272,7 +272,7 @@ class OverlayMixin:
                     if scr:
                         poly_scr.append(QPointF(scr[0], scr[1]))
                 if len(poly_scr) >= 3:
-                    painter.setPen(QPen(qcolor(226, 109, 40, 200), 1.5))
+                    painter.setPen(Qt.PenStyle.NoPen)      # the lines keep their own colour: loose or defined
                     painter.setBrush(QBrush(qcolor(226, 109, 40, 45)))  # Fusion Orange translucent profile fill
                     painter.drawPolygon(QPolygonF(poly_scr))
 
@@ -360,7 +360,8 @@ class OverlayMixin:
                 scr1 = self.world_to_screen(plane.uv_to_world(g1[0], g1[1]))
                 scr2 = self.world_to_screen(plane.uv_to_world(g2[0], g2[1]))
                 if scr1 and scr2:
-                    pen_guide = QPen(qcolor(56, 189, 248, 180), 1, Qt.PenStyle.DashLine)
+                    held = snap.locked          # Shift holds this direction: a heavier line
+                    pen_guide = QPen(qcolor(56, 189, 248, 255 if held else 180), 2.6 if held else 1, Qt.PenStyle.DashLine)
                     painter.setPen(pen_guide)
                     painter.drawLine(QPointF(scr1[0], scr1[1]), QPointF(scr2[0], scr2[1]))
 
@@ -423,13 +424,15 @@ class OverlayMixin:
                 elif snap.snap_type in ("ORTHO_H", "ORTHO_V", "ANGLE"):
                     painter.setPen(QPen(qcolor(56, 189, 248), 1.5))
                     painter.setBrush(QBrush(qcolor(24, 28, 34, 220)))
-                    badge_rect = self.place_label(QRectF(sx + 10, sy - 20, 30 if snap.label else 20, 16))
+                    badge_rect = self.place_label(QRectF(sx + 10, sy - 20, max(30, 7 * len(snap.label) + 10) if snap.label else 20, 16))
                     painter.drawRoundedRect(badge_rect, 3, 3)
                     painter.setPen(QPen(qcolor(224, 227, 231)))
                     font_ortho = QFont(theme.font_family(), 8, QFont.Weight.Bold)
                     painter.setFont(font_ortho)
                     painter.drawText(badge_rect, Qt.AlignmentFlag.AlignCenter,
                                      snap.label or ("H" if snap.snap_type == "ORTHO_H" else "V"))
+
+            self._draw_coming_relations(painter)
 
         # 4. Floating Real-time Dimension Badge (the Tab entry boxes already show these values for
         #    line/rect/circle/move, so showing both only made them cover each other)
@@ -633,6 +636,45 @@ class OverlayMixin:
             self.fan_menu.draw(painter, w, h)
 
 
+    def coming_relations(self) -> list:
+        """The kinds of relation the next click would add, as the symbols beside the cursor show them."""
+        from omacad.model.sketch_entities import SketchLine, SketchPoint
+        from omacad.model.sketch_relations import point_relations
+        from omacad.ui.viewport.pointer_mixin import _INFER_TOOLS, _ctrl_held
+        sk, uv = self.doc.active_sketch, self.sketch_current_uv
+        if (sk is None or uv is None or self.sketch_tool not in _INFER_TOOLS - {"TEXT", "SPLINE", "CONTROL_SPLINE"} or _ctrl_held()
+                or not self.sketch_palette.chk_auto_constraints.isChecked()):
+            return []
+        if self.sketch_tool == "LINE" and self.sketch_start_uv is not None:
+            if math.dist(self.sketch_start_uv, uv) < 1e-6:
+                return []
+            line = SketchLine("__preview__", self.sketch_start_uv, uv)
+            specs = [s for s in self._auto_constrain_line(sk, line, preview=True) if s[2][:1] != ["p1"]]
+        elif self.sketch_tool in ("CIRCLE", "POLYGON", "ELLIPSE", "CENTER_ARC", "CENTER_RECT", "CENTER_ROUNDED_RECT") \
+                and self.sketch_start_uv is not None:
+            return []                       # the later clicks set a size, they join nothing
+        else:
+            specs = point_relations(sk, SketchPoint("__preview__", uv), "p")
+        return list(dict.fromkeys(s[0] for s in specs))
+
+    def _draw_coming_relations(self, painter: QPainter) -> None:
+        """Small relation boxes beside the cursor before the click (Onshape, SolidWorks): what will be held."""
+        kinds = self.coming_relations()
+        at = self.world_to_screen(self.doc.active_sketch.plane.uv_to_world(*self.sketch_current_uv)) if kinds else None
+        if at is None:
+            return
+        painter.save()
+        painter.setFont(QFont(theme.font_family(), 9, QFont.Weight.Bold))
+        for i, kind in enumerate(kinds):
+            rect = QRectF(at[0] + 14 + i * 20, at[1] + 12, 18, 18)
+            self.place_label(rect, movable=False)
+            painter.setBrush(QBrush(qcolor(255, 226, 92, 245)))
+            painter.setPen(QPen(qcolor(120, 96, 10), 1.0))
+            painter.drawRect(rect)
+            painter.setPen(qcolor(30, 30, 30))
+            painter.drawText(rect, Qt.AlignmentFlag.AlignCenter, self.CONSTRAINT_GLYPHS.get(kind, "?"))
+        painter.restore()
+
     def _draw_sketch_points(self, painter: QPainter) -> None:
         """Sketch points (they have no outline for the GL lines): a dot, black once fully defined, grey in a finished
         sketch, highlighted when selected or under the mouse."""
@@ -772,6 +814,11 @@ class OverlayMixin:
         if sk is None:
             return
         menu = QMenu(self)
+        menu.setToolTipsVisible(True)
+        define = menu.addAction(f"Auto Constrain…  ({sk.dof} degrees of freedom left)" if sk.dof else "Auto Constrain…")
+        define.setToolTip("Suggests the relations and dimensions that would fully define the sketch")
+        define.setEnabled(bool(sk.dof))
+        menu.addSeparator()
         select = menu.addAction("Select movable elements")
         zoom = menu.addAction("Select and zoom to movable elements")
         for action in (select, zoom):
@@ -779,7 +826,9 @@ class OverlayMixin:
         info = menu.addAction("Degrees of freedom = remaining movement or size changes")
         info.setEnabled(False)
         chosen = menu.exec(global_pos if isinstance(global_pos, QPoint) else QCursor.pos())
-        if chosen in (select, zoom):
+        if chosen is define:
+            self.menu_command.emit("auto_constrain")
+        elif chosen in (select, zoom):
             self.select_free_sketch_elements(chosen is zoom)
 
     def next_sketch_gap(self):
@@ -812,11 +861,14 @@ class OverlayMixin:
         sk = self.doc.active_sketch
         if sk is None or not sk.entities:
             return None
+        if self._loosen_offer is not None:
+            n = self._loosen_offer[2]
+            return f"⚠ Held by {n} relation{'s' if n != 1 else ''} · click to let go and move", (217, 160, 20)
         clash = self._recent_conflicts(sk) if hasattr(self, "_recent_conflicts") else set()
         if clash:
             n = len(clash)
-            return (f"⚠ New value / relation refused: conflicts with {n} element{'s' if n != 1 else ''}" +
-                    (" — click to choose what to replace" if getattr(self, "conflict_choices", None) else ""),
+            return (f"⚠ Refused: conflicts with {n} element{'s' if n != 1 else ''}" +
+                    (" · click to choose what to replace" if getattr(self, "conflict_choices", None) else ""),
                     (217, 160, 20))
         if sk.dof is None:
             return None
@@ -824,9 +876,54 @@ class OverlayMixin:
             return "✓ Fully defined", (46, 160, 90)
         free = len(getattr(sk, "free_ids", None) or ())
         tail = f" · {free} element{'s' if free != 1 else ''} can move" if free else ""
-        return f"Under defined · {sk.dof} degrees of freedom{tail} · click to find", (40, 110, 220)
+        return f"Under defined{tail or f' · {sk.dof} DOF'}", (40, 110, 220)
+
+    _motion_arrows = []        # sketch_motion.free_directions while the pointer rests on the chip
+
+    def hover_status_chip(self, x: float, y: float) -> bool:
+        """Pointing at the chip shows how the loose elements can move; True while the pointer is on it."""
+        chip = getattr(self, "_status_chip_rect", None)
+        sk = self.doc.active_sketch
+        on = chip is not None and sk is not None and chip.contains(x, y)
+        if on and not getattr(self, "_on_chip", False) and sk.dof and self._loosen_offer is None:
+            from omacad.model.sketch_motion import free_directions
+            self._motion_arrows = free_directions(sk)
+            self.status_message.emit("The arrows show how the loose points can move. Click for ways to define them.")
+        if on != getattr(self, "_on_chip", False):
+            self._on_chip = on
+            if not on:
+                self._motion_arrows = []
+            self.setCursor(Qt.CursorShape.PointingHandCursor) if on else self.unsetCursor()
+            self.update()
+        return on
+
+    def _draw_motion_arrows(self, painter: QPainter) -> None:
+        sk = self.doc.active_sketch
+        if sk is None or not self._motion_arrows:
+            return
+        painter.save()
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        colour = qcolor(250, 160, 60)
+        painter.setPen(QPen(colour, 2.0))
+        painter.setBrush(QBrush(colour))
+        for p, directions in self._motion_arrows:
+            at = self.world_to_screen(sk.plane.uv_to_world(*p))
+            for d in directions:
+                end = self.world_to_screen(sk.plane.uv_to_world(p[0] + d[0], p[1] + d[1]))
+                if not at or not end or math.dist(at[:2], end[:2]) < 1e-9:
+                    continue
+                size = math.dist(at[:2], end[:2])
+                ux, uy = (end[0] - at[0]) / size, (end[1] - at[1]) / size
+                for s in (1.0, -1.0):
+                    tip = QPointF(at[0] + s * ux * 24, at[1] + s * uy * 24)
+                    base = QPointF(tip.x() - s * ux * 8, tip.y() - s * uy * 8)
+                    painter.drawLine(QPointF(at[0] + s * ux * 7, at[1] + s * uy * 7), base)
+                    painter.drawPolygon(QPolygonF([tip, QPointF(base.x() - uy * 4, base.y() + ux * 4),
+                                                   QPointF(base.x() + uy * 4, base.y() - ux * 4)]))
+        painter.restore()
 
     def _draw_sketch_status_chip(self, painter: QPainter, w: int) -> None:
+        self._draw_motion_arrows(painter)
         chip = self.sketch_status_chip()
         self._status_chip_rect = None
         if chip is None:
@@ -838,7 +935,9 @@ class OverlayMixin:
         painter.setFont(font)
         fm = painter.fontMetrics()
         cw, ch = fm.horizontalAdvance(text) + 28, fm.height() + 12
-        rect = QRectF((w - cw) / 2.0, 12, cw, ch)
+        # centred, but never under the ViewCube's home button; in a narrow view it moves left
+        right = self.viewcube.home_rect(w).left() - 12 if getattr(self, "viewcube", None) is not None else w - 8
+        rect = QRectF(max(8.0, min((w - cw) / 2.0, right - cw)), 12, cw, ch)
         painter.setPen(QPen(qcolor(r, g, b), 1.4))
         painter.setBrush(QBrush(qcolor(r, g, b, 38)))
         painter.drawRoundedRect(rect, ch / 2.0, ch / 2.0)

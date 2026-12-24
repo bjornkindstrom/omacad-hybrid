@@ -6,8 +6,9 @@ import numpy as np
 from PySide6.QtCore import Qt, QEvent, QRectF, QPointF
 from PySide6.QtGui import QPainter, QPen, QBrush, QFont, QPolygonF
 from omacad.model.hover_info import describe_entity
-from omacad.model.sketch_solver import curve_auto_relations, curve_relation, solve_sketch
-from omacad.model.sketch import SketchLine, SketchSpline, ref_id
+from omacad.model.sketch_solver import curve_auto_relations, solve_sketch
+from omacad.model.sketch_relations import line_auto_relations, rect_auto_relations, shape_auto_relations
+from omacad.model.sketch import SketchCircle, SketchLine, SketchSpline, ref_id
 from omacad.model import expr as expr_lib
 from omacad.ui import dyn_input, smart_circle, theme
 from omacad.ui.theme import qcolor
@@ -263,13 +264,13 @@ class SketchToolsMixin:
 
     def _place_sketch_point(self, uv: Tuple[float, float]):
         """Point tool: a point where clicked, kept on the end, centre or line it was snapped to (unless Ctrl)."""
-        from omacad.model.sketch_solver import point_auto_relations
+        from omacad.model.sketch_relations import point_relations
         from omacad.ui.viewport.pointer_mixin import _ctrl_held
         sketch = self.doc.active_sketch
         before = sketch.to_dict()
         point = sketch.add_point(uv)
         if self.sketch_palette.chk_auto_constraints.isChecked() and not _ctrl_held():
-            specs = point_auto_relations(sketch, point)
+            specs = point_relations(sketch, point, "p")
             if specs:
                 self.doc.auto_constrain(sketch, specs)
         self.doc.record_sketch_change(sketch, before)
@@ -375,7 +376,9 @@ class SketchToolsMixin:
             self.sketch_start_uv = None
         elif self.sketch_tool == "POLYGON":
             if math.hypot(p2[0] - p1[0], p2[1] - p1[1]) > 0.5:
+                known = {e.entity_id for e in sketch.entities}
                 sketch.add_polygon(p1, p2, self._polygon_sides(), is_construction=is_const)
+                created = next((e for e in sketch.entities if isinstance(e, SketchCircle) and e.entity_id not in known), None)
             self.sketch_start_uv = None
         elif self.sketch_tool == "CIRCLE":
             r = math.hypot(p2[0] - p1[0], p2[1] - p1[1])
@@ -415,7 +418,7 @@ class SketchToolsMixin:
             else:
                 d = self._point_to_segment_dist(p2, p1, self.sketch_second_uv)
                 r = d
-                sketch.add_slot(p1, self.sketch_second_uv, r, is_construction=is_const)
+                created = sketch.add_slot(p1, self.sketch_second_uv, r, is_construction=is_const)
                 self.sketch_start_uv = None
                 self.sketch_second_uv = None
 
@@ -428,12 +431,18 @@ class SketchToolsMixin:
         if isinstance(created, list):
             solve_sketch(sketch)  # rectangle: refresh the degrees-of-freedom status
         from omacad.ui.viewport.pointer_mixin import _ctrl_held
-        if (created is not None and not isinstance(created, list) and self.sketch_palette.chk_auto_constraints.isChecked()
+        if (created is not None and self.sketch_palette.chk_auto_constraints.isChecked()
                 and not _ctrl_held()):             # SolidWorks: Ctrl while drawing adds no relations
             if isinstance(created, SketchLine):
                 self._auto_constrain_line(sketch, created)
             else:
-                specs = curve_auto_relations(sketch, created)
+                if isinstance(created, list):
+                    centred = self.sketch_tool in ("CENTER_RECT", "CENTER_ROUNDED_RECT")
+                    specs = rect_auto_relations(sketch, created, [p2] if centred else [p1, p2], p1 if centred else None)
+                else:
+                    specs = curve_auto_relations(sketch, created)
+                    if not any("center" in pts or ctype == "CONCENTRIC" for ctype, _refs, pts in specs):
+                        specs += shape_auto_relations(sketch, created)
                 if specs:
                     self.doc.auto_constrain(sketch, specs)
         self.doc.record_sketch_change(sketch, before)
@@ -522,45 +531,14 @@ class SketchToolsMixin:
         self._raw_mouse_uv = self.sketch_start_uv
         self._arm_dyn()
     def _auto_constrain_line(self, sketch, line, preview=False):
-        """Fusion-style inference: horizontal/vertical lines and end points that meet other lines."""
-        eid = line.entity_id
-        specs = []
-        dx, dy = line.p2[0] - line.p1[0], line.p2[1] - line.p1[1]
-        if abs(dy) < 1e-6 * max(1.0, abs(dx)):
-            specs.append(("HORIZONTAL", [eid], []))
-        elif abs(dx) < 1e-6 * max(1.0, abs(dy)):
-            specs.append(("VERTICAL", [eid], []))
-        from omacad.model.sketch_solver import point_on_line_at
-        for pname in ("p1", "p2"):
-            mine = getattr(line, pname)
-            joined = False
-            for other in sketch.entities:
-                if other is line or not isinstance(other, SketchLine):
-                    continue
-                for oname in ("p1", "p2"):
-                    o = getattr(other, oname)
-                    if math.hypot(mine[0] - o[0], mine[1] - o[1]) < 1e-6:
-                        specs.append(("COINCIDENT", [eid, other.entity_id], [pname, oname]))
-                        joined = True
-                        break
-                if joined:
-                    break
-            if joined:
-                continue
-            curve = curve_relation(sketch, line, pname)    # an end on a circle or arc stays there (#221)
-            if curve is not None:
-                specs.append(curve)
-                continue
-            # an end snapped onto the inside of another line (any angle) stays on it
-            for other in sketch.entities:
-                if other is not line and isinstance(other, SketchLine) and not getattr(other, "projected", False) \
-                        and point_on_line_at(mine, other, 1e-5):
-                    specs.append(("POINT_ON_LINE", [eid, other.entity_id], [pname]))
-                    break
+        """Inference for a drawn line (sketch_relations.line_auto_relations); `preview` only tells which relations."""
+        hint = sketch.get_entity(self._hint_line) if getattr(self, "_hint_line", None) else None
+        specs = line_auto_relations(sketch, line, hint)
         if preview:
             return specs
         if specs:
             self.doc.auto_constrain(sketch, specs)
+
     def _dyn_can_start(self) -> bool:
         return bool(
             self.doc.active_sketch

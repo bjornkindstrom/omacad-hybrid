@@ -59,6 +59,7 @@ def snap_hint(view):
         from omacad.model.sketch_entities import SketchLine
         line = SketchLine("__preview__", view.sketch_start_uv, view.sketch_current_uv)
         specs = view._auto_constrain_line(view.doc.active_sketch, line, preview=True)
-        names = list(dict.fromkeys(kind.replace("_", " ").title() for kind, _, _ in specs))
-        return f"Snap: {target} · " + ("will request " + ", ".join(names) if names else "position only; no matching automatic relation")
+        from omacad.model.sketch_relations import relation_name
+        names = list(dict.fromkeys(relation_name(view.doc.active_sketch, kind) for kind, _, _ in specs))
+        return f"Snap: {target} · " + ("adds " + ", ".join(names) if names else "position only; no matching automatic relation")
     return f"Snap: {target} · automatic relations enabled (Ctrl: position only)"

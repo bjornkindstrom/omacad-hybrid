@@ -255,6 +255,7 @@ class MainWindow(QMainWindow, ToolPromptsMixin, TextPromptsMixin, EmbossPromptMi
         self.doc.add_change_listener(self._reset_construction_outside_sketch)
         self.ribbon.finish_sketch_clicked.connect(self.on_finish_sketch)
         self.ribbon.fix_sketch_clicked.connect(self.on_fix_sketch)
+        self.ribbon.auto_constrain_clicked.connect(self.prompt_auto_constrain)
         self.viewport.finish_sketch_requested.connect(self.on_finish_sketch)
         self.viewport.menu_command.connect(self.on_menu_command)
         self.viewport.active_tool_title = self._active_tool_title
@@ -601,6 +602,18 @@ class MainWindow(QMainWindow, ToolPromptsMixin, TextPromptsMixin, EmbossPromptMi
         from omacad.ui.object_browser import find_feature
         find_feature(self.browser, self.doc.timeline.features[idx].feature_id)
 
+    def prompt_auto_constrain(self):
+        """Auto Constrain: suggested relations and dimensions for the open sketch, in the side panel."""
+        from omacad.ui.dialogs.auto_constrain_dlg import AutoConstrainDialog
+        sk = self.doc.active_sketch
+        if sk is None:
+            self.status_label.setText("Auto Constrain works on the open sketch: edit a sketch first.")
+            return
+        self.viewport.set_sketch_tool("NONE")
+        dlg = AutoConstrainDialog(self.doc, sk, self.viewport, self)
+        dlg.accepted.connect(lambda: self.status_label.setText(self.doc.last_message))
+        self.dock(dlg)
+
     def on_fix_sketch(self):
         """Fix Sketch: close the open sketch's drawing into faces (see model/sketch_fix.py), as one undo step."""
         from omacad.model.sketch_fix import fix_sketch
@@ -817,8 +830,7 @@ class MainWindow(QMainWindow, ToolPromptsMixin, TextPromptsMixin, EmbossPromptMi
         if sk is not None:
             from omacad.model.sketch import SketchText
             has_text = any(isinstance(e, SketchText) for e in sk.entities)
-            status = self.doc.sketch_status(sk)
-            text = f"✏️ {sk.name} ({sk.plane.name})" + (f"  ·  {status}" if status else "")
+            text = f"✏️ {sk.name} ({sk.plane.name})"          # how defined it is: the chip at the top of the view
         self.viewport.sketch_palette.set_has_text(has_text)
         if text != self.lbl_sketch_status.text():
             self.lbl_sketch_status.setText(text)

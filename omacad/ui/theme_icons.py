@@ -68,7 +68,7 @@ EMOJI_TO_TOOL = {
     "↻": "rotate",
     "⁘": "pattern_sk",
     "┄": "construction_line",
-    "🩹": "fix_sketch",
+    "🩹": "fix_sketch", "🪄": "auto_constrain", "⌖": "c_origin",
     "✅": "finish", "✔️": "finish", "✖️": "cancel",
     "↩️": "undo", "↪️": "redo",
     "⏮": "timeline_rewind", "⏮️": "timeline_rewind", "⏭": "timeline_end", "⏭️": "timeline_end",
@@ -133,7 +133,10 @@ def tool_icon(symbol_or_name: str, px: int = 24, colour: Optional[str] = None) -
         svg_text = svg_path.read_text(encoding="utf-8")
         if icon_theme == STUDIO_ICONS:
             # one colour like the design proposal; the checked (active) tool gets the accent blue
-            accent = theme._hex(active_palette.accent) if active_palette.studio else accent_color
+            # (outside the Studio themes the active button is filled with the accent: the icon must stand out on it)
+            r, g, b = (int(accent_color.lstrip("#")[i:i + 2], 16) for i in (0, 2, 4))
+            on_accent = "#15181C" if 0.299 * r + 0.587 * g + 0.114 * b > 140 else "#FFFFFF"
+            accent = theme._hex(active_palette.accent) if active_palette.studio else on_accent
             icon = QIcon(_svg_pixmap(_one_colour(svg_text, cur_color), px))
             icon.addPixmap(_svg_pixmap(_one_colour(svg_text, accent), px), QIcon.Mode.Normal, QIcon.State.On)
         else:

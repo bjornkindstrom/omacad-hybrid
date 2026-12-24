@@ -10,6 +10,7 @@ from omacad.model.sketch import SketchText
 # with the same letter (M = Move Body, F = Fit View), see SketchToolsMixin.event.
 SKETCH_KEYS = {Qt.Key.Key_L, Qt.Key.Key_R, Qt.Key.Key_C, Qt.Key.Key_P, Qt.Key.Key_A, Qt.Key.Key_X, Qt.Key.Key_D,
                Qt.Key.Key_M, Qt.Key.Key_O, Qt.Key.Key_F, Qt.Key.Key_T, Qt.Key.Key_I}
+RELATION_KEYS = {"H": "HORIZONTAL", "V": "VERTICAL", "=": "EQUAL", "K": "FIX"}      # with sketch elements selected
 # Face picking that lasts as long as its tool panel (Shell, Offset Face, Surface Texture, Move): Esc ends the tool,
 # not just the picking, which would leave an open panel that can no longer pick.
 SESSION_PICKS = {"shell_face", "offset_face", "move_body"}
@@ -126,6 +127,13 @@ class ViewportEventsMixin:
             return False
         return txt in "0123456789+-/*().,_" or txt.isalpha()
 
+    def _relation_key(self, event):
+        """The relation a single key stands for while sketch elements are selected (H, V, =, K), else None."""
+        if (event.modifiers() & (Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.AltModifier)
+                or self.doc.active_sketch is None or self.sketch_tool != "NONE" or not self.selected_entities):
+            return None
+        return RELATION_KEYS.get(event.text().upper())
+
     def _owns_key(self, event) -> bool:
         """Keys the view handles itself even though a menu shortcut uses the same letter: the sketch tools' keys,
         every letter while a value is typed into a drawing's dimension fields (a parameter name such as 'depth'
@@ -140,7 +148,7 @@ class ViewportEventsMixin:
         if self.doc.active_sketch:
             if no_mods and len(txt) == 1 and (txt.isalnum() or txt == "_") and self._dyn_can_start() and self.dyn.active:
                 return True                 # the dimension fields are open: letters may be a parameter name
-            return no_mods and event.key() in SKETCH_KEYS
+            return no_mods and (event.key() in SKETCH_KEYS or self._relation_key(event) is not None)
         return self._typing_panel() is not None and self._types_into_panel(event)
 
     def toggle_profile_in_selection(self, picked) -> None:
@@ -263,12 +271,17 @@ class ViewportEventsMixin:
                 return
             if event.key() == Qt.Key.Key_A and event.modifiers() & Qt.KeyboardModifier.ControlModifier:
                 self.selected_entities = {e.entity_id for e in self.doc.active_sketch.entities}
+                self.selection_changed.emit()
                 self.update()
                 return
             if event.key() == Qt.Key.Key_Escape and self.selected_entities:
                 self.selected_entities.clear()
+                self.selection_changed.emit()
                 self.update()
                 return
+        if self._relation_key(event):
+            self.apply_constraint(self._relation_key(event))
+            return
         if self.doc.active_sketch:
             if event.key() == Qt.Key.Key_L:
                 self.set_sketch_tool("LINE")
@@ -539,6 +552,7 @@ class ViewportEventsMixin:
             return
         if self._drag is not None and event.button() == Qt.MouseButton.LeftButton:
             self._drag_release(event)
+            self.context_bar.refresh()
             return
 
         was_click = (

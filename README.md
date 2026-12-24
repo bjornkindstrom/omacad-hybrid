@@ -1,5 +1,7 @@
 # Omacad Hybrid — Python/Qt + Rust i viewporten
 
+**Tydligare skissläge** (0.9.9.80.299): det en snäppning visar hålls fast, även vid origo och axlarna. En rad vid markeringen visar bara relationer som passar, Auto Constrain föreslår resten, Shift låser riktningen och pilar visar vad som kan röra sig.
+
 **Skissläge** (0.9.9.80.261): bågens förhandsvisning och placering använder samma vinkel; ogiltiga värden behåller ritningen för korrigering. Föregående/Nästa hittar öppna ändar. [Granskning och jämförelse med andra CAD-appar](docs/SKETCH_REVIEW.md).
 
 **Make a lid** (0.9.9.80.239): välj en kropp och använd Create → Make a lid. Justera spel, tjocklek, överlapp och öppningsriktning; ett separat konturanpassat lock skapas. Locket har eget objekt med miniatyrbild och valbar Chamfer/Fillet på övre ytterkanten (0.9.9.80.240).

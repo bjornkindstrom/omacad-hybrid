@@ -46,6 +46,7 @@ from omacad.ui.viewcube import ViewCube
 from omacad.ui.dyn_input import DynInput
 from omacad.ui.smart_circle import SmartCircle
 from omacad.ui.sketch_palette import SketchPalette
+from omacad.ui.sketch_context_bar import SketchContextBar
 from omacad.ui.constraint_help import ConstraintHelp
 from omacad.ui.constraint_help import GUIDE_STEPS
 from omacad.ui import theme
@@ -305,6 +306,8 @@ class Viewport3D(DimensionOverlayMixin, ViewportEventsMixin, MeasureMixin, Conte
         self.constraint_help.dismissed.connect(self._constraint_help_dismissed)
         self.constraint_help.message.connect(self.status_message.emit)
         self._place_constraint_help()
+        self.context_bar = SketchContextBar(self)
+        self.selection_changed.connect(self.context_bar.refresh)
 
     def _constraint_help_dismissed(self):
         self._constraint_guide = None
@@ -315,6 +318,9 @@ class Viewport3D(DimensionOverlayMixin, ViewportEventsMixin, MeasureMixin, Conte
         if sketch is None:
             return
         if ctype not in GUIDE_STEPS:
+            return
+        if ctype in self.fitting_constraints():         # what is selected already fits: no need to pick it again
+            self.apply_constraint(ctype)
             return
         self._constraint_guide = {"ctype": ctype, "picked": []}
         if self.selected_entities:
@@ -425,8 +431,8 @@ class Viewport3D(DimensionOverlayMixin, ViewportEventsMixin, MeasureMixin, Conte
             return line or curve if not chosen or isinstance(chosen[0], SketchLine) else line
         if ctype in ("HORIZONTAL", "VERTICAL", "PARALLEL", "PERPENDICULAR"):
             return line
-        if ctype == "FIX":
-            return line or circle
+        if ctype in ("FIX", "ORIGIN"):
+            return True
         if ctype == "EQUAL":
             return (line or circle) and (not chosen or isinstance(chosen[0], type(ent)))
         if ctype == "TANGENT":
@@ -449,7 +455,8 @@ class Viewport3D(DimensionOverlayMixin, ViewportEventsMixin, MeasureMixin, Conte
         hints = {
             "HORIZONTAL": "Choose a straight line.", "VERTICAL": "Choose a straight line.",
             "PARALLEL": "Choose a straight line.", "PERPENDICULAR": "Choose a straight line.",
-            "COINCIDENT": "Choose a line, circle or arc (one of the two must be a line).", "FIX": "Choose a line or circle.",
+            "COINCIDENT": "Choose a line, circle or arc (one of the two must be a line).", "FIX": "Choose a sketch element.",
+            "ORIGIN": "Choose a sketch element.",
             "EQUAL": "Choose a line or circle matching the first item.",
             "TANGENT": "Choose a line and circle, or two circles.",
             "CONCENTRIC": "Choose a circle.", "MIDPOINT": "Choose a line as the target.",
@@ -567,6 +574,8 @@ class Viewport3D(DimensionOverlayMixin, ViewportEventsMixin, MeasureMixin, Conte
         """Reacts to document updates and shows/hides Sketch Palette."""
         self._profile_fill_cache.clear()
         self._ref_segments_cache = None
+        self._loosen_offer = None
+        self._motion_arrows = []
         self.sync_section()
         if self.measure is not None and (self.measure["mode"] == "sketch") != bool(self.doc.active_sketch):
             self.measure = None   # sketch mode was entered or left: the picks no longer apply
@@ -605,6 +614,7 @@ class Viewport3D(DimensionOverlayMixin, ViewportEventsMixin, MeasureMixin, Conte
             self.sketch_start_uv = None
             self.sketch_second_uv = None
             self.sketch_current_uv = None
+        self.context_bar.refresh()
         self.update()
 
 
@@ -613,6 +623,7 @@ class Viewport3D(DimensionOverlayMixin, ViewportEventsMixin, MeasureMixin, Conte
         "HORIZONTAL": "H", "VERTICAL": "V", "PARALLEL": "∥", "PERPENDICULAR": "⟂",
         "EQUAL": "=", "TANGENT": "T", "CONCENTRIC": "◎", "COINCIDENT": "•", "FIX": "F", "POINT_ON_CIRCLE": "○", "POINT_ON_LINE": "•", "ARC_END": "•",
         "MIDPOINT": "M", "SYMMETRIC": "S", "CENTER": "⊙", "OFFSET": "⧉",
+        "ORIGIN": "⌖", "ON_U_AXIS": "↔", "ON_V_AXIS": "↕", "CENTERED": "⌖",
     }
     CONSTRAINT_HINTS = {
         "HORIZONTAL": "Horizontal: select one or more lines.",
@@ -626,7 +637,8 @@ class Viewport3D(DimensionOverlayMixin, ViewportEventsMixin, MeasureMixin, Conte
         "MIDPOINT": "Midpoint: select a circle or line (its nearest end point) and the line whose middle it goes to.",
         "SYMMETRIC": "Symmetric: select two lines (or two circles) and the line they mirror across.",
         "CENTER": "Center: select two square-cornered rectangles to align their horizontal centres; use an edge distance for vertical offset.",
-        "FIX": "Fix: select lines or circles to lock in place.",
+        "FIX": "Fix: select elements to lock in place.",
+        "ORIGIN": "At Origin: select one element; its nearest end (or its centre) goes to the origin and stays there.",
         "OFFSET": "Offset: parallel copy linked to the original curve (click to unlink).",
     }
 

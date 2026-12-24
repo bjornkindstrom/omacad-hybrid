@@ -26,6 +26,7 @@ from omacad.model.sketch import (Sketch, SketchArc, SketchLine, SketchCircle, Sk
 
 SUPPORTED = (SketchLine, SketchCircle, SketchSlot, SketchPoint, SketchEllipse)
 FIXED_GROUP, FREE_GROUP = 1, 2
+ORIGIN_RELATIONS = ("ORIGIN", "ON_U_AXIS", "ON_V_AXIS", "CENTERED")      # see sketch_relations
 
 
 def solver_arc(ent) -> bool:
@@ -76,6 +77,12 @@ def solve_sketch(sketch: Sketch, fixed_ids: Iterable[str] = (), pinned: Iterable
         return SolveResult(True, None, "")
     fixed = {c.refs[0] for c in sketch.constraints if c.ctype == "FIX" and c.refs} | set(fixed_ids)
     fixed |= {eid for eid, e in ents.items() if isinstance(e, SketchArc) and getattr(e, "projected", False)}
+
+    held = set(fixed_ids)
+    for c in sketch.constraints if held and not dry else ():
+        # the solver skips relations between held elements, so one to the origin would silently stop being true
+        if c.ctype in ORIGIN_RELATIONS and set(c.refs) <= held and not relation_holds(sketch, c.ctype, c.refs, c.pts):
+            return SolveResult(False, None, "Held at the origin (remove that relation, or use Move)", set(c.refs))
 
     corners = _sharp_corners(sketch, ents)
     sketch.conflict_ids = set()
@@ -517,6 +524,17 @@ def _attempt(sketch, ents, fixed, use_dims, pinned=(), corners=(), skip_dims=())
                 sys_.set_group(FREE_GROUP)
         return arc_handles[eid]
 
+    origin = None
+
+    def origin_point():
+        """The sketch's origin as a constant, made once."""
+        nonlocal origin
+        if origin is None:
+            sys_.set_group(FIXED_GROUP)
+            origin = sys_.add_point_2d(0.0, 0.0, wp)
+            sys_.set_group(FREE_GROUP)
+        return origin
+
     owners = []        # (solver constraints before it, entity ids): tells which elements a failure involves
     for c in sketch.constraints:
         owners.append((sys_.cons_len(), list(c.refs)))
@@ -573,6 +591,15 @@ def _attempt(sketch, ents, fixed, use_dims, pinned=(), corners=(), skip_dims=())
         elif t == "SYMMETRIC" and len(c.refs) == 3 and len(c.pts) == 2 and line(c.refs[2]) and b \
                 and (a, c.pts[0]) in pts and (b, c.pts[1]) in pts:
             sys_.symmetric(pts[(a, c.pts[0])], pts[(b, c.pts[1])], geo[c.refs[2]], wp)
+        elif t == "ORIGIN" and c.pts and (a, c.pts[0]) in pts:
+            sys_.coincident(pts[(a, c.pts[0])], origin_point(), wp)
+        elif t in ("ON_U_AXIS", "ON_V_AXIS") and c.pts and (a, c.pts[0]) in pts:
+            to_origin = sys_.add_line_2d(origin_point(), pts[(a, c.pts[0])], wp)
+            (sys_.horizontal if t == "ON_U_AXIS" else sys_.vertical)(to_origin, wp)
+        elif t == "CENTERED" and len(c.refs) in (2, 3) and len(c.pts) == len(c.refs) \
+                and all(k in pts for k in zip(c.refs, c.pts)):
+            target = pts[(c.refs[2], c.pts[2])] if len(c.refs) == 3 else origin_point()
+            sys_.midpoint(target, sys_.add_line_2d(pts[(a, c.pts[0])], pts[(b, c.pts[1])], wp), wp)
         elif t == "CENTER" and len(c.refs) == 8:
             center_a = center_handle(c.refs[:4])
             center_b = center_handle(c.refs[4:])
@@ -1108,6 +1135,21 @@ def relation_holds(sketch, ctype: str, refs, pts) -> bool:
 
     a = ents[0]
     b = ents[1] if len(ents) > 1 else None
+    if ctype in ORIGIN_RELATIONS:
+        at = []
+        for ent, name in zip(ents, pts):
+            corner = next((sketch.sharp_corner(arc) for arc in sketch.entities
+                           for info in [getattr(arc, "fillet_info", None) or {}]
+                           if (ent.entity_id, name) in ((info.get("line_a"), info.get("end_a")),
+                                                        (info.get("line_b"), info.get("end_b")))), None)
+            at.append(corner if corner is not None else point_of(ent, name))     # a rounded corner: where its sides meet
+        if any(p is None for p in at):
+            return True
+        if ctype == "CENTERED":
+            goal = at[2] if len(at) > 2 else (0.0, 0.0)
+            return math.dist(((at[0][0] + at[1][0]) / 2.0, (at[0][1] + at[1][1]) / 2.0), goal) < HOLD_TOL * 10
+        u, v = at[0]
+        return {"ORIGIN": math.hypot(u, v), "ON_U_AXIS": abs(v), "ON_V_AXIS": abs(u)}[ctype] < HOLD_TOL * 10
     if ctype in ("HORIZONTAL", "VERTICAL") and isinstance(a, SketchLine):
         dx, dy = unit(vec(a))
         return abs(dy if ctype == "HORIZONTAL" else dx) < HOLD_TOL

@@ -103,6 +103,14 @@ Kör aldrig tester på den riktiga skärmen (Björns regel, `~/.claude/CLAUDE.md
 
 # Dagbok (senaste först)
 
+## Tydligare skissläge (0.9.9.80.299, 2026-12-24)
+
+- `model/sketch_relations.py`: relationerna en snäppning ger (ORIGIN, ON_U_AXIS, ON_V_AXIS, CENTERED är nya typer) och vilka relationer som passar ett urval (`selection_relations`, `fitting_relations`). Menyn, raden vid markeringen och tangenterna frågar alla där.
+- `model/sketch_autoconstrain.py`: `plan` provar en relation eller ett mått i taget och behåller det som tar bort frihet utan att flytta något. Skissen lämnas orörd; `Document.apply_suggestions` lägger till som ett ångra-steg.
+- `model/sketch_motion.py`: `free_directions` skakar allt löst och ser vart punkterna får gå. Att knuffa EN punkt räcker inte: lösaren slår ihop sammanfallande punkter och knuffen försvinner. Dubblerade mått måste bort i provet, annars lyckas nästan inget försök. `let_go` släpper bara det som hindrar en flytt.
+- Vänta med att lita på färger i skissen: ytans kontur ritades ovanpå linjerna, så varken "lös" eller "klar" syntes på slutna figurer.
+- Mitt i ett arbete körs Björns Omacad från huvudmappen. Större ändringar görs därför i ett eget git-worktree.
+
 ## Servettring: enkla teman, munstycke 0,4 och SCAD-filen — 2026-12-24 (användarskript, ingen appkod)
 
 - Nya teman **Stjärnor, Hjärtan, Linjer** (en motivfärg, tre färger per remsa) i `servettring_fyra_teman.py` (val *Remsor*) och `servettring_namnspar.py` (val *Motiv*).

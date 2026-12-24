@@ -84,7 +84,9 @@ class SketchMoveMixin:
         m["delta"] = (du, dv)
         m["angle"] = angle_deg
         self.update()
-    def _end_move(self, commit: bool):
+    def _end_move(self, commit: bool, dragged: bool = False):
+        """Finishes a move. A figure held at the origin stays there when dragged by accident; the Move and Rotate tools
+        are asked for, so they let go of the origin."""
         m = self._move
         self._move = None
         self._drag = None
@@ -97,12 +99,19 @@ class SketchMoveMixin:
         du, dv = m["delta"]
         ang = m.get("angle", 0.0)
         has_change = (abs(du) > 1e-9 or abs(dv) > 1e-9 or abs(ang) > 1e-4)
+        copying = getattr(getattr(self, "tool_panel", None), "chk_copy", None)
+        released = 0
+        if commit and has_change and not dragged and not (copying is not None and copying.isChecked()):
+            from omacad.model.sketch_relations import release_ground
+            released = release_ground(sk, m["ids"])
         if commit and has_change and (sk.constraints or sk.dimensions):
             res = solve_sketch(sk, fixed_ids=m["ids"])
             if not res.ok:
+                wanted = {e.entity_id: copy.deepcopy(e) for e in sk.entities if e.entity_id in m["ids"]}
                 sk.restore_from_dict(m["before"])
                 self.status_message.emit(res.message + " - move cancelled.")
                 self.doc.notify_changed()
+                self._offer_letting_go(sk, wanted)
                 self.update()
                 return
         copy_box = getattr(getattr(self, "tool_panel", None), "chk_copy", None)
@@ -112,9 +121,53 @@ class SketchMoveMixin:
             self.doc.record_sketch_change(sk, m["before"])
             self.doc.timeline.recompute(self.doc)
             self.doc.notify_changed()
+            if released:
+                self.status_message.emit("Moved. It is no longer held at the origin.")
         else:
             sk.restore_from_dict(m["before"])
         self.update()
+    _status_chip_rect = None
+    _loosen_offer = None       # (sketch id, {id: element where it was dropped}, how many hold it) after a refused drag
+
+    def _loosened(self, sk, wanted) -> int:
+        from omacad.model.sketch_motion import let_go
+        sk.entities = [copy.deepcopy(wanted[e.entity_id]) if e.entity_id in wanted else e for e in sk.entities]
+        sk._bind_texts()
+        return let_go(sk, set(wanted))
+
+    def _offer_letting_go(self, sk, wanted) -> None:
+        """A drag was refused: the chip offers to do it anyway and drop only what stands in the way."""
+        before = sk.to_dict()
+        held = self._loosened(sk, wanted)
+        sk.restore_from_dict(before)
+        sk.solve_profiles()
+        self._refresh_freedom(sk)
+        self._loosen_offer = (sk.sketch_id, wanted, held) if held > 0 else None
+
+    @staticmethod
+    def _refresh_freedom(sk) -> None:
+        from omacad.model.sketch_solver import sketch_freedom
+        sketch_freedom(sk)
+
+    def let_go_and_move(self) -> bool:
+        """The chip was clicked: move there and drop the relations in the way, as one undo step."""
+        offer, self._loosen_offer = self._loosen_offer, None
+        sk = self.doc.active_sketch
+        if offer is None or sk is None or sk.sketch_id != offer[0]:
+            return False
+        before = sk.to_dict()
+        lost = self._loosened(sk, offer[1])
+        if lost < 0:
+            sk.restore_from_dict(before)
+            return False
+        sk.solve_profiles()
+        self.doc.record_sketch_change(sk, before)
+        self.doc.timeline.recompute(self.doc)
+        self.doc.notify_changed()
+        self.status_message.emit(f"Moved. Let go of {lost} relation(s) or dimension(s); Ctrl+Z puts them back.")
+        self.update()
+        return True
+
     def _keep_originals(self, sk, m):
         """Puts the originals back where they were and adds the moved elements as copies with new ids (free:
         no constraints or dimensions come along)."""
@@ -168,6 +221,7 @@ class SketchMoveMixin:
             if (event.position() - d["press_pos"]).manhattanLength() < 4:
                 return
             d["moved"] = True
+            self.context_bar.hide()
             self._begin_move(self.selected_entities)
         uv = self.get_sketch_plane_uv(event.position().x(), event.position().y())
         if uv is None:
@@ -178,7 +232,7 @@ class SketchMoveMixin:
         d = self._drag
         self._drag = None
         if d["moved"]:
-            self._end_move(True)
+            self._end_move(True, dragged=True)
         elif not (event.modifiers() & Qt.KeyboardModifier.ControlModifier) and len(self.selected_entities) > 1:
             self.selected_entities = {d["ent_id"]}  # plain click inside a multi-selection narrows it
             self.selection_changed.emit()
@@ -372,6 +426,13 @@ class SketchMoveMixin:
                                 point_name = f"pt{pname}" if getattr(ent, "entity_type", "") == "spline" else pname
                                 sk.constraints.append(SketchConstraint(cid, "COINCIDENT", [ent.entity_id, other.entity_id], [point_name, oname]))
                                 break
+                if len(sk.constraints) == n_before and pname in ("p1", "p2", "p_start", "p_end"):
+                    from omacad.model.sketch_relations import ground_relation
+                    from omacad.model.sketch_types import SketchConstraint
+                    ground = ground_relation(sk, ent, pname)
+                    held = {(c.ctype, *c.pts) for c in sk.constraints if c.refs == [ent.entity_id]}
+                    if ground is not None and (ground[0], pname) not in held and ("ORIGIN", pname) not in held:
+                        sk.constraints.append(SketchConstraint(sk.new_constraint_id(), *ground))
                 if len(sk.constraints) == n_before and pname in ("p1", "p2") and getattr(ent, "entity_type", "") == "line":
                     self._drop_end_on_line(sk, ent, pname, tol)
                 if (sk.constraints or any(dm.dim_type in ("ANGLE", "DISTANCE", "HORIZ_DIST", "VERT_DIST", "PT_LINE_DIST")

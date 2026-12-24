@@ -22,7 +22,7 @@ from omacad.model.timeline import (
 )
 from omacad.model.features.knurl import apply_knurl
 from omacad.model.features.japandi import apply_japandi
-from omacad.model.sketch import Sketch, SketchPlane, SketchConstraint, SketchCircle, SketchLine
+from omacad.model.sketch import Sketch, SketchPlane, SketchConstraint, SketchCircle, SketchEllipse, SketchLine, SketchSlot
 from omacad.model.sketch_types import SOLVER_DIM_TYPES as SOLVER_DIMS
 from omacad.model.sketch_solver import solve_sketch, solve_keeping_arcs, relation_holds, SolveResult
 from omacad.model import expr as exprlib
@@ -2704,6 +2704,24 @@ class Document(BoxRowMixin, StarBracketsMixin, ScriptGroupMixin, SketchReference
                 sketch.restore_from_dict(snapshot)
         return added
 
+    def apply_suggestions(self, sketch_id: str, items) -> bool:
+        """Auto Constrain: adds the kept relations and dimensions as one undo step."""
+        from omacad.model.sketch_autoconstrain import apply
+        sketch = self.sketches.get(sketch_id)
+        if not sketch or not items:
+            return False
+        before = sketch.to_dict()
+        if not apply(sketch, items):
+            self.last_message = "These do not fit together - nothing changed."
+            return False
+        self.record_sketch_change(sketch, before)
+        rel = sum(1 for i in items if i.kind == "constraint")
+        dims = len(items) - rel
+        self.last_message = f"Added {rel} relation(s) and {dims} dimension(s). " + self.sketch_status(sketch)
+        self.timeline.recompute(self)
+        self.notify_changed()
+        return True
+
     def extend_line_at(self, sketch_id: str, u: float, v: float, tol: float) -> bool:
         """Extend: the clicked line's nearest end grows to the first curve it meets (one undo step)."""
         from omacad.model.sketch_extend import apply_extend, extend_plan
@@ -2785,25 +2803,44 @@ class Document(BoxRowMixin, StarBracketsMixin, ScriptGroupMixin, SketchReference
 
     @staticmethod
     def _seed_relations(sketch, specs) -> bool:
-        """Turns a line about its middle (same length) to the direction a Horizontal/Vertical asks for, so the
-        solver starts near the answer: from a level line, the smallest change that makes it vertical is to shrink
-        it to a point. True when something was turned."""
+        """Turns a line or slot about its middle (same length) to the direction a Horizontal, Vertical, Parallel or
+        Perpendicular asks for, so the solver starts near the answer: from a level line, the smallest change that
+        makes it vertical is to shrink it to a point. True when something was turned."""
+        ends = {SketchLine: ("p1", "p2"), SketchSlot: ("center1", "center2"), SketchEllipse: ("center", "major_end")}
+
+        def points(ent):
+            names = ends.get(type(ent))
+            return (names, getattr(ent, names[0]), getattr(ent, names[1])) if names else None
+
         turned = False
         for ctype, refs, _pts in specs:
-            if ctype not in ("HORIZONTAL", "VERTICAL") or not refs:
+            if ctype in ("HORIZONTAL", "VERTICAL") and refs:
+                target, (dx, dy) = points(sketch.get_entity(refs[0])), ((1.0, 0.0) if ctype == "HORIZONTAL" else (0.0, 1.0))
+            elif ctype in ("PARALLEL", "PERPENDICULAR") and len(refs) == 2:
+                base, target = (points(sketch.get_entity(r)) for r in refs)
+                if base is None:
+                    continue
+                dx, dy = base[2][0] - base[1][0], base[2][1] - base[1][1]
+                size = math.hypot(dx, dy)
+                if size < 1e-9:
+                    continue
+                dx, dy = dx / size, dy / size
+                if ctype == "PERPENDICULAR":
+                    dx, dy = -dy, dx
+            else:
                 continue
-            line = sketch.get_entity(refs[0])
-            if not isinstance(line, SketchLine):
+            if target is None:
                 continue
-            (x1, y1), (x2, y2) = line.p1, line.p2
+            (first, second), (x1, y1), (x2, y2) = target
             half = math.hypot(x2 - x1, y2 - y1) / 2.0
             mx, my = (x1 + x2) / 2.0, (y1 + y2) / 2.0
-            if ctype == "HORIZONTAL":
-                s_ = 1.0 if x2 >= x1 else -1.0
-                line.p1, line.p2 = (mx - s_ * half, my), (mx + s_ * half, my)
-            else:
-                s_ = 1.0 if y2 >= y1 else -1.0
-                line.p1, line.p2 = (mx, my - s_ * half), (mx, my + s_ * half)
+            if (x2 - x1) * dx + (y2 - y1) * dy < 0.0:
+                dx, dy = -dx, -dy                      # the shorter way round
+            ent = sketch.get_entity(refs[-1] if len(refs) == 2 else refs[0])
+            if isinstance(ent, SketchEllipse):
+                mx, my = x1 + dx * half, y1 + dy * half        # an ellipse turns about its centre
+            setattr(ent, first, (mx - dx * half, my - dy * half))
+            setattr(ent, second, (mx + dx * half, my + dy * half))
             turned = True
         return turned
 
@@ -2873,7 +2910,8 @@ class Document(BoxRowMixin, StarBracketsMixin, ScriptGroupMixin, SketchReference
             ent = sketch.get_entity(eid)
             return f"{ent.entity_type} {eid.rsplit('_', 1)[-1]}" if ent is not None else eid
         if kind == "constraint":
-            what = item.ctype.replace("_", " ").title()
+            from omacad.model.sketch_relations import relation_name
+            what = relation_name(sketch, item.ctype)
             return f"{what} on " + " and ".join(name(r) for r in item.refs[:2])
         what = {"LENGTH": "Length", "DIAMETER": "Diameter", "RADIUS": "Radius", "ANGLE": "Angle",
                 "DISTANCE": "Distance", "HORIZ_DIST": "Horizontal distance", "VERT_DIST": "Vertical distance",

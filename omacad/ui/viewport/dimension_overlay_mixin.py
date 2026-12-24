@@ -8,7 +8,7 @@ from PySide6.QtGui import QPainter, QPen, QBrush, QFont, QPolygonF
 from omacad.ui import theme
 from omacad.ui.theme import qcolor
 from omacad.ui.expr_spin import ExprDoubleSpinBox
-from omacad.model.dim_layout import pt_line_base_shift, PT_LINE_DEFAULT_OFFSET, lines_are_parallel, line_distance
+from omacad.model.dim_layout import dim_value_text, pt_line_base_shift, PT_LINE_DEFAULT_OFFSET, lines_are_parallel, line_distance
 from omacad.model.sketch import (
     SketchLine, SketchRect, SketchCircle, SketchCenterRect, SketchArc, SketchSlot,
     point_of, point_names, arm_vector, arm_angle_deg, nearest_ends_to_vertex, ref_id, ref_segment, EDGE_PTS
@@ -45,7 +45,7 @@ class DimensionOverlayMixin:
             badge_pos_uv = None
             dim_p1_uv = None
             dim_p2_uv = None
-            badge_text = f"{dim.dim_id}: {dim.value:.1f} mm"
+            badge_text = dim_value_text(dim)
 
             if isinstance(ent, SketchEllipse) and dim.dim_type in ("LENGTH", "DIAMETER", "RADIUS"):
                 # the whole axis, drawn beside the ellipse like a slot's length (see dim_layout.offset_for_point)
@@ -62,7 +62,7 @@ class DimensionOverlayMixin:
                     dim_p1_uv, dim_p2_uv = p1_off, p2_off
                     badge_pos_uv = ((p1_off[0] + p2_off[0]) * 0.5, (p1_off[1] + p2_off[1]) * 0.5)
                     if dim.dim_type == "RADIUS":
-                        badge_text = f"R {dim.value:.1f} mm ({dim.dim_id})"
+                        badge_text = f"R {dim_value_text(dim)}"
 
             elif dim.dim_type == "RECT_WIDTH":
                 if isinstance(ent, SketchRect):
@@ -155,7 +155,7 @@ class DimensionOverlayMixin:
                 dim_p2_uv = leader_pt
                 badge_pos_uv = leader_pt
                 symbol = "Ø" if dim.dim_type == "DIAMETER" else "R"
-                badge_text = f"{symbol} {dim.value:.1f} mm ({dim.dim_id})"
+                badge_text = f"{symbol} {dim_value_text(dim)}"
 
             elif dim.dim_type == "RADIUS" and isinstance(ent, SketchArc):
                 params = ent.get_circle_params()
@@ -169,7 +169,7 @@ class DimensionOverlayMixin:
                     dim_p1_uv = mid
                     dim_p2_uv = leader_pt
                     badge_pos_uv = leader_pt
-                    badge_text = f"R {dim.value:.1f} mm ({dim.dim_id})"
+                    badge_text = f"R {dim_value_text(dim)}"
 
             elif dim.dim_type == "ANGLE":
                 other = sketch.get_entity(dim.refs[0]) if dim.refs else None
@@ -198,7 +198,7 @@ class DimensionOverlayMixin:
                                 painter.drawLine(QPointF(s1[0], s1[1]), QPointF(s2[0], s2[1]))
                         mid = a0 + sweep / 2.0
                         badge_pos_uv = (vtx[0] + (radius + 6.0) * math.cos(mid), vtx[1] + (radius + 6.0) * math.sin(mid))
-                        badge_text = f"∠ {dim.value:.1f}° ({dim.dim_id})"
+                        badge_text = f"∠ {dim_value_text(dim)}"
 
             elif dim.dim_type in ("DISTANCE", "HORIZ_DIST", "VERT_DIST", "PT_LINE_DIST"):
                 other = sketch.get_entity(dim.refs[0]) if dim.refs else None
@@ -266,6 +266,8 @@ class DimensionOverlayMixin:
                                 dim_p1_uv, dim_p2_uv = a_off, b_off
                                 badge_pos_uv = ((a_off[0] + b_off[0]) / 2.0, (a_off[1] + b_off[1]) / 2.0)
 
+            if self.hovered_dim_id == dim.dim_id:         # the name (for formulas) only when pointed at
+                badge_text = f"{dim.dim_id} = {badge_text}"
             if dim.is_reference and badge_text:
                 badge_text = f"({badge_text})"
             elif dim.expr and badge_text:     # driven by a parameter or formula: say so first (Fusion: "fx:")
@@ -441,7 +443,21 @@ class DimensionOverlayMixin:
             d = self._point_to_segment_dist((u, v), seg[0], seg[1])
             if d <= tol and (near is None or d < near[0]):
                 near = (d, seg)
-        return ("ref", near[1]) if near else None
+        if near:
+            return ("ref", near[1])
+        # an origin axis, unless what is being measured already lies on it (then the click only places the dimension)
+        from omacad.model.sketch_autoconstrain import axis_segment
+        first = self._dim_pending[0] if self._dim_pending else None
+        held = None
+        if first is not None and first[0] == "pt":
+            held = point_of(first[1], first[2])
+        elif first is not None and first[0] == "ent" and "center" in point_names(first[1]):
+            held = point_of(first[1], "center")
+        off = {"u": abs(v), "v": abs(u)}
+        axis = min(off, key=off.get)
+        if held is None or off[axis] > tol * 0.8 or abs(held[1 if axis == "u" else 0]) < 1e-6:
+            return None
+        return ("ref", axis_segment(axis))
 
     def prompt_dimension_inline(self, label: str, value: float, lo: float, hi: float, suffix: str, expr: str = None):
         """The value box floating in the 3D view next to the cursor; waits for Enter (value) or Esc (None)."""

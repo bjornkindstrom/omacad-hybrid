@@ -19,11 +19,12 @@ HELP = {
     "MIDPOINT": ("Midpoint", "Place a line end or circle centre at a line's midpoint.", "Select the point-carrying line or circle, then the target line.", "The second selection must be the target line."),
     "SYMMETRIC": ("Symmetric", "Mirror two elements across a centre line.", "Select two lines (or two circles), then the mirror line.", "Choose matching geometry, then a straight mirror line."),
     "CENTER": ("Center", "Align the horizontal centres of two rectangles.", "Select the reference rectangle, then the rectangle to centre.", "Use a vertical distance dimension between edges to set the height offset."),
+    "ORIGIN": ("At Origin", "Hold a point at the origin.", "Select one element.", "Its nearest end, or its centre, goes to the origin and stays there."),
     "FIX": ("Fix", "Lock selected geometry in place.", "Select a line or circle in the active sketch.", "Only lines and circles can be fixed."),
 }
 
 GUIDE_STEPS = {
-    "HORIZONTAL": ("Click a line",), "VERTICAL": ("Click a line",), "FIX": ("Click a line or circle",),
+    "HORIZONTAL": ("Click a line",), "VERTICAL": ("Click a line",), "FIX": ("Click an element",), "ORIGIN": ("Click an element",),
     "PARALLEL": ("Click the reference line", "Click another line"),
     "PERPENDICULAR": ("Click the first line", "Click the second line"),
     "EQUAL": ("Click a line or circle", "Click another of the same type"),

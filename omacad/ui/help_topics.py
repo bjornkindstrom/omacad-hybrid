@@ -174,6 +174,9 @@ MORE = {
     "fix_sketch": ("When what you drew does not make a face: removes doubled lines, joins ends that nearly meet, "
                    "extends lines that stop short, and closes an open outline with one line. One undo step.",
                    "repair close gap open profile face"),
+    "auto_constrain": ("Looks for relations the drawing already meets (level, square, equal, at the origin) and then for "
+                       "missing dimensions, until nothing can move. Point at a row to see its elements, untick what you do "
+                       "not want, then Add. One undo step.", "fully define constrain automatic relations degrees of freedom"),
     "construction": ("Toggle drawing helper lines, or turn the selected curves into construction lines.",
                      "guide helper axis dashed reference"),
 }

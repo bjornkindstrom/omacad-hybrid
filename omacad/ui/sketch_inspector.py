@@ -8,8 +8,9 @@ from PySide6.QtWidgets import (
 from omacad.model.sketch_diagnostics import scan_sketch
 
 
-def _constraint_label(c) -> str:
-    kind = c.ctype.replace("_", " ").title()
+def _constraint_label(c, sketch=None) -> str:
+    from omacad.model.sketch_relations import relation_name
+    kind = relation_name(sketch, c.ctype)
     refs = ", ".join(c.refs) if c.refs else "—"
     return f"{kind} · {refs}"
 
@@ -43,8 +44,8 @@ class SketchRelationsWidget(QWidget):
         filters = QHBoxLayout()
         filters.setSpacing(4)
         self.scope_combo = QComboBox()
-        self.scope_combo.addItem("All in sketch", "all")
-        self.scope_combo.addItem("Selected geometry", "selected")
+        self.scope_combo.addItem("All", "all")
+        self.scope_combo.addItem("Selected", "selected")
         saved_scope = self.state.get("scope", "all")
         idx = self.scope_combo.findData(saved_scope)
         if idx >= 0:
@@ -57,6 +58,9 @@ class SketchRelationsWidget(QWidget):
         if t_idx >= 0:
             self.type_combo.setCurrentIndex(t_idx)
 
+        for combo in (self.scope_combo, self.type_combo):      # a long relation name must not make the panel wider than it is
+            combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+            combo.setMinimumContentsLength(6)
         filters.addWidget(self.scope_combo, 1)
         filters.addWidget(self.type_combo, 1)
         layout.addLayout(filters)
@@ -89,6 +93,7 @@ class SketchRelationsWidget(QWidget):
         self._populate_items()
 
     def _populate_types(self):
+        from omacad.model.sketch_relations import relation_name
         self.type_combo.clear()
         self.type_combo.addItem("All types", "all")
         self.type_combo.addItem("Constraints", "constraints")
@@ -98,7 +103,7 @@ class SketchRelationsWidget(QWidget):
         for c in self.sketch.constraints:
             if c.ctype not in seen:
                 seen.add(c.ctype)
-                self.type_combo.addItem(c.ctype.replace("_", " ").title(), f"c:{c.ctype}")
+                self.type_combo.addItem(relation_name(self.sketch, c.ctype), f"c:{c.ctype}")
         for d in self.sketch.dimensions:
             if d.dim_type not in seen:
                 seen.add(d.dim_type)
@@ -124,7 +129,7 @@ class SketchRelationsWidget(QWidget):
                 continue
             if isinstance(t_filter, str) and t_filter.startswith("c:") and c.ctype != t_filter[2:]:
                 continue
-            item = QListWidgetItem(_constraint_label(c))
+            item = QListWidgetItem(_constraint_label(c, self.sketch))
             item.setData(Qt.ItemDataRole.UserRole, ("constraint", c.cid, list(c.refs), False))
             self.list_widget.addItem(item)
 

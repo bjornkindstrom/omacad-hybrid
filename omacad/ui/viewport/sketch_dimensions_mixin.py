@@ -6,7 +6,7 @@ from PySide6.QtCore import Qt, QRectF, QPointF
 from PySide6.QtGui import QCursor, QPainter, QPen, QBrush, QFont
 from PySide6.QtWidgets import QMenu
 from omacad.model.sketch import SketchArc, SketchCircle, SketchLine, SketchSlot, SketchText, SketchEllipse, point_of
-from omacad.model.sketch_solver import coincident_curve_spec, coincident_spec, midpoint_spec, symmetric_spec
+from omacad.model.sketch_relations import GROUND, fitting_relations, has_relation, selection_relations
 from omacad.ui import theme
 from omacad.ui.theme import qcolor
 
@@ -59,50 +59,7 @@ class SketchDimensionsMixin:
             sel = [by_id[eid] for eid in selected_order if eid in by_id]
         else:
             sel = [e for e in sk.entities if e.entity_id in self.selected_entities]
-        lines = [e for e in sel if isinstance(e, SketchLine)]
-        circles = [e for e in sel if isinstance(e, SketchCircle)]
-        arcs = [e for e in sel if isinstance(e, SketchArc)]
-        unsupported = [e for e in sel if not isinstance(e, (SketchLine, SketchCircle))]
-        specs = []
-        if ctype in ("HORIZONTAL", "VERTICAL"):
-            specs = [(ctype, [l.entity_id], []) for l in lines]
-        elif ctype in ("PARALLEL", "PERPENDICULAR") and len(lines) >= 2:
-            specs = [(ctype, [lines[0].entity_id, l.entity_id], []) for l in lines[1:]]
-        elif ctype == "EQUAL":
-            group = lines if len(lines) >= 2 else circles if len(circles) >= 2 else []
-            specs = [(ctype, [group[0].entity_id, e.entity_id], []) for e in group[1:]]
-        elif ctype == "TANGENT" and ((len(lines) == 1 and len(circles) == 1) or (not lines and len(circles) == 2)):
-            pair = lines + circles if lines else circles
-            specs = [(ctype, [pair[0].entity_id, pair[1].entity_id], [])]
-        elif ctype == "CONCENTRIC" and len(circles) == 2 and not lines:
-            specs = [(ctype, [circles[0].entity_id, circles[1].entity_id], [])]
-        elif ctype == "COINCIDENT" and len(lines) == 2 and not circles:
-            specs = [coincident_spec(*lines)]
-        elif ctype == "COINCIDENT" and len(sel) == 2 and len(lines) == 1 and len(circles) + len(arcs) == 1:
-            spec = coincident_curve_spec(lines[0], (circles + arcs)[0])
-            specs = [spec] if spec else []
-        elif ctype == "MIDPOINT" and len(lines) + len(circles) == 2 and lines:
-            specs = [midpoint_spec(lines, circles)]
-        elif ctype == "SYMMETRIC":
-            axis_id = selected_order[-1] if selected_order else None
-            # Keep the mirrored pair's reference order stable for duplicate detection; only the
-            # mirror-axis identity comes from the guide's final click.
-            line_ids = {e.entity_id for e in lines}
-            circle_ids = {e.entity_id for e in circles}
-            lines = [e for e in sk.entities if e.entity_id in line_ids]
-            circles = [e for e in sk.entities if e.entity_id in circle_ids]
-            spec = symmetric_spec(lines, circles, axis_id=axis_id)
-            specs = [spec] if spec else []
-        elif ctype == "CENTER" and len(lines) == 8:
-            group_a = self._constraint_rectangle_group(sk, lines[0])
-            remaining = [line for line in lines if group_a is None or line.entity_id not in group_a]
-            group_b = self._constraint_rectangle_group(sk, remaining[0]) if remaining else None
-            selected_ids = {line.entity_id for line in lines}
-            if (group_a and group_b and not (set(group_a) & set(group_b))
-                    and selected_ids == set(group_a) | set(group_b)):
-                specs = [(ctype, group_a + group_b, [])]
-        elif ctype == "FIX":
-            specs = [(ctype, [e.entity_id], []) for e in lines + circles]
+        specs = selection_relations(sk, ctype, sel, selected_order, self._constraint_rectangle_group)
 
         requested = len(specs)
         if ctype == "CENTER" and specs:
@@ -114,19 +71,22 @@ class SketchDimensionsMixin:
                     if selected_pair == existing_pair:
                         self.status_message.emit("These rectangles are already centred.")
                         return False
-        existing = {(c.ctype, tuple(c.refs)) for c in sk.constraints}
-        specs = [sp for sp in specs if (sp[0], tuple(sp[1])) not in existing]
+        specs = [sp for sp in specs if not has_relation(sk, sp)]
         if not specs:
-            if requested:
-                self.status_message.emit("That constraint is already applied.")
-            elif unsupported and not (lines or circles):
-                self.status_message.emit("Constraints work on lines and circles for now (arcs only with Coincident; not rectangles or slots).")
-            else:
-                self.status_message.emit(self.CONSTRAINT_HINTS.get(ctype, ""))
+            self.status_message.emit("That constraint is already applied." if requested
+                                     else self.CONSTRAINT_HINTS.get(ctype, ""))
             return False
         applied = self.doc.add_constraints(sk.sketch_id, specs)
         self.status_message.emit(self.doc.last_message)
         return applied
+
+    def fitting_constraints(self) -> list:
+        """The kinds of relation that fit what is selected in the open sketch (menu, the bar by the selection)."""
+        sk = self.doc.active_sketch
+        if sk is None or not self.selected_entities:
+            return []
+        selected = [e for e in sk.entities if e.entity_id in self.selected_entities]
+        return fitting_relations(sk, selected, self._constraint_rectangle_group)
 
     def draw_dim_picks(self, painter: QPainter):
         """Rings on the end points picked by the dimension tool, and a dashed link while placing."""
@@ -196,7 +156,8 @@ class SketchDimensionsMixin:
                     continue
                 n = stacked.get(owner, 0)
                 stacked[owner] = n + 1
-                rect = self.place_label(QRectF(scr[0] + 8 + n * 20, scr[1] - 24, 18, 18), movable=False)
+                rect = self._clear_of_dimensions(QRectF(scr[0] + 8 + n * 20, scr[1] - 24, 18, 18))
+                self.place_label(rect, movable=False)
                 hot = bool(set(c.refs) & focus)
                 # pale yellow relation boxes, as in SolidWorks (brighter for the hovered/selected element)
                 painter.setBrush(QBrush(qcolor(255, 226, 92, 245) if hot else qcolor(255, 240, 170, 235)))
@@ -206,13 +167,28 @@ class SketchDimensionsMixin:
                 painter.drawText(rect, Qt.AlignmentFlag.AlignCenter, self.CONSTRAINT_GLYPHS.get(c.ctype, "?"))
                 self.constraint_badges.append((rect, c.cid))
 
+    def _clear_of_dimensions(self, rect: QRectF) -> QRectF:
+        """Moves a relation box off the dimension boxes (where they were drawn last), so neither hides the other."""
+        for _ in range(4):
+            box = next((b[0] for b in self.dim_badges.values() if b[0].intersects(rect)), None)
+            if box is None:
+                break
+            up, down = rect.bottom() - box.top() + 2.0, box.bottom() - rect.top() + 2.0
+            rect = rect.translated(0.0, -up if up <= down else down)
+        return rect
+
     BOTH_SIDE_RELATIONS = ("PARALLEL", "PERPENDICULAR", "EQUAL", "TANGENT", "CONCENTRIC")
 
     @staticmethod
     def _badge_uv(c, ent, ents):
         """Where an element's relation box sits: at the point it is about, else beside the element."""
-        from omacad.model.sketch_entities import SketchSpline
-        if c is not None and c.ctype in ("COINCIDENT", "MIDPOINT", "POINT_ON_LINE", "ARC_END") and c.pts:
+        from omacad.model.sketch_entities import SketchPoint, SketchSpline
+        if c is not None and c.ctype == "CENTERED" and len(c.pts) >= 2 and all(r in ents for r in c.refs):
+            a, b = (point_of(ents[r], n) for r, n in zip(c.refs[:2], c.pts))
+            return ((a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0) if a and b else None
+        if isinstance(ent, SketchPoint):
+            return ent.p
+        if c is not None and c.ctype in ("COINCIDENT", "MIDPOINT", "POINT_ON_LINE", "ARC_END", *GROUND) and c.pts:
             return point_of(ent, c.pts[0])
         if c is not None and c.ctype == "POINT_ON_CIRCLE" and isinstance(ent, SketchArc) and len(c.refs) == 2 and c.pts:
             return point_of(ents.get(c.refs[1]), c.pts[0]) if c.refs[1] in ents else None   # the line's end on the arc
@@ -225,6 +201,10 @@ class SketchDimensionsMixin:
             return pts[len(pts) // 2] if pts else ent.points[len(ent.points) // 2]
         if isinstance(ent, SketchArc):
             return ent.p_mid
+        if isinstance(ent, SketchSlot):
+            return ((ent.center1[0] + ent.center2[0]) / 2.0, (ent.center1[1] + ent.center2[1]) / 2.0)
+        if isinstance(ent, SketchEllipse):
+            return ent.center
         return None
 
     @property

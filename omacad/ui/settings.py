@@ -20,7 +20,8 @@ DEFAULT_SETTINGS: Dict[str, Any] = {
     "arrow_color": None,                # None = follow theme highlight
     "measure_color": "#FFAA3C",         # Accent orange
     "sketch_line_color": "#4CE0FF",     # Vibrant cyan
-    "sketch_fully_constrained_color": "#000000",  # Black when fully constrained (Fusion 360-style)
+    "sketch_fully_constrained_color": "#3ECF6E",  # green: done, the colour of the "Fully defined" chip (as Shapr3D)
+    "sketch_context_bar": True,         # fitting relations beside the selected sketch elements
     "sketch_construction_color": "#FFCC4D", # Amber / gold
     "sketch_finished_color": None,      # lines of sketches that are not being edited; None = a grey that suits the theme
     "highlight_color": None,            # None = follow theme highlight
@@ -206,6 +207,8 @@ class SettingsManager(QObject):
                 with open(self.config_file, "r", encoding="utf-8") as f:
                     saved = json.load(f)
                 if isinstance(saved, dict):
+                    if "sketch_context_bar" not in saved and saved.get("sketch_fully_constrained_color") == "#000000":
+                        del saved["sketch_fully_constrained_color"]     # the old default, black on a dark view
                     self._data.update(saved)
             except Exception as e:
                 print(f"[Settings] Failed to load {self.config_file}: {e}")

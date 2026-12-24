@@ -151,6 +151,13 @@ DIM_KINDS = {
 }
 
 
+def dim_value_text(dim) -> str:
+    """A dimension's value as its box shows it: up to three decimals, no trailing zeros ("12.25", "40"). Lengths are in
+    mm, which the status bar says once instead of every box."""
+    text = f"{dim.value:.3f}".rstrip("0").rstrip(".")
+    return ("0" if text in ("-0", "") else text) + ("°" if dim.dim_type == "ANGLE" else "")
+
+
 def describe_dimension(dim) -> str:
     """Hover text for a dimension badge: what it measures, its value (and formula) and what you can do with it."""
     unit = "°" if dim.dim_type == "ANGLE" else " mm"

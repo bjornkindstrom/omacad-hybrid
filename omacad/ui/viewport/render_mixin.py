@@ -1064,7 +1064,7 @@ class RenderGLMixin:
                     if dest is normal_lines and is_active and ent.entity_id in clash:
                         dest = conflict_lines      # SolidWorks: over defined geometry in yellow
                     elif dest is normal_lines and is_active and entity_defined(sketch, ent):
-                        dest = defined_lines       # SolidWorks: black when it cannot move any more
+                        dest = defined_lines       # its own colour when it cannot move any more
                 dest.extend(self._entity_world_lines(plane, ent))
 
             # a finished sketch of an object that was moved since is drawn where the object is now
@@ -1081,8 +1081,9 @@ class RenderGLMixin:
                 self.draw_thick_lines(mvp, conflict_lines, (1.0, 0.82, 0.10, 1.0), line_w + 0.8, halo_px=halo_px)
             if defined_lines:
                 scol = get_settings().sketch_fully_constrained_color_rgb01()
-                # On dark background or canvas, a subtle lighter rim keeps black lines visible
-                halo_col = (0.75, 0.78, 0.82, 0.75) if sum(theme.palette().canvas_rgb01()) / 3 < 0.5 else (0.03, 0.04, 0.06, 0.85)
+                # a dark colour (black, chosen in Settings) on a dark canvas needs a lighter rim to be seen
+                dark_on_dark = sum(theme.palette().canvas_rgb01()) / 3 < 0.5 and sum(scol) / 3 < 0.25
+                halo_col = (0.75, 0.78, 0.82, 0.75) if dark_on_dark else (0.03, 0.04, 0.06, 0.85)
                 self.draw_thick_lines(mvp, defined_lines, (*scol, 1.0), line_w, halo_px=halo_px, halo_color=halo_col)
             if normal_lines:
                 if is_active:
