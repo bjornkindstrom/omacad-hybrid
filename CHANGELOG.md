@@ -1,4 +1,9 @@
-# Hybrid-experiment — 0.9.9.80.292
+# Hybrid-experiment — 0.9.9.80.293
+
+## 0.9.9.80.293 - 2026-12-24
+
+### Changed
+- Internal clean-up: unused code removed, and each kind of step now loads itself from a project file. Nothing changes in use, and existing projects open as before.
 
 ## 0.9.9.80.292 - 2026-12-24
 

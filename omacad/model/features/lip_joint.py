@@ -202,6 +202,8 @@ def build_pocket_solid(local_manifold: m3d.Manifold, slice_side: float, extrude_
 class LipJointFeature(Feature):
     """Adds either the protruding lip ('lip') or the mating pocket ('pocket') after a Split Body."""
 
+    LOAD_DEFAULTS = {"role": "lip"}
+
     def __init__(
         self,
         feature_id: str,

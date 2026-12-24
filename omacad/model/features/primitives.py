@@ -956,3 +956,7 @@ class SketchFeature(Feature):
             "sketch": self.sketch.to_dict(),
             **({"reference_bodies": self.reference_bodies} if self.reference_bodies is not None else {}),
         }
+
+    @classmethod
+    def from_dict(cls, data: Dict[str, Any]) -> "SketchFeature":
+        return super().from_dict(dict(data, sketch=Sketch.from_dict(data["sketch"])))

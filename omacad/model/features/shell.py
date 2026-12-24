@@ -15,6 +15,8 @@ class ShellFeature(Feature):
     """Hollows out a 3D solid body, optionally opening selected faces. direction: "inside" (wall grows inward by
     `thickness`), "outside" (wall grows outward by `thickness`) or "both" (`thickness` inward and `thickness2` outward)."""
 
+    LOAD_DEFAULTS = {"open_faces": []}
+
     def __init__(
         self,
         feature_id: str,

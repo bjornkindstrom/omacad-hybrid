@@ -128,6 +128,10 @@ class PatternFeature(Feature):
 
     AXES = {"x": (1.0, 0.0, 0.0), "y": (0.0, 1.0, 0.0), "z": (0.0, 0.0, 1.0)}
 
+    PARAMS = ("axis1", "count1", "spacing1", "axis2", "count2", "spacing2", "mirror_mode", "about", "angle",
+              "rotation_axis", "axis_origin", "axis_direction")
+    LOAD_DEFAULTS = {"source_ids": []}
+
     def __init__(self, feature_id: str, name: str, source_ids, kind: str = "linear", **params):
         super().__init__(feature_id, "pattern", name)
         self.source_ids = list(source_ids)

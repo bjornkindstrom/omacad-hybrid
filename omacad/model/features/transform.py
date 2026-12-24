@@ -175,6 +175,8 @@ class MoveFeature(Feature):
 class ImportMeshFeature(Feature):
     """Imports a 3D solid mesh from external files (e.g. 3MF, STL)."""
 
+    LOAD_DEFAULTS = {"vertices": [], "triangles": []}
+
     def __init__(
         self,
         feature_id: str,

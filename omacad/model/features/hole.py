@@ -75,6 +75,8 @@ class HoleFeature(Feature):
     """Drilled holes (Fusion 360 Hole): simple, counterbore or countersink, placed at points on faces.
     points: [{"origin": [x, y, z], "normal": [nx, ny, nz], "plane": {...}, "refs": [...]}], the normal points out of the material."""
 
+    LOAD_DEFAULTS = {"points": []}
+
     def __init__(self, feature_id: str, name: str, points, hole_type: str = "simple", diameter: float = 6.0,
                  depth: float = 10.0, through: bool = False, cb_diameter: float = 12.0, cb_depth: float = 4.0,
                  cs_diameter: float = 12.0, cs_angle: float = 90.0, tip: str = "flat", tip_angle: float = 118.0,

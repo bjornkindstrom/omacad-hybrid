@@ -5,8 +5,10 @@ Common data structures, mixins and boolean combination helpers used by all param
 
 from dataclasses import dataclass, field
 from typing import List, Dict, Any, Optional, Tuple
-import math
+import copy
 import functools
+import inspect
+import math
 import numpy as np
 import manifold3d as m3d
 import shapely
@@ -469,6 +471,9 @@ class Feature:
             return result
         cls.execute = tracked
 
+    # What a saved step gets for a field its file lacks, where that differs from the constructor's default
+    LOAD_DEFAULTS: Dict[str, Any] = {}
+
     def __init__(self, feature_id: str, feature_type: str, name: str):
         self.feature_id = feature_id
         self.feature_type = feature_type
@@ -483,6 +488,30 @@ class Feature:
 
     def to_dict(self) -> Dict[str, Any]:
         raise NotImplementedError
+
+    @classmethod
+    def from_dict(cls, data: Dict[str, Any]) -> "Feature":
+        """The step saved by `to_dict`: every constructor argument (and name in `PARAMS`) found in `data`. A class
+        only needs its own version when the saved form differs from the arguments."""
+        values = copy.deepcopy(cls.LOAD_DEFAULTS)
+        values.update((k, data[k]) for k in _saved_fields(cls) if k in data)
+        return cls(data.get("feature_id"), data.get("name"), **values)
+
+
+@functools.lru_cache(maxsize=None)
+def _saved_fields(cls) -> Tuple[str, ...]:
+    """The names `Feature.from_dict` reads for a class: its constructor's arguments, those a `**kwargs` passes on to
+    the parent, and `PARAMS`. Formulas ("exprs") are set by the loader for all steps alike."""
+    names = list(getattr(cls, "PARAMS", ()))
+    for owner in cls.__mro__:
+        if "__init__" not in owner.__dict__:
+            continue
+        params = list(inspect.signature(owner.__init__).parameters.values())[1:]
+        names += [p.name for p in params if p.kind is p.POSITIONAL_OR_KEYWORD
+                  and (owner is cls or p.default is not p.empty)]
+        if not any(p.kind is p.VAR_KEYWORD for p in params):
+            break
+    return tuple(n for n in dict.fromkeys(names) if n not in ("feature_id", "name", "exprs"))
 
 
 def profile_signature(profile: Any) -> Tuple[float, float, float]:
@@ -626,6 +655,12 @@ class ProfileRefs:
         if self._follows_text is not None:
             out["follows_text"] = bool(self._follows_text)
         return out
+
+    @classmethod
+    def from_dict(cls, data: Dict[str, Any]) -> Feature:
+        feat = super().from_dict(data)
+        feat.load_profile_refs(data)
+        return feat
 
     def load_profile_refs(self, data: dict) -> None:
         sigs, for_ = data.get("profile_sigs"), data.get("profile_sigs_for")

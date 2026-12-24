@@ -84,7 +84,7 @@ Användaren trycker **F10 / "Report problem"** (F9 hör till Omarchy) i appen. `
 | `tests/` | pytest: exakta volymer, ångra, offset, rapporter |
 
 ## Mönster att följa
-- **En ny solid-funktion** = en `Feature`-klass i `timeline.py` med `execute(doc)` och `to_dict()`, en rad i feature-fabriken i `exporter.apply_dict`, en `Document.add_*` med `@undoable("Namn")`, en post i `Document.EDITABLE` om den ska gå att redigera, en ikon i `timeline_bar.py`, en dialog (`dialogs.py`) och en `prompt_*` i `main_window.py` som visar live-förhandsvisning via `viewport.set_preview`.
+- **En ny solid-funktion** = en `Feature`-klass i `timeline.py` med `execute(doc)` och `to_dict()`, en rad i `FEATURE_CLASSES` (`features/registry.py`; `Feature.from_dict` läser konstruktorns argument + `PARAMS`, äldre filers avvikande standardvärden i `LOAD_DEFAULTS`), en `Document.add_*` med `@undoable("Namn")`, en post i `Document.EDITABLE` om den ska gå att redigera, en ikon i `timeline_bar.py`, en dialog (`dialogs.py`) och en `prompt_*` i `main_window.py` som visar live-förhandsvisning via `viewport.set_preview`.
 - **Ett nytt skissverktyg**: `set_sketch_tool(NAMN)` i viewporten, ett press-block i `mousePressEvent` (före fillet-blocket), hovring i `mouseMoveEvent`, tangent i `keyPressEvent`, ribbonknapp i `ribbon.py` och synk i `main_window.sync_sketch_tool_from_viewport`.
 - **Ångra**: allt som ändrar dokumentet går genom en `Document`-metod med `@undoable`. Redigeringar inne i en skiss använder `before = sketch.to_dict(); ...; doc.record_sketch_change(sketch, before)`.
 - **Historiken är sanningen**: kroppar byggs om av `Timeline.recompute`; efter varje ändring byts `Body`-objekten ut, hämta dem på nytt. Kanter lagras som koordinatreferenser och hittas igen med `edge_from_ref`/`fuzzy_edge_from_ref`.
@@ -114,6 +114,13 @@ Kör aldrig tester på den riktiga skärmen (Björns regel, `~/.claude/CLAUDE.md
 - **Lösning**: framsidan (`cove`) följer listens kurva inåt och går lika mjukt ut igen, uppe och nere. Över listen ligger den 0,02 mm innanför ytan. `NECK` (0,25 mm) är minsta tjocklek mellan rundningens botten och fickan. Fasen mot fönstret (`mouth`) slutar i 45° vid fickans tak.
 - `loft` klarar nu snitt som inte är konvexa (även i SCAD).
 - Kontroll: 16 fall med 1 del per ring och 0 mm³ överlapp, inget överhäng brantare än 45°. SCAD-ringen är lika i alla 14 fall (OpenSCAD 2026.12.22). Inte provutskrivet. Test: `test_the_frame_follows_the_beads_rounding`.
+
+## Städning och ny projektladdare — 2026-12-24 (0.9.9.80.293, Björn)
+
+- Oanvända importer, variabler och nio oanropade funktioner borttagna. Kvar med flit: `start_restart_watch` och `TimelineBar.find_step` (anropas inte; oklart om de tappats av misstag) och skriptexemplens kopior.
+- `Document._next_number(typ)` ger numret i standardnamn. `FacePlacementMixin`/`SmartParamsMixin` (`primitives_dlg.py`) ersätter kopierade metoder.
+- `Exporter.apply_dict`: `elif`-kedjan ersatt av `FEATURE_CLASSES[typ].from_dict(data)`. Egen `from_dict` bara där sparformen avviker (sketch, branch, gängor, `ProfileRefs`).
+- Kontroll: gammal och ny laddare gav samma objekt för alla sparade steg, även med ett fält i taget borttaget; saknas ett obligatoriskt fält blir felet `TypeError` i stället för `KeyError`. Test: `tests/test_feature_registry.py`.
 
 ## Snabbare ångra/gör om, SVD och skissprofiler — 2026-12-24 (0.9.9.80.292, Björn)
 

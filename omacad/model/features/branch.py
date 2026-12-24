@@ -28,6 +28,8 @@ def free_offset(solid, others):
 
 
 class BranchFeature(Feature):
+    LOAD_DEFAULTS = {"follow": None}
+
     def __init__(self, feature_id, name, source_feature_id, source_body_id, follow=True, beside=False):
         super().__init__(feature_id, 'branch', name)
         self.source_feature_id = source_feature_id
@@ -62,3 +64,10 @@ class BranchFeature(Feature):
                     name=self.name, suppressed=self.suppressed,
                     source_feature_id=self.source_feature_id, source_body_id=self.source_body_id,
                     follow=self.follow, beside=self.beside)
+
+    @classmethod
+    def from_dict(cls, data):
+        name = data.get("name")
+        if name and name.endswith(" Branch"):          # files before 0.9.9.80.105 named links "… Branch"
+            data = dict(data, name=name[:-len(" Branch")] + " Linked copy")
+        return super().from_dict(data)
