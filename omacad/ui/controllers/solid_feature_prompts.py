@@ -40,7 +40,7 @@ class SolidFeaturePromptsMixin:
             self.viewport.begin_hole_place(plane)
             dlg.set_placing(True)
             self.viewport.setFocus(Qt.FocusReason.OtherFocusReason)
-            self.status_label.setText("Hole: click to place points on the selected plane. Esc pauses placement; select Place hole points to continue.")
+            self.status_label.setText("Hole: click to place points on the selected plane. Esc pauses placement; select Place holes to continue.")
 
         def start_placing():
             if dlg.plane is not None:

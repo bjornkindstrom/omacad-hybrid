@@ -1,4 +1,17 @@
-# Hybrid-experiment — 0.9.9.80.300
+# Hybrid-experiment — 0.9.9.80.301
+
+## 0.9.9.80.301 - 2026-12-24
+
+### Added
+- **Holes for screws and heat-set inserts**: Hole > Made for fills in the measures for M2 to M5 (free hole, sunk cap head, countersunk head, brass insert). Every value can still be changed. Printer extra widens them all and is remembered.
+- **Drop shape for lying holes**: a 45° roof lets them print without support. Upright holes stay round. Works on mesh and exact bodies.
+- **Select Similar**: from a selected edge or face to all on that body of the same size, parallel, at the same height, or the whole pocket. In the bar beside the selection and in the Modify menu.
+
+### Changed
+- The Hole panel is shorter.
+
+### Fixed
+- A long status message ran into the navigation bar at the bottom of the view.
 
 ## 0.9.9.80.300 - 2026-12-24
 

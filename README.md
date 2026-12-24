@@ -1,5 +1,7 @@
 # Omacad Hybrid — Python/Qt + Rust i viewporten
 
+**Utskriftshål och Markera liknande** (0.9.9.80.301): Hole > Made for fyller i måtten för M2–M5, för skruv eller värmeinsats, och liggande hål kan få droppform som går att skriva ut utan stöd. Select Similar markerar alla kanter eller ytor på kroppen som liknar den valda, så att till exempel `Q` ändrar alla lika hål på en gång.
+
 **Smidigare 3D-läge** (0.9.9.80.300): hjulet zoomar mot markören och vyn roterar kring punkten under den. En klickad yta, kant, profil eller kropp får en rad med passande verktyg intill sig, och `Q` (Press Pull) drar i det som är valt. Kanter går att välja utan öppet verktyg.
 
 **Tydligare skissläge** (0.9.9.80.299): det en snäppning visar hålls fast, även vid origo och axlarna. En rad vid markeringen visar bara relationer som passar, Auto Constrain föreslår resten, Shift låser riktningen och pilar visar vad som kan röra sig.

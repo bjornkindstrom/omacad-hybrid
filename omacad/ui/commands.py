@@ -76,6 +76,8 @@ _ALL = [
     # --- SOLID: MODIFY -------------------------------------------------------------------------------------------
     _c("press_pull", "Press Pull", "↕️", "One tool for what is selected: a profile is extruded, a face moved in or out, "
        "an edge rounded", "Q", "press_pull_clicked"),
+    _c("select_similar", "Select Similar", "🧲", "Everything on the body that is like the selected edge or face: same size, "
+       "parallel, same height, or the whole pocket", signal="select_similar_clicked"),
     _c("fillet", "Fillet", "🔘", "Round edges (outside and inside corners): pick edges, type a radius",
        signal="fillet_clicked"),
     _c("chamfer", "Chamfer", "◢", "Bevel edges (outside and inside corners): pick edges, type a size",
@@ -258,7 +260,7 @@ MENUS: List[Tuple[str, list]] = [
     ("Create", ["create_sketch", "extrude", "hole", "revolve", "sweep", "loft", "emboss", "make_lid", None, PRIMITIVES, BUILTIN_SCRIPTS,       # a tuple is a submenu that opens to the right (saves vertical space)
                 None, "pattern_linear", "pattern_circular", "mirror", "pattern_fill", None,
                 "offset_plane", "canvas"]),
-    ("Modify", ["press_pull", "fillet", "chamfer", "shell", "surface_texture", "offset_face", None, "combine", "cut_thread", "split_body", "move", "joint", None,
+    ("Modify", ["press_pull", "select_similar", None, "fillet", "chamfer", "shell", "surface_texture", "offset_face", None, "combine", "cut_thread", "split_body", "move", "joint", None,
                 "parameters", "delete"]),
     ("Assemble", ["joint"]),
     ("Inspect", ["measure", "section", "print_check", "statistics"]),
@@ -280,9 +282,9 @@ CONTEXT: Dict[str, List[str]] = {
 # The bar beside the click (SolidContextBar): only tools that take exactly what is selected, the likeliest first.
 SELECTION_BAR: Dict[str, List[str]] = {
     "profile": ["extrude", "revolve", "sweep", "loft", "emboss"],
-    "edges": ["fillet", "chamfer"],
-    "face": CONTEXT["face"],
-    "curved_face": CONTEXT["curved_face"],
+    "edges": ["fillet", "chamfer", "select_similar"],
+    "face": CONTEXT["face"] + ["select_similar"],
+    "curved_face": CONTEXT["curved_face"] + ["select_similar"],
     "body": ["move", "shell", "split_body", "delete"],
     "bodies": ["combine", "delete"],
 }

@@ -86,7 +86,7 @@ def test_click_near_an_edge_selects_the_edge_and_shift_adds(window):
     vp = window.viewport
     click(vp, *on_edge(window))
     assert len(vp.selected_edges) == 1 and not vp.selected_faces
-    assert names(vp.solid_bar) == ["Fillet", "Chamfer"]
+    assert names(vp.solid_bar) == ["Fillet", "Chamfer", "Select Similar"]
     click(vp, *on_edge(window, 1), mods=Qt.KeyboardModifier.ShiftModifier)
     assert len(vp.selected_edges) == 2
     click(vp, *on_face(window))

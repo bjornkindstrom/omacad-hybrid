@@ -177,17 +177,23 @@ class RenderMesh:
         res = self.curved_surface_with_normals(tri)
         return res[0] if res is not None else None
 
+    def curved_surface_ids(self) -> np.ndarray:
+        """Per drawn triangle: the id of its curved surface, -1 on a flat face (empty without a source mesh)."""
+        if self.source is None:
+            return np.empty(0, dtype=np.int64)
+        if self._surface_ids is None:
+            from omacad.model.faces_surfaces import curved_surface_ids
+            v, f, keep = self.source
+            ids = curved_surface_ids(v, f, trimesh.Trimesh(vertices=v, faces=f, process=False), CadKernel.SHARP_EDGE_DEG)
+            self._surface_ids = ids if keep is None else ids[keep]
+        return self._surface_ids
+
     def curved_surface_with_normals(self, tri: int) -> Optional[Tuple[np.ndarray, np.ndarray]]:
         """The triangles (k, 3, 3) and vertex normals (k, 3, 3) of the curved surface that drawn triangle `tri`
         lies on; None on a flat face."""
         if self.source is None:
             return None
-        v, f, keep = self.source
-        if self._surface_ids is None:
-            from omacad.model.faces_surfaces import curved_surface_ids
-            ids = curved_surface_ids(v, f, trimesh.Trimesh(vertices=v, faces=f, process=False), CadKernel.SHARP_EDGE_DEG)
-            self._surface_ids = ids if keep is None else ids[keep]
-        sid = int(self._surface_ids[tri])
+        sid = int(self.curved_surface_ids()[tri])
         if sid < 0:
             return None
         mask = (self._surface_ids == sid)

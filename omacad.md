@@ -103,6 +103,12 @@ Kör aldrig tester på den riktiga skärmen (Björns regel, `~/.claude/CLAUDE.md
 
 # Dagbok (senaste först)
 
+## Utskriftshål och Markera liknande (0.9.9.80.301, 2026-12-24)
+
+- `model/print_holes.py`: måtten för M2–M5. Filen sparar bara måtten; `recognise` känner igen skruven när hålet öppnas igen.
+- Droppform (`HoleFeature.teardrop`) gäller bara hål vars axel ligger mindre än 45° från byggplattan. Borren byggs av konvexa delar som alla når ända upp (`drop_pieces`). Exakta kroppar kräver att delarna slås ihop före snittet: överlappande solider i samma compound gav fel volym.
+- `model/similar.py`: reglerna. `pocket_faces` går över trianglarna och stannar vid utåtgående hörn. Använd inte `trimesh.graph.connected_component_labels`: den kräver scipy, som inte följer med appen.
+
 ## Zoom mot markören, åtgärdsrad och Press Pull (0.9.9.80.300, 2026-12-24)
 
 - `viewport/navigation_mixin.py`: `zoom_at` flyttar först vyns djup till punkten under markören (bilden är densamma), annars tar zoomen stopp vid `MIN_DISTANCE` framför en yta långt bort. `begin_orbit`/`orbit_by` räknar från läget när draget började, så inget glider iväg.

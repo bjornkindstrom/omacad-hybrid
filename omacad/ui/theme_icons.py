@@ -91,7 +91,7 @@ EMOJI_TO_TOOL = {
 COMMAND_ICONS = {
     "make_lid": "make_lid",
     "joint": "joint", "line": "line", "spline": "spline", "control_spline": "control_spline", "smart_circle": "smart_circle", "pattern_linear": "pattern_linear",
-    "pattern_circular": "pattern_circular", "pattern_fill": "pattern_fill", "offset_face": "offset_face", "press_pull": "press_pull",
+    "pattern_circular": "pattern_circular", "pattern_fill": "pattern_fill", "offset_face": "offset_face", "press_pull": "press_pull", "select_similar": "select_similar",
     "section": "section", "finish_sketch": "finish", "move_sketch": "move", "modify_body": "body",
     "scale_sketch": "scale", "screenshot": "screenshot", "copy_image": "copy_image", "turntable": "turntable",
     "box_row": "box_row", "star_brackets": "star_brackets", "import_svg": "import_svg",

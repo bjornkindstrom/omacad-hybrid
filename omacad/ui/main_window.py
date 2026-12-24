@@ -236,6 +236,7 @@ class MainWindow(QMainWindow, ToolPromptsMixin, TextPromptsMixin, EmbossPromptMi
             len(self.viewport.selected_edges) if self.viewport.edge_pick_mode or not self._active_tool_title() else 0)
         self.ribbon.selected_face_kind = self._selected_face_kind
         self.ribbon.press_pull_clicked.connect(self.prompt_press_pull)
+        self.ribbon.select_similar_clicked.connect(lambda: self.viewport.show_similar_menu())
         self.viewport.selection_context = self.ribbon.selection_context
         self.viewport.face_selection_changed.connect(self.ribbon.sync_context)
         self.inspector.tool_changed.connect(self.viewport.on_tool_changed)

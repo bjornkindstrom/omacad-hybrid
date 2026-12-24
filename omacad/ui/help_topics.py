@@ -124,6 +124,14 @@ MORE = {
     "offset_plane": ("Click a plane or flat face and type the distance, or touch any surface (a cylinder's side). "
                      "Angle turns the plane about its X or Y direction or about an edge you click (Plane at Angle).",
                      "construction plane workplane angle rotate tilt"),
+    "hole": ("Click a face, then where the holes go. Made for fills in the measures for an M2 to M5 screw (Screw: a free "
+             "hole, Sunk head: for a cap head, Flat head: for a countersunk one) or a Heat insert. Printer extra widens "
+             "them all and is remembered. Drop shape gives holes that lie down a 45° roof, so they print without "
+             "support (up is Z).",
+             "screw bolt m2 m3 m4 m5 insert heat set threaded brass teardrop counterbore countersink clearance"),
+    "select_similar": ("Click an edge or a face and choose Select Similar in the bar beside it: Same size, Parallel, Same "
+                       "height or Whole pocket. The number shows how many it finds on that body. Then use Fillet, Chamfer "
+                       "or Press Pull (Q) on all of them at once.", "select all same equal like magnet pocket holes"),
     "press_pull": ("Click a profile, a face or an edge and press Q: a profile is extruded, a face (or the wall of a hole "
                    "or pin) moves in or out, an edge is rounded. With nothing selected it takes what the pointer rests on, "
                    "or waits for the next click.", "push pull drag extrude offset fillet q"),

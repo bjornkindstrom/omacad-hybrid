@@ -1,5 +1,6 @@
 """The bottom bar is gone: the status message, the sketch status and the units are painted into the 3D view like the
 Azimuth line, and there is no Report problem button there (F10 and Help > Report problem remain)."""
+from PySide6.QtCore import QRectF
 from PySide6.QtGui import QImage, QPainter
 from PySide6.QtWidgets import QApplication, QPushButton, QStatusBar
 
@@ -34,14 +35,14 @@ def test_status_text_is_drawn_into_the_view_and_still_logged():
     w.lbl_sketch_status.setText("Sketch 1 (XY)")
     img = QImage(900, 600, QImage.Format.Format_ARGB32)
     p = Rec(img)
-    w.viewport._draw_status_text(p, 900, 600)
+    w.viewport._draw_status_text(p, 900, 600, QRectF(320, 550, 260, 36))
     p.end()
     assert "Offset Face: click a face" in drawn
     assert any("Sketch 1 (XY)" in t and "Units: mm" in t for t in drawn)
     w.progress_bar.setVisible(True)                               # busy shows in the same line
     drawn.clear()
     p = Rec(img)
-    w.viewport._draw_status_text(p, 900, 600)
+    w.viewport._draw_status_text(p, 900, 600, QRectF(320, 550, 260, 36))
     p.end()
     assert any(t.startswith("Working…") for t in drawn)
     assert "Offset Face: click a face" in applog.tail(20)          # still goes into the log sent with problem reports

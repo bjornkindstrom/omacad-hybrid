@@ -170,11 +170,11 @@ För att garantera långsiktig stabilitet och förhindra tvetydigheter i kant- o
 
 ## Del G – Lånat från andra appar (undersökt 2026-12-24)
 
-✅ = byggt (0.9.9.80.300). Källor står i parentes.
+✅ = byggt (0.9.9.80.300–301). Källor står i parentes.
 
 **Funktioner**
-1. Utskriftshål: M2–M5 för skruv eller värmeinsats i Hole, droppform på liggande hål, justerbara mått (Onshape-tillägg, Overhang Fixer). Se S4.
-2. Markera liknande: lika stora, parallella, samma ficka (Onshape Create Selection). Se S1.
+1. ✅ Utskriftshål: M2–M5 för skruv eller värmeinsats i Hole, droppform på liggande hål, justerbara mått (Onshape-tillägg, Overhang Fixer). Se S4.
+2. ✅ Markera liknande: lika stora, parallella, samma ficka (Onshape Create Selection). Se S1.
 3. Split Body: tappar och laxstjärt. Läppkant med snäpp och spel finns redan (Bambu Studio Cut).
 4. Varianter: S/M/L i en lista och export av alla på en gång; parameteruppsättningar finns redan (Onshape Configurations). Se S7.
 5. Snäppfästen på utklickade punkter (Fusion Snap Fit).

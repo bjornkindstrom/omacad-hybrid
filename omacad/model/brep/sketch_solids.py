@@ -185,6 +185,29 @@ def revolve(geometry, sweep_deg: float, start_deg: float, matrix):
     return _checked(brep.transform(shape, matrix))
 
 
+def drop_stack(levels, matrix):
+    """A solid through drop-shaped sections (`print_holes.drop_outline`), one per (radius, height) from the top down;
+    radius 0 is a point."""
+    from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeVertex
+    from OCP.BRepOffsetAPI import BRepOffsetAPI_ThruSections
+    from OCP.TopoDS import TopoDS
+    from shapely.geometry import Polygon
+    from omacad.model import brep
+    from omacad.model.print_holes import drop_outline
+    if len(levels) == 2 and abs(levels[0][0] - levels[1][0]) < 1e-9:
+        (r, top), (_, bottom) = levels
+        return extrude(Polygon(drop_outline(r)), bottom, top - bottom, matrix)
+    loft = BRepOffsetAPI_ThruSections(True, True)
+    loft.CheckCompatibility(False)
+    for r, h in levels:
+        if r > 0:
+            loft.AddWire(TopoDS.Wire(brep.translate(wire(drop_outline(r)), (0.0, 0.0, h))))
+        else:
+            loft.AddVertex(BRepBuilderAPI_MakeVertex(_pnt((0.0, 0.0), h)).Vertex())
+    loft.Build()
+    return _checked(brep.transform(loft.Shape(), matrix))
+
+
 def _checked(shape):
     from omacad.model import brep
     if not brep.is_valid(shape):

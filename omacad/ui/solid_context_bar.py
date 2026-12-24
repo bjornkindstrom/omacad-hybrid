@@ -24,6 +24,12 @@ class SolidContextBar(ContextBar):
         self._opened_for = self._selection()
         self.refresh()
 
+    def reopen(self) -> None:
+        """The selection grew at the same place: show its tools there again."""
+        if self.anchor is not None:
+            self._opened_for = self._selection()
+            self.refresh()
+
     def close_bar(self) -> None:
         self._opened_for = None
         self.hide()

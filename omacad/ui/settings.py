@@ -33,6 +33,7 @@ DEFAULT_SETTINGS: Dict[str, Any] = {
     "zoom_to_cursor": True,             # zoom towards the pointer, orbit about the point under it
     "grid_step": 5.0,
     "fillet_default_radius": 2.0,
+    "print_hole_extra": 0.0,            # mm added to screw and insert holes (Hole > Printer extra): the printer's own play
     "rect_default_tool": "RECT",        # what the rectangle button draws: RECT, CENTER_RECT, ROUNDED_RECT
     "curve_segments": 96,               # flat pieces around a full circle: lower = lighter and faster, higher = smoother
     "fast_view": True,                  # build the view coarser (view_segments) and draw it smoothed; exports use curve_segments

@@ -131,6 +131,7 @@ class Ribbon(QWidget):
     emboss_clicked = Signal()
     fillet_clicked = Signal()
     press_pull_clicked = Signal()
+    select_similar_clicked = Signal()
     project_clicked = Signal()
     chamfer_clicked = Signal()
     pattern_clicked = Signal()

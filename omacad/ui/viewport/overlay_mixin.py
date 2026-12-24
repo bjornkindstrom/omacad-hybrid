@@ -631,7 +631,7 @@ class OverlayMixin:
         painter.setFont(font_small)
         cam_info = f"Azimuth: {self.azimuth:.1f}° | Elevation: {self.elevation:.1f}° | Zoom: {self.distance:.0f} mm"
         painter.drawText(16, h - 16, cam_info)
-        self._draw_status_text(painter, w, h)
+        self._draw_status_text(painter, w, h, hud_rect)
 
         if hasattr(self, "fan_menu") and self.fan_menu and self.fan_menu.is_open:
             self.fan_menu.draw(painter, w, h)
@@ -948,8 +948,9 @@ class OverlayMixin:
         painter.restore()
         self._status_chip_rect = rect
 
-    def _draw_status_text(self, painter: QPainter, w: int, h: int):
-        """The status message above the camera line (lower left) and the sketch status / units at the lower right."""
+    def _draw_status_text(self, painter: QPainter, w: int, h: int, nav_bar: QRectF):
+        """The status message above the camera line (lower left) and the sketch status / units at the lower right. A
+        message that would run into the navigation bar goes above it."""
         fm = painter.fontMetrics()
         message = self.hud_status.text()
         if self.hud_busy.isVisible():
@@ -957,7 +958,11 @@ class OverlayMixin:
         if message:
             painter.setPen(QPen(qcolor(175, 180, 190)))
             shown = fm.elidedText(message, Qt.TextElideMode.ElideRight, int(w * 0.62))
-            painter.drawText(16, h - 16 - fm.height() - 2, shown)
+            y = h - 16 - fm.height() - 2
+            if 16 + fm.horizontalAdvance(shown) > nav_bar.left() - 8:
+                y = int(nav_bar.top()) - 8
+            self._status_text_rect = QRectF(16, y - fm.ascent(), fm.horizontalAdvance(shown), fm.height())
+            painter.drawText(16, y, shown)
         right = [t for t in (self.hud_sketch.text(), "Units: mm") if t]
         if right:
             painter.setPen(QPen(qcolor(140, 145, 155)))

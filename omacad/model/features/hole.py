@@ -3,6 +3,7 @@ Omacad - Hole Feature (Simple, Counterbore, Countersink)
 """
 
 from typing import Dict, Any
+import functools
 import math
 import numpy as np
 import manifold3d as m3d
@@ -18,6 +19,33 @@ def hole_tool(kind: str, diameter: float, depth: float, cb_diameter: float = 0.0
     pts = hole_profile(kind, diameter, depth, cb_diameter, cb_depth, cs_diameter, cs_angle, tip, tip_angle, margin,
                        chamfer, chamfer_angle, chamfer_depth)
     return m3d.Manifold.revolve(m3d.CrossSection([[list(map(float, q)) for q in pts]]), segments)
+
+
+def drop_pieces(profile, radius: float) -> list:
+    """A drill's half cross-section as convex stacks of (radius, height), each from the very top down, so that they
+    overlap instead of only touching. The bore, with its tip, comes last."""
+    pts = sorted({(round(r, 9), round(h, 9)) for r, h in profile if r > 1e-9}, key=lambda p: (-p[1], -p[0]))
+    top, bottom = pts[0][1], pts[-1][1]
+    pieces = []
+    for a, b in zip(pts, pts[1:]):
+        if a[1] - b[1] < 1e-9 or a[0] <= radius + 1e-9:         # a step inwards, or the bore itself
+            continue
+        pieces.append(([(a[0], top)] if a[1] < top - 1e-9 else []) + [a, b])
+    bore = [(radius, top), (radius, bottom)]
+    tip = min(h for _, h in profile)
+    if tip < bottom - 1e-9:
+        bore.append((0.0, tip))
+    return pieces + [bore]
+
+
+def drop_tool(profile, radius: float, segments: int = 64) -> m3d.Manifold:
+    """The drill with a 45 degree roof towards +y instead of a round one."""
+    from omacad.model.print_holes import drop_outline
+    solids = []
+    for piece in drop_pieces(profile, radius):
+        points = [(x, y, h) for r, h in piece for x, y in (drop_outline(r, segments) if r > 0 else [(0.0, 0.0)])]
+        solids.append(m3d.Manifold.hull_points(np.asarray(points, dtype=float)))
+    return solids[0] if len(solids) == 1 else m3d.Manifold.batch_boolean(solids, m3d.OpType.Add)
 
 
 def hole_profile(kind: str, diameter: float, depth: float, cb_diameter: float = 0.0, cb_depth: float = 0.0,
@@ -80,7 +108,8 @@ class HoleFeature(Feature):
     def __init__(self, feature_id: str, name: str, points, hole_type: str = "simple", diameter: float = 6.0,
                  depth: float = 10.0, through: bool = False, cb_diameter: float = 12.0, cb_depth: float = 4.0,
                  cs_diameter: float = 12.0, cs_angle: float = 90.0, tip: str = "flat", tip_angle: float = 118.0,
-                 chamfer: float = 0.0, chamfer_angle: float = 45.0, chamfer_depth: float = 0.0):
+                 chamfer: float = 0.0, chamfer_angle: float = 45.0, chamfer_depth: float = 0.0,
+                 teardrop: bool = False):
         super().__init__(feature_id, "hole", name)
         clean_pts = []
         for p in points:
@@ -98,19 +127,23 @@ class HoleFeature(Feature):
         self.tip, self.tip_angle = tip, float(tip_angle)
         self.chamfer, self.chamfer_angle = max(0.0, float(chamfer)), float(chamfer_angle)
         self.chamfer_depth = max(0.0, float(chamfer_depth))
+        self.teardrop = bool(teardrop)       # lying holes get a 45 degree roof, so they print without support
 
     def _placements(self):
-        """3x4 matrix per placed point: the drill's z axis along the point's normal, top at the point."""
+        """(3x4 matrix, lying) per placed point: the drill's z axis along the point's normal, top at the point; for a
+        lying hole that gets a drop shape, y points as straight up as it can."""
+        from omacad.model.print_holes import lies_down
         out = []
         for pt in self.points:
             n = np.array(pt["normal"], dtype=float)
             n = n / max(float(np.linalg.norm(n)), 1e-12)
-            u = np.cross(n, [1.0, 0.0, 0.0])
+            lying = self.teardrop and lies_down(n)
+            u = np.cross([0.0, 0.0, 1.0], n) if lying else np.cross(n, [1.0, 0.0, 0.0])
             if np.linalg.norm(u) < 1e-6:
                 u = np.cross(n, [0.0, 1.0, 0.0])
             u = u / np.linalg.norm(u)
             v = np.cross(n, u)
-            out.append(np.column_stack([u, v, n, np.array(pt["origin"], dtype=float)]).astype(float))
+            out.append((np.column_stack([u, v, n, np.array(pt["origin"], dtype=float)]).astype(float), lying))
         return out
 
     def _depth(self, doc: Any) -> float:
@@ -123,20 +156,29 @@ class HoleFeature(Feature):
     def brep_tool(self, doc: Any):
         """All drills as one exact OpenCascade shape (B-rep bodies): cylinders, cones and flat faces."""
         from shapely.geometry import Polygon
+        from omacad.model import brep
         from omacad.model.brep import sketch_solids
         pts = hole_profile(self.hole_type, self.diameter, self._depth(doc), self.cb_diameter, self.cb_depth,
                            self.cs_diameter, self.cs_angle, "flat" if self.through else self.tip, self.tip_angle,
                            chamfer=self.chamfer, chamfer_angle=self.chamfer_angle, chamfer_depth=self.chamfer_depth)
-        drills = [sketch_solids.revolve(Polygon(pts), 360.0, 0.0, m) for m in self._placements()]
+        drills = []
+        for m, lying in self._placements():
+            if lying:
+                pieces = [sketch_solids.drop_stack(piece, m) for piece in drop_pieces(pts, self.diameter / 2.0)]
+                drills.append(functools.reduce(lambda a, b: brep.boolean(a, b, "join"), pieces))
+            else:
+                drills.append(sketch_solids.revolve(Polygon(pts), 360.0, 0.0, m))
         return sketch_solids._compound(drills)
 
     def tools(self, doc: Any):
         """One drill per placed point, in world space."""
-        tool = hole_tool(self.hole_type, self.diameter, self._depth(doc), self.cb_diameter, self.cb_depth,
-                         self.cs_diameter, self.cs_angle, "flat" if self.through else self.tip, self.tip_angle,
-                         chamfer=self.chamfer, chamfer_angle=self.chamfer_angle,
-                         chamfer_depth=self.chamfer_depth)
-        return [tool.transform(m) for m in self._placements()]
+        args = (self.hole_type, self.diameter, self._depth(doc), self.cb_diameter, self.cb_depth,
+                self.cs_diameter, self.cs_angle, "flat" if self.through else self.tip, self.tip_angle)
+        rim = dict(chamfer=self.chamfer, chamfer_angle=self.chamfer_angle, chamfer_depth=self.chamfer_depth)
+        placements = self._placements()
+        tool = hole_tool(*args, **rim)
+        drop = drop_tool(hole_profile(*args, **rim), self.diameter / 2.0) if any(l for _, l in placements) else None
+        return [(drop if lying else tool).transform(m) for m, lying in placements]
 
     def execute(self, doc: Any) -> None:
         tools = self.tools(doc)
@@ -180,4 +222,4 @@ class HoleFeature(Feature):
                 "through": self.through, "cb_diameter": self.cb_diameter, "cb_depth": self.cb_depth,
                 "cs_diameter": self.cs_diameter, "cs_angle": self.cs_angle, "tip": self.tip, "tip_angle": self.tip_angle,
                 "chamfer": self.chamfer, "chamfer_angle": self.chamfer_angle,
-                "chamfer_depth": self.chamfer_depth}
+                "chamfer_depth": self.chamfer_depth, "teardrop": self.teardrop}

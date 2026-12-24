@@ -3,6 +3,9 @@ pull". Faces and edges exclude each other: a click on the other kind starts a ne
 from __future__ import annotations
 
 import numpy as np
+from PySide6.QtCore import Qt
+from PySide6.QtGui import QCursor
+from PySide6.QtWidgets import QMenu
 
 # Pixels from an edge within which a click (or the hover light) means the edge and not the face beside it. Kept small:
 # with the 8 px of the edge tools the light jumped between face and edge all the time (0.9.9.80.155).
@@ -99,6 +102,55 @@ class SolidSelectionMixin:
             self.menu_command.emit("press_pull")
             return
         self.solid_bar.open_at(x, y, self._surface_under(x, y))
+
+    # ---- Select Similar -----------------------------------------------------------------------------------
+    def similar_options(self) -> dict:
+        """{rule: items} for what is selected; items on the same body as the last edge or face that was clicked."""
+        from omacad.model.similar import similar_edges, similar_faces
+        if self.selected_edges:
+            edge = self.selected_edges[-1]
+            for body in self.doc.bodies.values():
+                if body.visible and any(e is edge or self._same_edge(e, edge) for e in body.edges):
+                    return similar_edges(edge, body.edges)
+        elif self.selected_faces:
+            body_id, face = self.selected_faces[-1]
+            body = self.doc.bodies.get(body_id)
+            if body is not None:
+                return similar_faces(face, body)
+        return {}
+
+    def take_similar(self, items) -> None:
+        """Select `items` (one of the lists from `similar_options`) instead of what is selected."""
+        if self.selected_edges:
+            self.selected_edges = list(items)
+            self.edges_selection_changed.emit()
+        elif self.selected_faces:
+            body_id = self.selected_faces[-1][0]
+            self.selected_faces = [(body_id, face) for face in items]
+            self._faces_changed()
+        self.solid_bar.reopen()
+        self.status_message.emit(f"{len(items)} selected.")
+        self.update()
+
+    def show_similar_menu(self):
+        """The rules that find something, with how many, at the bar (or the pointer)."""
+        from omacad.model.similar import LABELS
+        if not (self.selected_edges or self.selected_faces):
+            self.status_message.emit("Select Similar: click an edge or a face first.")
+            return None
+        options = self.similar_options()
+        if not options:
+            self.solid_bar.reopen()
+            self.status_message.emit("Select Similar: nothing on this body is like it.")
+            return None
+        menu = QMenu(self)
+        menu.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+        for rule, items in options.items():
+            menu.addAction(f"{LABELS[rule]} ({len(items)})").triggered.connect(
+                lambda _=False, items=items: self.take_similar(items))
+        bar = self.solid_bar
+        menu.popup(self.mapToGlobal(bar.pos()) if bar.anchor is not None else QCursor.pos())
+        return menu
 
     def on_tool_changed(self) -> None:
         """A tool panel opened or closed."""
