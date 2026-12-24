@@ -39,7 +39,57 @@ def _add_placements(combo, items):
         combo.addItem(label, key)
         combo.setItemData(combo.count() - 1, tip, Qt.ItemDataRole.ToolTipRole)
 
-class BoxDialog(BaseFeatureDialog):
+class FacePlacementMixin:
+    """Dialogs with a placement list that has an "on face" choice."""
+
+    def set_target_plane(self, plane):
+        """Called when user picks a face or plane in 3D viewport."""
+        self.plane_origin = list(map(float, plane.origin))
+        self.plane_normal = list(map(float, plane.normal))
+        self.plane_u = list(map(float, plane.u_axis)) if hasattr(plane, "u_axis") else None
+        self.plane_v = list(map(float, plane.v_axis)) if hasattr(plane, "v_axis") else None
+        p_name = getattr(plane, "name", "Selected Face")
+        n = self.plane_normal
+        desc = "Horisontell" if abs(n[2]) > 0.8 else ("Vertikal" if abs(n[2]) < 0.2 else "Vinklad")
+        self.lbl_face.setText(f"{p_name} ({desc})")
+        if self.cmb_placement.currentData() != "on_face":
+            idx = self.cmb_placement.findData("on_face")
+            if idx >= 0:
+                self.cmb_placement.blockSignals(True)
+                self.cmb_placement.setCurrentIndex(idx)
+                self.cmb_placement.blockSignals(False)
+                self._update_face_row_visibility()
+        self.changed.emit()
+
+
+class SmartParamsMixin:
+    """Taper, wall and rounding fields shared by the box and cylinder dialogs."""
+
+    def get_smart_params(self) -> dict:
+        return {
+            "taper_angle": self.spn_taper.value(),
+            "wall_thickness": self.spn_wall.value(),
+            "outer_round": self.spn_outer_round.value(),
+            "outer_round_kind": self.cmb_outer_kind.currentData(),
+            "inner_round": self.spn_inner_round.value(),
+            "inner_round_kind": self.cmb_inner_kind.currentData(),
+        }
+
+    def set_smart_params(self, feat) -> None:
+        self.spn_taper.setValue(getattr(feat, "taper_angle", 0.0))
+        self.spn_wall.setValue(getattr(feat, "wall_thickness", 0.0))
+        self.spn_outer_round.setValue(getattr(feat, "outer_round", 0.0))
+        idx_o = self.cmb_outer_kind.findData(getattr(feat, "outer_round_kind", "fillet"))
+        if idx_o >= 0:
+            self.cmb_outer_kind.setCurrentIndex(idx_o)
+        self.spn_inner_round.setValue(getattr(feat, "inner_round", 0.0))
+        idx_i = self.cmb_inner_kind.findData(getattr(feat, "inner_round_kind", "fillet"))
+        if idx_i >= 0:
+            self.cmb_inner_kind.setCurrentIndex(idx_i)
+        self._update_inner_enabled()
+
+
+class BoxDialog(FacePlacementMixin, SmartParamsMixin, BaseFeatureDialog):
     """Dialog for creating a primitive box/block."""
 
     changed = Signal()
@@ -182,25 +232,6 @@ class BoxDialog(BaseFeatureDialog):
         self.btn_face.setVisible(is_on_face)
         self.lbl_face.setVisible(is_on_face)
 
-    def set_target_plane(self, plane):
-        """Called when user picks a face or plane in 3D viewport."""
-        self.plane_origin = list(map(float, plane.origin))
-        self.plane_normal = list(map(float, plane.normal))
-        self.plane_u = list(map(float, plane.u_axis)) if hasattr(plane, "u_axis") else None
-        self.plane_v = list(map(float, plane.v_axis)) if hasattr(plane, "v_axis") else None
-        p_name = getattr(plane, "name", "Selected Face")
-        n = self.plane_normal
-        desc = "Horisontell" if abs(n[2]) > 0.8 else ("Vertikal" if abs(n[2]) < 0.2 else "Vinklad")
-        self.lbl_face.setText(f"{p_name} ({desc})")
-        if self.cmb_placement.currentData() != "on_face":
-            idx = self.cmb_placement.findData("on_face")
-            if idx >= 0:
-                self.cmb_placement.blockSignals(True)
-                self.cmb_placement.setCurrentIndex(idx)
-                self.cmb_placement.blockSignals(False)
-                self._update_face_row_visibility()
-        self.changed.emit()
-
     def get_expressions(self) -> dict:
         out = {
             "length": self.spn_length.expression(),
@@ -212,29 +243,6 @@ class BoxDialog(BaseFeatureDialog):
             "inner_round": self.spn_inner_round.expression(),
         }
         return {k: v for k, v in out.items() if v}
-
-    def get_smart_params(self) -> dict:
-        return {
-            "taper_angle": self.spn_taper.value(),
-            "wall_thickness": self.spn_wall.value(),
-            "outer_round": self.spn_outer_round.value(),
-            "outer_round_kind": self.cmb_outer_kind.currentData(),
-            "inner_round": self.spn_inner_round.value(),
-            "inner_round_kind": self.cmb_inner_kind.currentData(),
-        }
-
-    def set_smart_params(self, feat) -> None:
-        self.spn_taper.setValue(getattr(feat, "taper_angle", 0.0))
-        self.spn_wall.setValue(getattr(feat, "wall_thickness", 0.0))
-        self.spn_outer_round.setValue(getattr(feat, "outer_round", 0.0))
-        idx_o = self.cmb_outer_kind.findData(getattr(feat, "outer_round_kind", "fillet"))
-        if idx_o >= 0:
-            self.cmb_outer_kind.setCurrentIndex(idx_o)
-        self.spn_inner_round.setValue(getattr(feat, "inner_round", 0.0))
-        idx_i = self.cmb_inner_kind.findData(getattr(feat, "inner_round_kind", "fillet"))
-        if idx_i >= 0:
-            self.cmb_inner_kind.setCurrentIndex(idx_i)
-        self._update_inner_enabled()
 
     def get_values(self):
         mode = self.cmb_placement.currentData()
@@ -258,7 +266,7 @@ class BoxDialog(BaseFeatureDialog):
         )
 
 
-class CylinderDialog(BaseFeatureDialog):
+class CylinderDialog(FacePlacementMixin, SmartParamsMixin, BaseFeatureDialog):
     """Dialog for creating a primitive cylinder."""
 
     changed = Signal()
@@ -393,25 +401,6 @@ class CylinderDialog(BaseFeatureDialog):
         self.btn_face.setVisible(is_on_face)
         self.lbl_face.setVisible(is_on_face)
 
-    def set_target_plane(self, plane):
-        """Called when user picks a face or plane in 3D viewport."""
-        self.plane_origin = list(map(float, plane.origin))
-        self.plane_normal = list(map(float, plane.normal))
-        self.plane_u = list(map(float, plane.u_axis)) if hasattr(plane, "u_axis") else None
-        self.plane_v = list(map(float, plane.v_axis)) if hasattr(plane, "v_axis") else None
-        p_name = getattr(plane, "name", "Selected Face")
-        n = self.plane_normal
-        desc = "Horisontell" if abs(n[2]) > 0.8 else ("Vertikal" if abs(n[2]) < 0.2 else "Vinklad")
-        self.lbl_face.setText(f"{p_name} ({desc})")
-        if self.cmb_placement.currentData() != "on_face":
-            idx = self.cmb_placement.findData("on_face")
-            if idx >= 0:
-                self.cmb_placement.blockSignals(True)
-                self.cmb_placement.setCurrentIndex(idx)
-                self.cmb_placement.blockSignals(False)
-                self._update_face_row_visibility()
-        self.changed.emit()
-
     def get_expressions(self) -> dict:
         out = {
             "radius": self.spn_radius.expression(),
@@ -422,29 +411,6 @@ class CylinderDialog(BaseFeatureDialog):
             "inner_round": self.spn_inner_round.expression(),
         }
         return {k: v for k, v in out.items() if v}
-
-    def get_smart_params(self) -> dict:
-        return {
-            "taper_angle": self.spn_taper.value(),
-            "wall_thickness": self.spn_wall.value(),
-            "outer_round": self.spn_outer_round.value(),
-            "outer_round_kind": self.cmb_outer_kind.currentData(),
-            "inner_round": self.spn_inner_round.value(),
-            "inner_round_kind": self.cmb_inner_kind.currentData(),
-        }
-
-    def set_smart_params(self, feat) -> None:
-        self.spn_taper.setValue(getattr(feat, "taper_angle", 0.0))
-        self.spn_wall.setValue(getattr(feat, "wall_thickness", 0.0))
-        self.spn_outer_round.setValue(getattr(feat, "outer_round", 0.0))
-        idx_o = self.cmb_outer_kind.findData(getattr(feat, "outer_round_kind", "fillet"))
-        if idx_o >= 0:
-            self.cmb_outer_kind.setCurrentIndex(idx_o)
-        self.spn_inner_round.setValue(getattr(feat, "inner_round", 0.0))
-        idx_i = self.cmb_inner_kind.findData(getattr(feat, "inner_round_kind", "fillet"))
-        if idx_i >= 0:
-            self.cmb_inner_kind.setCurrentIndex(idx_i)
-        self._update_inner_enabled()
 
     def get_values(self):
         mode = self.cmb_placement.currentData()
@@ -553,7 +519,7 @@ class ConeDialog(CylinderDialog):
         return out
 
 
-class SphereDialog(BaseFeatureDialog):
+class SphereDialog(FacePlacementMixin, BaseFeatureDialog):
     """Dialog for creating a primitive sphere."""
 
     changed = Signal()
@@ -624,24 +590,6 @@ class SphereDialog(BaseFeatureDialog):
         self.btn_face.setVisible(is_on_face)
         self.lbl_face.setVisible(is_on_face)
 
-    def set_target_plane(self, plane):
-        self.plane_origin = list(map(float, plane.origin))
-        self.plane_normal = list(map(float, plane.normal))
-        self.plane_u = list(map(float, plane.u_axis)) if hasattr(plane, "u_axis") else None
-        self.plane_v = list(map(float, plane.v_axis)) if hasattr(plane, "v_axis") else None
-        p_name = getattr(plane, "name", "Selected Face")
-        n = self.plane_normal
-        desc = "Horisontell" if abs(n[2]) > 0.8 else ("Vertikal" if abs(n[2]) < 0.2 else "Vinklad")
-        self.lbl_face.setText(f"{p_name} ({desc})")
-        if self.cmb_placement.currentData() != "on_face":
-            idx = self.cmb_placement.findData("on_face")
-            if idx >= 0:
-                self.cmb_placement.blockSignals(True)
-                self.cmb_placement.setCurrentIndex(idx)
-                self.cmb_placement.blockSignals(False)
-                self._update_face_row_visibility()
-        self.changed.emit()
-
     def accept(self):
         from omacad.model.features.primitives import SphereFeature
         try:
@@ -674,7 +622,7 @@ class SphereDialog(BaseFeatureDialog):
         return self.spn_radius.value()
 
 
-class BoxInRowDialog(BaseFeatureDialog):
+class BoxInRowDialog(FacePlacementMixin, BaseFeatureDialog):
     """Dialog for creating boxes in a row with fillets/chamfer, honeycomb, slide-over lids, and object grouping (Björn #151)."""
 
     changed = Signal()
@@ -886,24 +834,6 @@ class BoxInRowDialog(BaseFeatureDialog):
             w = self.face_row_widget.itemAt(i).widget()
             if w:
                 w.setVisible(is_face)
-
-    def set_target_plane(self, plane):
-        self.plane_origin = list(map(float, plane.origin))
-        self.plane_normal = list(map(float, plane.normal))
-        self.plane_u = list(map(float, plane.u_axis)) if hasattr(plane, "u_axis") else None
-        self.plane_v = list(map(float, plane.v_axis)) if hasattr(plane, "v_axis") else None
-        p_name = getattr(plane, "name", "Selected Face")
-        n = self.plane_normal
-        desc = "Horisontell" if abs(n[2]) > 0.8 else ("Vertikal" if abs(n[2]) < 0.2 else "Vinklad")
-        self.lbl_face.setText(f"{p_name} ({desc})")
-        if self.cmb_placement.currentData() != "on_face":
-            idx = self.cmb_placement.findData("on_face")
-            if idx >= 0:
-                self.cmb_placement.blockSignals(True)
-                self.cmb_placement.setCurrentIndex(idx)
-                self.cmb_placement.blockSignals(False)
-                self._update_face_row_visibility()
-        self.changed.emit()
 
     def get_params(self) -> dict:
         return {

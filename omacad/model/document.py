@@ -438,7 +438,7 @@ class Document(SketchReferenceMixin):
                 clearance: float = 0.2, lid_top: float = 2.0, tab_size: float = 4.0, snap_size: float = 0.6,
                 slot_length: float = 0.0, slot_width: float = 0.0) -> Body:
         feat_id = self._feature_id("box")
-        feat_name = name or f"Box {len([f for f in self.timeline.features if f.feature_type == 'box']) + 1}"
+        feat_name = name or f"Box {self._next_number('box')}"
         feat = BoxFeature(feat_id, feat_name, length, width, height, center,
                           plane_origin=plane_origin, plane_normal=plane_normal, plane_u=plane_u, plane_v=plane_v,
                           wall_thickness=wall_thickness, outer_round=outer_round, outer_round_kind=outer_round_kind,
@@ -460,7 +460,7 @@ class Document(SketchReferenceMixin):
                      inner_round: float = 0.0, inner_round_kind: str = "fillet", taper_angle: float = 0.0,
                      translation: Any = None) -> Body:
         feat_id = self._feature_id("cylinder")
-        feat_name = name or f"Cylinder {len([f for f in self.timeline.features if f.feature_type == 'cylinder']) + 1}"
+        feat_name = name or f"Cylinder {self._next_number('cylinder')}"
         feat = CylinderFeature(feat_id, feat_name, radius, height, center,
                                plane_origin=plane_origin, plane_normal=plane_normal, plane_u=plane_u, plane_v=plane_v,
                                wall_thickness=wall_thickness, outer_round=outer_round, outer_round_kind=outer_round_kind,
@@ -477,7 +477,7 @@ class Document(SketchReferenceMixin):
         """A regular prism (hexagon by default), with the same options as `add_cylinder`."""
         feat_id = self._feature_id("prism")
         label = "Hexagon" if int(sides) == 6 else "Prism"
-        feat_name = name or f"{label} {len([f for f in self.timeline.features if f.feature_type == 'prism']) + 1}"
+        feat_name = name or f"{label} {self._next_number('prism')}"
         feat = PrismFeature(feat_id, feat_name, across_flats, height, center, sides=sides, **params)
         feat.execute(self)
         self.timeline.add_feature(feat)
@@ -489,12 +489,16 @@ class Document(SketchReferenceMixin):
                  **params) -> Body:
         """A cone (top radius 0) or frustum, placed like a Cylinder (Björn #46)."""
         feat_id = self._feature_id("cone")
-        feat_name = name or f"Cone {len([f for f in self.timeline.features if f.feature_type == 'cone']) + 1}"
+        feat_name = name or f"Cone {self._next_number('cone')}"
         feat = ConeFeature(feat_id, feat_name, radius, height, center, top_radius=top_radius, **params)
         feat.execute(self)
         self.timeline.add_feature(feat)
         self.notify_changed()
         return self.bodies[f"body_{feat_id}"]
+
+    def _next_number(self, feature_type: str) -> int:
+        """The number in a new step's default name: "Box 3" is the third box."""
+        return sum(f.feature_type == feature_type for f in self.timeline.features) + 1
 
     def _add_body_step(self, feat) -> Any:
         """Adds a step that makes or changes bodies, builds it and hides the sketches it used."""
@@ -508,13 +512,13 @@ class Document(SketchReferenceMixin):
     def add_sweep(self, sketch_id: str, profile_idx: int, path, operation: str = "new_body", twist: float = 0.0,
                   extra_profiles=None):
         """Sweep a profile (and more profiles of the same sketch) along a path: path = (sketch id, [entity ids])."""
-        n = len([f for f in self.timeline.features if f.feature_type == "sweep"]) + 1
+        n = self._next_number("sweep")
         return self._add_body_step(SweepFeature(self._feature_id("sweep"), f"Sweep {n}", sketch_id, profile_idx,
                                                 path, operation, twist, extra_profiles))
 
     @undoable("Pipe")
     def add_pipe(self, path, diameter: float, thickness: float = 0.0, operation: str = "new_body"):
-        n = len([f for f in self.timeline.features if f.feature_type == "pipe"]) + 1
+        n = self._next_number("pipe")
         return self._add_body_step(PipeFeature(self._feature_id("pipe"), f"Pipe {n}", path, diameter, thickness,
                                                operation))
 
@@ -522,13 +526,13 @@ class Document(SketchReferenceMixin):
     def add_loft(self, profiles, operation: str = "new_body", twist: float = 0.0, smooth: bool = False):
         """Loft through profiles [(sketch id, profile index), ...] in that order."""
         sections = [LoftFeature.section_ref(self, sid, idx) for sid, idx in profiles]
-        n = len([f for f in self.timeline.features if f.feature_type == "loft"]) + 1
+        n = self._next_number("loft")
         return self._add_body_step(LoftFeature(self._feature_id("loft"), f"Loft {n}", sections, operation, twist, smooth=smooth))
 
     @undoable("Sphere")
     def add_sphere(self, radius: float, name: Optional[str] = None, translation: Any = None, **params) -> Body:
         feat_id = self._feature_id("sphere")
-        feat_name = name or f"Sphere {len([f for f in self.timeline.features if f.feature_type == 'sphere']) + 1}"
+        feat_name = name or f"Sphere {self._next_number('sphere')}"
         feat = SphereFeature(feat_id, feat_name, radius, translation=translation, **params)
         self.timeline.add_feature(feat)
         feat.execute(self)
@@ -539,7 +543,7 @@ class Document(SketchReferenceMixin):
     def add_lithophane(self, name: Optional[str] = None, translation: Any = None, **params) -> Body:
         """A picture as a lit wall; `params` are LithophaneFeature.PARAMS (image_data from encode_picture)."""
         feat_id = self._feature_id("lithophane")
-        n = len([f for f in self.timeline.features if f.feature_type == "lithophane"]) + 1
+        n = self._next_number("lithophane")
         feat = LithophaneFeature(feat_id, name or f"Lithophane {n}", translation=translation, **params)
         feat.execute(self)
         self.timeline.add_feature(feat)
@@ -573,7 +577,7 @@ class Document(SketchReferenceMixin):
         exprs: Optional[Dict[str, str]] = None,
     ) -> Optional[Body]:
         feat_id = self._feature_id("thread")
-        feat_name = name or f"Thread {len([f for f in self.timeline.features if f.feature_type == 'thread']) + 1}"
+        feat_name = name or f"Thread {self._next_number('thread')}"
         feat = ThreadFeature(
             feat_id,
             feat_name,
@@ -631,7 +635,7 @@ class Document(SketchReferenceMixin):
         ids = [bid for bid in dict.fromkeys(raw_ids) if bid in self.bodies and bid != pin_body_id]
         if not ids or pin_body_id not in self.bodies:
             return None
-        n = len([f for f in self.timeline.features if f.feature_type == "cut_thread"]) + 1
+        n = self._next_number("cut_thread")
         feat = CutThreadFeature(
             self._feature_id("cut_thread"),
             f"Cut Thread {n}",
@@ -858,7 +862,7 @@ class Document(SketchReferenceMixin):
         """Fillet or chamfer the given edges ((p0, p1) world coordinates each). A chamfer can have two distances
         (`size2`) or a distance and an angle, like Fusion's Chamfer types. `edge_sizes` gives edges their own
         radius (one entry per edge, None = `size`)."""
-        n = len([f for f in self.timeline.features if f.feature_type == "fillet"]) + 1
+        n = self._next_number("fillet")
         feat_id = self._feature_id("fillet")
         feat = FilletFeature(feat_id, f"{'Chamfer' if kind == 'chamfer' else 'Fillet'} {n}", edges, size, kind,
                              chamfer_type, size2, angle, flip, edge_sizes=edge_sizes)
@@ -873,7 +877,7 @@ class Document(SketchReferenceMixin):
     def add_pattern(self, source_ids, kind: str = "linear", exprs=None, **params) -> PatternFeature:
         """Copy what the given steps did (evenly spaced, mirrored or around an axis)."""
         self.timeline.recompute(self)  # makes sure the before/after states of the steps are current
-        n = len([f for f in self.timeline.features if f.feature_type == "pattern"]) + 1
+        n = self._next_number("pattern")
         names = {"linear": "Pattern", "mirror": "Mirror", "circular": "Circular pattern", "fill": "Fill pattern"}
         feat = PatternFeature(self._feature_id("pattern"), f"{names.get(kind, 'Pattern')} {n}",
                               source_ids, kind, **params)
@@ -900,7 +904,7 @@ class Document(SketchReferenceMixin):
         twist: float = 0.0,
     ) -> None:
         feat_id = self._feature_id("extrude")
-        feat_name = name or f"Extrude {len([f for f in self.timeline.features if f.feature_type == 'extrude']) + 1}"
+        feat_name = name or f"Extrude {self._next_number('extrude')}"
         feat = ExtrudeFeature(feat_id, feat_name, sketch_id, profile_idx, distance, operation, direction, distance2,
                               extra_profiles=extra_profiles, extra_refs=extra_refs, holes=holes,
                               start_offset=start_offset, twist=twist)
@@ -914,7 +918,7 @@ class Document(SketchReferenceMixin):
                    dy: float = 0.0, rotation: float = 0.0, wrap: bool = True, extra_profiles=None, extra_refs=None, exprs=None):
         """Fusion's Emboss: raise (depth > 0) or press in (depth < 0) the chosen sketch profiles from the face they sit on."""
         feat_id = self._feature_id("emboss")
-        feat_name = f"Emboss {len([f for f in self.timeline.features if f.feature_type == 'emboss']) + 1}"
+        feat_name = f"Emboss {self._next_number('emboss')}"
         feat = EmbossFeature(feat_id, feat_name, sketch_id, profile_idx, depth, flip=flip, dx=dx, dy=dy, rotation=rotation,
                              wrap=wrap, extra_profiles=extra_profiles, extra_refs=extra_refs)
         feat.exprs = dict(exprs or {})
@@ -928,7 +932,7 @@ class Document(SketchReferenceMixin):
     def add_revolve(self, sketch_id: str, profile_idx: int, axis=("v",), angle: float = 360.0, operation: str = "new_body",
                     direction: str = "one_side", angle2: float = 0.0, extra_profiles=None, exprs=None):
         feat_id = self._feature_id("revolve")
-        feat_name = f"Revolve {len([f for f in self.timeline.features if f.feature_type == 'revolve']) + 1}"
+        feat_name = f"Revolve {self._next_number('revolve')}"
         feat = RevolveFeature(feat_id, feat_name, sketch_id, profile_idx, operation=operation, axis=axis, angle=angle,
                               direction=direction, angle2=angle2, extra_profiles=extra_profiles)
         feat.exprs = dict(exprs or {})
@@ -941,7 +945,7 @@ class Document(SketchReferenceMixin):
     @undoable("Hole")
     def add_hole(self, points, exprs=None, **params) -> HoleFeature:
         feat_id = self._feature_id("hole")
-        feat = HoleFeature(feat_id, f"Hole {len([f for f in self.timeline.features if f.feature_type == 'hole']) + 1}", points, **params)
+        feat = HoleFeature(feat_id, f"Hole {self._next_number('hole')}", points, **params)
         feat.exprs = dict(exprs or {})
         self.timeline.add_feature(feat)
         feat.execute(self)
@@ -1675,7 +1679,7 @@ class Document(SketchReferenceMixin):
         """Splits an existing body using an offset (construction) plane or origin plane into two separate bodies."""
         if body_id not in self.bodies:
             return None
-        n = len([f for f in self.timeline.features if f.feature_type == "split_body"]) + 1
+        n = self._next_number("split_body")
         feat_id = self._feature_id("split")
         plane_origin, plane_normal = None, None
         if plane_id in self.construction_planes:
@@ -1773,7 +1777,7 @@ class Document(SketchReferenceMixin):
         if body_id not in self.bodies:
             return None
         self.timeline.recompute(self)  # Shell reads the body's history (step_states): it must be current, as on reload
-        n = len([f for f in self.timeline.features if f.feature_type == "shell"]) + 1
+        n = self._next_number("shell")
         feat_id = self._feature_id("shell")
         feat = ShellFeature(feat_id, f"Shell {n}", body_id, thickness, open_faces=open_faces, direction=direction, thickness2=thickness2)
         feat.exprs = dict(exprs or {})
@@ -1789,7 +1793,7 @@ class Document(SketchReferenceMixin):
         target = self.bodies.get(body_id)
         if target is None or not faces:
             return None
-        n = len([f for f in self.timeline.features if f.feature_type == "knurl"]) + 1
+        n = self._next_number("knurl")
         feat = KnurlFeature(self._feature_id("knurl"), f"Knurl {n}", body_id, faces, **params)
         solid, feat.teeth, feat.notes = apply_knurl(target.manifold, feat.faces, feat.params())
         if not feat.teeth:
@@ -1807,7 +1811,7 @@ class Document(SketchReferenceMixin):
         target = self.bodies.get(body_id)
         if target is None or not faces:
             return None
-        n = len([f for f in self.timeline.features if f.feature_type == "japandi"]) + 1
+        n = self._next_number("japandi")
         feat = JapandiFeature(self._feature_id("japandi"), f"Japandi {n}", body_id, faces, **params)
         solid, feat.ribs, feat.notes = apply_japandi(target.manifold, feat.faces, feat.params())
         if not feat.ribs:
@@ -1827,7 +1831,7 @@ class Document(SketchReferenceMixin):
         target = self.bodies.get(body_id)
         if target is None:
             return None
-        n = len([f for f in self.timeline.features if f.feature_type == "wavy_slices"]) + 1
+        n = self._next_number("wavy_slices")
         feat = WavySlicesFeature(self._feature_id("wavy_slices"), f"Wavy Slices {n}", body_id, waves, slice_height,
                                  amplitude, phase_shift, offset)
         solid = feat.build(target.manifold)
@@ -1909,7 +1913,7 @@ class Document(SketchReferenceMixin):
         if body_id not in self.bodies or not faces:
             return None
         faces = self.thread_faces(faces) or faces    # a thread: only this body changes, the other part keeps its size
-        n = len([f for f in self.timeline.features if f.feature_type == "offset_face"]) + 1
+        n = self._next_number("offset_face")
         feat = OffsetFaceFeature(self._feature_id("offset_face"), f"Offset Face {n}", body_id, faces, distance)
         feat.exprs = dict(exprs or {})
         self.timeline.add_feature(feat)
@@ -1928,7 +1932,7 @@ class Document(SketchReferenceMixin):
         """Cuts a lattice of cells (shape, size, wall, margin, depth or through, angle) into faces of a body."""
         if body_id not in self.bodies or not faces:
             return None
-        n = len([f for f in self.timeline.features if f.feature_type == "honeycomb"]) + 1
+        n = self._next_number("honeycomb")
         feat = HoneycombFeature(self._feature_id("honeycomb"), f"Cells {n}", body_id, faces, **params)
         feat.exprs = dict(exprs or {})
         self.timeline.add_feature(feat)
@@ -1965,7 +1969,7 @@ class Document(SketchReferenceMixin):
             copied = self._copy_body_steps(body_id)
             if copied is not None:     # a copy with its own steps; else the old copy (a plain body)
                 body_id, copy_body = copied, False
-        n = len([f for f in self.timeline.features if f.feature_type == "move"]) + 1
+        n = self._next_number("move")
         feat_id = self._feature_id("move")
         target_name = self.bodies[body_id].name
         feat = MoveFeature(feat_id, f"Move {target_name} ({n})", body_id, dx, dy, dz, rx, ry, rz, pivot=pivot,
