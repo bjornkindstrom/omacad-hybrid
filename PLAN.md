@@ -183,7 +183,7 @@ Förslag, inget är byggt än. Källor står i parentes.
 
 **Arbetssätt i gränssnittet**
 1. Zooma mot markören och rotera kring punkten under den. I dag: alltid mot vyns mitt.
-2. Klick på yta eller kant markerar den, med åtgärdsrad intill som i skissläget. I dag: klick tar hela kroppen (Shapr3D).
+2. Åtgärdsrad intill markerad yta, kant eller kropp, som i skissläget. I dag markerar klick på en yta ytan, men inget föreslås för den, och kanter kan bara väljas inne i ett verktyg eller med högerklick (Shapr3D).
 3. Press Pull (`Q`): ett dragverktyg för profil, kant och yta (Fusion).
 4. Kommandosök vid markören, ersätter omvägen via hjälpfönstret (Fusion, `S`). Se S6.
 5. Repetera senaste kommandot (Fusion, uppåt i radialmenyn; Blender Shift+R).
