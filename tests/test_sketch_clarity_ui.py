@@ -158,6 +158,8 @@ def test_the_guide_lines_go_with_the_tool(view):
 
 def test_a_closed_shape_shows_the_colour_of_its_state(view):
     """The profile tint had its own outline, which hid whether the lines were loose or defined."""
+    if QApplication.instance().platformName() in ("offscreen", "minimal"):
+        pytest.skip("needs a display with OpenGL")
     from omacad.ui.settings import get_settings
     doc = view.doc
     lines = doc.active_sketch.add_rect((0.0, 0.0), (80.0, 50.0))
