@@ -99,6 +99,14 @@ Kör aldrig tester på den riktiga skärmen (Björns regel, `~/.claude/CLAUDE.md
 
 # Dagbok (senaste först)
 
+## Servettring med namnspår: smalare, rundade ramsidor — 2026-12-24 (rapport 20261224-083407)
+
+- Användarskriptet `servettring_namnspar.py` (backup `.bak-smalram`), SCAD-mallen och generatorn, ingen appkod.
+- **Orsak**: ramens sidor var 3,2 mm breda med skarpa kanter. Grepp och spel bakom ramen kräver 1,8 mm; resten var fäste.
+- **Lösning**: `POST` (fästet utanför fickan) 1,2 → 0,8 mm, så `bar` är 2,6 mm som standard. `height_at(u)` rundar sidorna: `ROUND` 1 mm ända in till väggen utåt, och `EASE` 0,25 mm mot fönstret (mer ger för tunn kant). Sidan byggs massiv och fickan skärs ur.
+- Remsans längd, greppet och fickan är oförändrade, så remsor som redan är utskrivna passar.
+- Kontroll: 20 fall med 1 del per ring, 0 mm³ överlapp och inget överhäng brantare än 45°. SCAD-ringen är lika i alla fall (OpenSCAD 2026.12.22). Panelregeln och `--check-script` OK. Inte provutskrivet. Test: `test_the_frame_sides_are_slim_and_rounded`.
+
 ## Servettring med namnspår: ramen följer listens rundning — 2026-12-24 (rapport 20261224-082438)
 
 - Användarskriptet `servettring_namnspar.py` (backup `.bak-ramkant`) och SCAD-mallen, ingen appkod.

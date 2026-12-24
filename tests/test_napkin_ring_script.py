@@ -116,10 +116,23 @@ def test_the_frame_follows_the_beads_rounding():
     follows the bead's curve inwards and comes out again, at the top and at the bottom."""
     ring = bodies(view="Bara ringen", push_hole=0)["Servettring namnspår"]
     s = curve(0)[1]
-    frame = (np.abs(s) > 17.3) & (np.abs(s) < 19.9)
+    frame = (np.abs(s) > 17.7) & (np.abs(s) < 18.4)
     depth, base = 0.4 + 0.2 + 0.8, 0.4 + 0.2 + 0.8 - 0.27 * 2
     for up, d in ((1.5, (depth + base) / 2), (2.0, base), (2.5, (depth + base) / 2), (3.0, depth), (9.0, depth)):
         for z in (up, 18 - up):
             solid = area(ring, z)
             assert shapely.contains(solid, curve(d - 0.03)[0][frame]).all(), (z, d)
             assert not shapely.contains(solid, curve(d + 0.03)[0][frame]).any(), (z, d)
+
+
+def test_the_frame_sides_are_slim_and_rounded():
+    """Report 20261224-083407: 3.2 mm wide sides with hard edges. Now 2.6 mm, falling smoothly to the wall."""
+    ring = area(bodies(view="Bara ringen", push_hole=0)["Servettring namnspår"], 9.0)
+    s = curve(0.3)[1]                            # the sides are measured in the middle of the slot
+    width = []
+    for d in (0.1, 0.5, 0.9, 1.3):
+        on = np.abs(s[shapely.contains(ring, curve(d)[0]) & (s > 0)])
+        width.append(on.max() - 17)
+    assert width[0] == pytest.approx(2.6, abs=0.1)
+    assert width == sorted(width, reverse=True) and width[0] - width[-1] > 0.5       # rounded towards the ring
+    assert 17.2 < np.abs(s[shapely.contains(ring, curve(1.35)[0])]).min() < 17.6     # and towards the window
