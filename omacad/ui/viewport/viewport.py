@@ -1,8 +1,7 @@
 from omacad.ui.viewport.shaders import (
-    VERTEX_SHADER_SOLID, FRAGMENT_SHADER_SOLID, VERTEX_SHADER_FLAT,
-    FRAGMENT_SHADER_FLAT, VERTEX_SHADER_TEXTURE, FRAGMENT_SHADER_TEXTURE,
-    VERTEX_SHADER_THICK, SKETCH_GROUP_ICONS, VERTEX_SHADER_BACKDROP, FRAGMENT_SHADER_BACKDROP,
-    VERTEX_SHADER_GRID, FRAGMENT_SHADER_GRID, VERTEX_SHADER_SHADOW, FRAGMENT_SHADER_SHADOW
+    VERTEX_SHADER_SOLID, FRAGMENT_SHADER_SOLID, VERTEX_SHADER_FLAT, FRAGMENT_SHADER_FLAT, VERTEX_SHADER_TEXTURE,
+    FRAGMENT_SHADER_TEXTURE, VERTEX_SHADER_THICK, VERTEX_SHADER_BACKDROP, FRAGMENT_SHADER_BACKDROP,
+    VERTEX_SHADER_GRID, FRAGMENT_SHADER_GRID, VERTEX_SHADER_SHADOW, FRAGMENT_SHADER_SHADOW,
 )
 from omacad.ui.viewport.render_mixin import RenderGLMixin
 from omacad.ui.viewport.gizmo_mixin import GizmoMixin
@@ -29,48 +28,27 @@ Interactive 3D canvas with CAD shading, sharp edge outlines, dynamic ground grid
 interactive ViewCube, sketch overlay, and navigation controls.
 """
 
-import copy
-import ctypes
 import math
 from typing import Optional, List, Tuple, Dict
 import numpy as np
-from PySide6.QtCore import Qt, QPoint, QRectF, QPointF, Signal, QEvent, QTimer
-from PySide6.QtWidgets import (QWidget, QMenu, QInputDialog, QDialog, QVBoxLayout, QHBoxLayout, QLabel,
-                               QPushButton)
-import omacad.ui.viewport as _vp_module
-from omacad.ui.expr_spin import ExprDoubleSpinBox
-from omacad.model import quality
-from omacad.model.hover_info import describe_entity
+from PySide6.QtCore import Qt, QPoint, QRectF, QPointF, Signal, QTimer
+from PySide6.QtWidgets import QWidget
 from PySide6.QtOpenGLWidgets import QOpenGLWidget
-from PySide6.QtGui import QGuiApplication, QPainter, QColor, QPen, QBrush, QFont, QPolygonF, QFontMetrics
+from PySide6.QtGui import QPainter
 from OpenGL import GL
 from OpenGL.GL import shaders
 
 from omacad.model.document import Document
-from omacad.model.kernel import CadKernel
-from omacad.model.timeline import profile_cross_section
-from omacad.model.faces import ray_hit_face, tangent_chain
-import manifold3d as m3d
-from omacad.model.sketch_solver import solve_sketch
-from omacad.model.sketch import (
-    Sketch, SketchPlane, SketchLine, SketchRect, SketchCircle,
-    SketchCenterRect, SketchArc, SketchSlot, SketchText, move_entity, rotate_entity, rotate_point, entity_key_points,
-    point_of, arm_vector, arm_angle_deg, nearest_ends_to_vertex, ref_id, ref_segment, EDGE_PTS
-)
-from omacad.model.sketch_snap import SketchSnapper, SnapResult
-from omacad.ui.sketch_tools import SKETCH_TOOLS
+from omacad.model.sketch import SketchLine, SketchCircle, SketchArc
+from omacad.model.sketch_snap import SnapResult
 from omacad.ui.math3d import REF_FOVY, camera_matrices, ray_from_screen, ray_plane_intersect
 from omacad.ui.viewcube import ViewCube
-from omacad.ui import dyn_input
-from omacad.model import expr as expr_lib
 from omacad.ui.dyn_input import DynInput
-from omacad.ui import smart_circle
 from omacad.ui.smart_circle import SmartCircle
 from omacad.ui.sketch_palette import SketchPalette
 from omacad.ui.constraint_help import ConstraintHelp
 from omacad.ui.constraint_help import GUIDE_STEPS
 from omacad.ui import theme
-from omacad.ui.theme import qcolor
 
 class Viewport3D(DimensionOverlayMixin, ViewportEventsMixin, MeasureMixin, ContextMenuMixin, SketchToolsMixin, PointerMixin, ProfileMixin, SketchMoveMixin, SketchDimensionsMixin, SketchOperationMixin, QOpenGLWidget, RenderGLMixin, GizmoMixin, PickerMixin, OverlayMixin, TextToolMixin, SketchRotateMixin, SketchScaleMixin,
                  PointPickMixin, SketchPatternMixin):
@@ -897,40 +875,3 @@ class Viewport3D(DimensionOverlayMixin, ViewportEventsMixin, MeasureMixin, Conte
 
         return plane.world_to_uv(pt_world)
 
-    def model_screen_bounds(self) -> Optional[Tuple[float, float, float, float]]:
-        """Returns (min_x, min_y, max_x, max_y) in screen pixels of visible bodies, or None."""
-        corners = []
-        for b in self.doc.bodies.values():
-            if b.visible and b.render_mesh and len(b.render_mesh.vertices) > 0:
-                bmin = b.render_mesh.bounds_min
-                bmax = b.render_mesh.bounds_max
-                # 8 corners of the 3D bounding box
-                for x in (bmin[0], bmax[0]):
-                    for y in (bmin[1], bmax[1]):
-                        for z in (bmin[2], bmax[2]):
-                            corners.append(np.array([x, y, z], dtype=np.float32))
-
-        # Also include preview_mesh if present
-        if hasattr(self, "preview_mesh") and self.preview_mesh is not None and len(self.preview_mesh.vertices) > 0:
-            bmin = self.preview_mesh.bounds_min
-            bmax = self.preview_mesh.bounds_max
-            for x in (bmin[0], bmax[0]):
-                for y in (bmin[1], bmax[1]):
-                    for z in (bmin[2], bmax[2]):
-                        corners.append(np.array([x, y, z], dtype=np.float32))
-
-        if not corners:
-            return None
-
-        screen_pts = []
-        for c in corners:
-            s = self.world_to_screen(c)
-            if s is not None:
-                screen_pts.append(s)
-
-        if not screen_pts:
-            return None
-
-        xs = [p[0] for p in screen_pts]
-        ys = [p[1] for p in screen_pts]
-        return (min(xs), min(ys), max(xs), max(ys))

@@ -1,7 +1,7 @@
 """Face types for CAD mesh geometry."""
 
 from dataclasses import dataclass
-from typing import List, Optional
+from typing import Optional
 import math
 import numpy as np
 

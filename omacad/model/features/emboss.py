@@ -6,7 +6,7 @@ Horizontal / Vertical distance and Rotation move the shape on the face.
 """
 
 import math
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, Optional
 
 import numpy as np
 import manifold3d as m3d
@@ -228,7 +228,6 @@ class EmbossFeature(ExtrudeFeature):
         z = reach - t
         cyl = detect_cylinder_surface(mesh, tri)
         if cyl is not None and not cyl["is_internal"]:
-            axis = inv[:3, :3] @ np.asarray(cyl["axis"], dtype=float)
             pt = np.asarray(cyl["origin"], dtype=float)
             hit_pt = origin + direction * t
             centre = pt + ((hit_pt - pt) @ cyl["axis"]) * np.asarray(cyl["axis"], dtype=float)   # on the axis, level with the hit

@@ -620,13 +620,9 @@ def app_stylesheet() -> str:
     return indicator_stylesheet() + scrollbar_stylesheet()
 
 
-def base_stylesheet() -> str:
-    return themeify(_BASE_CSS)
-
-
 # Icon helpers remain re-exported here for existing UI imports.
 from omacad.ui.theme_styles import _MENU_CSS, _BASE_CSS, _STUDIO_CSS, _SOFT_CSS, _GLASS_CSS
 from omacad.ui.theme_icons import (
-    ICONS_DIR, EMOJI_TO_TOOL, STUDIO_ICONS, COMMAND_ICONS, named_icon, command_icon, studio_symbol, set_button_text, clear_icon_cache, tool_icon, emoji_icon, split_emoji,
-    BigIconStyle, ensure_big_icon_style
+    EMOJI_TO_TOOL, STUDIO_ICONS, named_icon, command_icon, studio_symbol, set_button_text, clear_icon_cache,
+    tool_icon, emoji_icon, split_emoji, BigIconStyle, ensure_big_icon_style,
 )

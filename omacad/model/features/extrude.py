@@ -4,7 +4,7 @@ Linear extrusion of a sketch profile (one_side, symmetric, two_sides; new_body, 
 optionally twisted about the profile's centre.
 """
 
-from typing import Any, Optional, Dict, Tuple, List
+from typing import Any, Optional, Dict
 import numpy as np
 from shapely.geometry import Polygon
 import manifold3d as m3d

@@ -4,7 +4,6 @@ Uses the viewport's move transaction, so Esc/Cancel restores everything and OK i
 """
 
 import copy
-import math
 
 from PySide6.QtCore import Qt, QPointF, QTimer
 from PySide6.QtGui import QPen, QColor

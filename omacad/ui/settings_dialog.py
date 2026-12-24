@@ -3,13 +3,12 @@ Omacad - Settings Dialog
 GUI for configuring user preferences including custom colors, UI layout, sketch & view options, and system preferences.
 """
 
-from typing import Dict, Optional
+from typing import Optional
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
-    QLineEdit, QDialog, QVBoxLayout, QHBoxLayout, QTabWidget, QWidget, QLabel,
-    QPushButton, QComboBox, QCheckBox, QDoubleSpinBox, QSpinBox, QColorDialog,
-    QFrame, QGridLayout, QScrollArea, QListWidget, QSizePolicy
+    QLineEdit, QDialog, QVBoxLayout, QHBoxLayout, QTabWidget, QWidget, QLabel, QPushButton, QComboBox, QCheckBox,
+    QDoubleSpinBox, QSpinBox, QColorDialog, QFrame, QScrollArea, QListWidget, QSizePolicy,
 )
 
 from omacad.ui import theme

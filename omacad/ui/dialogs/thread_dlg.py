@@ -3,10 +3,9 @@ Omacad - Thread & Coil Dialog
 3D-Print optimized parametric thread dialog, docked in the right side panel.
 """
 
-from typing import Optional, Any
+from typing import Optional
 from PySide6.QtWidgets import (
-    QFormLayout, QComboBox, QCheckBox, QLabel, QHBoxLayout, QPushButton, QGroupBox, QVBoxLayout,
-    QListWidget, QListWidgetItem,
+    QFormLayout, QComboBox, QCheckBox, QLabel, QHBoxLayout, QPushButton, QGroupBox, QListWidget, QListWidgetItem,
 )
 from PySide6.QtCore import Qt, Signal
 from omacad.model.document import Document

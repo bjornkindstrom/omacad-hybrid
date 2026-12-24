@@ -9,7 +9,7 @@ import numpy as np
 import manifold3d as m3d
 from omacad.model import quality
 from omacad.model.kernel import CadKernel
-from omacad.model.features.base import Feature, Body, combine_with_bodies
+from omacad.model.features.base import Feature, Body
 
 
 class ThreadFeature(Feature):
@@ -162,7 +162,6 @@ class ThreadFeature(Feature):
         if not len(tri):
             return out
         lo, hi = tri.min(axis=1) - tol, tri.max(axis=1) + tol
-        area = np.linalg.norm(np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0]), axis=1)
         zlo, zhi = lo.min(axis=0), hi.max(axis=0)
         for k in np.flatnonzero(((points >= zlo) & (points <= zhi)).all(axis=1)):
             p = points[k]

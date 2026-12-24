@@ -2,7 +2,6 @@
 Wavy Slices on a whole body. The types stay separate steps in the history, so saved files keep loading as they are."""
 
 from typing import Any, Dict, Tuple
-from pathlib import Path
 from PySide6.QtCore import QTimer, Signal
 from PySide6.QtWidgets import QCheckBox, QComboBox, QFileDialog, QFormLayout, QHBoxLayout, QLabel, QLineEdit, QPushButton, QVBoxLayout, QWidget
 from omacad.model.document import Document

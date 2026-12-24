@@ -6,10 +6,6 @@ import math
 import numpy as np
 from omacad.model import quality
 from omacad.model.sketch_types import REF_PREFIX
-import shapely
-from shapely.geometry import LineString, Polygon, Point, MultiPoint
-from shapely.geometry.polygon import orient
-from shapely.ops import polygonize, unary_union, snap
 
 def _dist_point_segment(pt, p1, p2) -> float:
     px, py = pt

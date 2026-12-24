@@ -3,13 +3,13 @@ Omacad - Left Browser Tree
 Hierarchy tree for Document Settings, Origin geometry, Bodies, and Sketches.
 """
 
-from typing import Optional, Dict
+from typing import Optional
 from PySide6.QtCore import Qt, Signal, QSize, QTimer, QEvent
 from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QTreeWidget, QTreeWidgetItem, QMenu, QHeaderView, QLabel, QHBoxLayout,
     QAbstractItemView, QToolButton, QToolTip
 )
-from PySide6.QtGui import QIcon, QAction, QBrush, QColor, QFont, QKeySequence, QShortcut
+from PySide6.QtGui import QBrush, QColor, QKeySequence, QShortcut
 from omacad.ui import theme
 from omacad.ui.theme import style
 from omacad.model.document import Document

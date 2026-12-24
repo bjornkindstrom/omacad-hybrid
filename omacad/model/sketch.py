@@ -3,33 +3,23 @@ Omacad - 2D Sketch System
 Represents sketch planes, 2D geometry primitives, and closed profile detection.
 """
 
-from dataclasses import dataclass, field
 from typing import List, Tuple, Optional, Dict, Any
 import math
 import numpy as np
 from omacad import applog
-from omacad.model import quality
 import shapely
 from shapely.geometry import MultiLineString, Polygon, Point, MultiPoint
 from shapely.geometry.polygon import orient
 from shapely.ops import polygonize, unary_union, snap
-from omacad.model.sketch_types import SketchProfile, SketchConstraint, SketchDimension, EDGE_PTS, SOLVER_DIM_TYPES, REF_PREFIX
+from omacad.model.sketch_types import SketchProfile, SketchConstraint, SketchDimension, EDGE_PTS, SOLVER_DIM_TYPES
 from omacad.model.sketch_editing import SketchEditingMixin
 
 from omacad.model.sketch_entities import (
-    _dist_point_segment, SketchPlane, SketchEntity, SketchLine, SketchRect,
-    SketchCenterRect, SketchCircle, SketchArc, SketchSlot, SketchSpline, SketchText, SketchPoint, SketchEllipse,
-    ref_id, ref_segment, point_of, point_names, CIRCLE_ANGLE_NAMES, circle_point_angle, arm_vector, arm_angle_deg, nearest_ends_to_vertex,
-    rotate_point, scale_point, move_entity, rotate_entity, scale_entity, entity_key_points
+    _dist_point_segment, SketchPlane, SketchEntity, SketchLine, SketchRect, SketchCenterRect, SketchCircle,
+    SketchArc, SketchSlot, SketchSpline, SketchText, SketchPoint, SketchEllipse, ref_id, ref_segment, point_of,
+    point_names, CIRCLE_ANGLE_NAMES, circle_point_angle, arm_vector, arm_angle_deg, nearest_ends_to_vertex,
+    rotate_point, move_entity, rotate_entity, scale_entity, entity_key_points,
 )
-
-# PT_LINE_DIST point names meaning "the near/far edge of this circle" instead of a point
-EDGE_PTS = ("edge_near", "edge_far")
-SOLVER_DIM_TYPES = ("ANGLE", "DISTANCE", "HORIZ_DIST", "VERT_DIST", "PT_LINE_DIST")
-
-REF_PREFIX = "ref:"
-
-
 
 
 def _segments(pairs):

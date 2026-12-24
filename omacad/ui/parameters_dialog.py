@@ -173,7 +173,6 @@ class ParametersDialog(QDialog):
         self.accept()
 
     def _sets_dir(self):
-        import os
         from pathlib import Path
         d = Path.home() / ".config" / "omacad" / "parameter_sets"
         d.mkdir(parents=True, exist_ok=True)

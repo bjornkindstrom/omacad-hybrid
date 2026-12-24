@@ -2,7 +2,7 @@
 Omacad - Hole Feature (Simple, Counterbore, Countersink)
 """
 
-from typing import Dict, Any, List
+from typing import Dict, Any
 import math
 import numpy as np
 import manifold3d as m3d

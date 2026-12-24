@@ -1,20 +1,9 @@
 """Grouped MainWindow tool prompt workflows."""
 
-import os
-from typing import Optional
 import numpy as np
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtWidgets import QMessageBox
-from omacad.model.timeline import (
-    ExtrudeFeature, SplitBodyFeature, ShellFeature, MoveFeature
-)
-from omacad.ui.dialogs import (
-    RoundEdgesDialog, PatternDialog, OffsetPlaneDialog,
-    SketchPlaneDialog, ExtrudeDialog, BoxDialog, CylinderDialog, PrismDialog,
-    SphereDialog, CombineDialog, SplitBodyDialog, ShellDialog, MoveBodyDialog,
-    ThreadDialog
-)
-from omacad.ui.canvas_dialog import CanvasEditorDialog
+from omacad.ui.dialogs import RoundEdgesDialog, PatternDialog
 from omacad.ui.controllers.prompt_guards import leaves_sketch
 
 
@@ -272,7 +261,7 @@ class RoundPatternPromptsMixin:
     @leaves_sketch
     def prompt_offset_face(self, face=None):
         """Offset Face: move flat faces, or change the radius of holes and pins (tolerances for threads and fits)."""
-        from omacad.model.features.offset_face import OffsetFaceFeature, face_to_ref, plane_face_ref
+        from omacad.model.features.offset_face import OffsetFaceFeature, face_to_ref
         from omacad.ui.dialogs import OffsetFaceDialog
         preselected = []
         if face is not None:

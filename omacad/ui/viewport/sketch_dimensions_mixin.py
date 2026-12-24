@@ -6,7 +6,6 @@ from PySide6.QtCore import Qt, QRectF, QPointF
 from PySide6.QtGui import QCursor, QPainter, QPen, QBrush, QFont
 from PySide6.QtWidgets import QMenu
 from omacad.model.sketch import SketchArc, SketchCircle, SketchLine, SketchSlot, SketchText, SketchEllipse, point_of
-from omacad.model.dim_layout import offset_for_point
 from omacad.model.sketch_solver import coincident_curve_spec, coincident_spec, midpoint_spec, symmetric_spec
 from omacad.ui import theme
 from omacad.ui.theme import qcolor
@@ -172,7 +171,6 @@ class SketchDimensionsMixin:
         show_all = self.sketch_palette.chk_show_constraints.isChecked()
         show_const = self.sketch_palette.chk_show_construction.isChecked()
         focus = self.selected_entities | ({self.hover_entity_id} if self.hover_entity_id else set())
-        from omacad.model.sketch_entities import SketchSpline
         for c in sk.constraints:
             ent = ents.get(c.refs[0]) if c.refs else None
             if ent is None:

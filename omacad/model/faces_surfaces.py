@@ -6,7 +6,7 @@ import numpy as np
 import manifold3d as m3d
 import trimesh
 from omacad.model.faces_types import PlanarFace, PlanarEdge
-from omacad.model.faces_topology import _classified_roots, _groups_of_roots, _coplanar, _curved_roots, _sliver_roots
+from omacad.model.faces_topology import _classified_roots, _groups_of_roots, _coplanar
 from omacad.model.faces_edges import _edge_from, _loop_edges, _circular_edges, _circles_for_round_loops, drop_round_loop_chords
 
 _TOPOLOGY_CACHE: dict = {}

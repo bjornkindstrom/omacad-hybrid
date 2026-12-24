@@ -3,7 +3,7 @@ Omacad - Smart Joint Dialog
 Panel for configuring Revolute and Slider joints with min/max limits, interactive scrubbing, and animation.
 """
 
-from typing import Dict, Any, Optional, Tuple
+from typing import Optional, Tuple
 import numpy as np
 from PySide6.QtCore import Qt, Signal, QTimer
 from PySide6.QtWidgets import (

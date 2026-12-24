@@ -1,6 +1,6 @@
 """Dialog for Shell feature: hollowing out 3D solid bodies."""
 
-from typing import Optional, List, Dict, Any
+from typing import Optional
 import numpy as np
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (

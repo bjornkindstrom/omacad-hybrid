@@ -1,6 +1,6 @@
 """Dialog for linear solid extrusion with live preview."""
 
-from PySide6.QtCore import Qt, Signal, QTimer
+from PySide6.QtCore import Signal, QTimer
 from PySide6.QtWidgets import (
     QFormLayout, QComboBox, QLabel, QHBoxLayout, QPushButton
 )

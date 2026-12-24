@@ -6,7 +6,6 @@ from PySide6.QtCore import Qt, QRectF
 from PySide6.QtWidgets import QToolTip
 from omacad.model.dim_layout import describe_dimension
 from omacad.model import quality
-from omacad.model.sketch import SketchLine
 from omacad.model.sketch_snap import SketchSnapper, SnapResult
 from omacad.model.sketch_tangent import snap_tangent_arc
 

@@ -10,13 +10,9 @@ Connects Ribbon, Viewport, Browser, Timeline, and Menu Bar.
 
 from pathlib import Path
 from typing import Optional
-import numpy as np
-from PySide6.QtCore import Qt, QSize, QTimer, QThreadPool, QRunnable, Signal, Slot, QObject
-from PySide6.QtWidgets import (
-    QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QDockWidget,
-    QFileDialog, QMessageBox, QLabel, QMenu, QPushButton, QProgressBar
-)
-from PySide6.QtGui import QAction, QKeySequence, QIcon, QShortcut
+from PySide6.QtCore import Qt, QTimer, QThreadPool, QRunnable, Signal, Slot, QObject
+from PySide6.QtWidgets import QMainWindow, QWidget, QVBoxLayout, QMessageBox
+from PySide6.QtGui import QKeySequence, QIcon, QShortcut
 
 
 class _WorkerSignals(QObject):
@@ -71,22 +67,14 @@ class _BackgroundCallbacks(QObject):
             self.deleteLater()
 
 from omacad.model.document import Document, ORIGIN_GROUPS
-from omacad.model.timeline import ExtrudeFeature, CombineFeature, SplitBodyFeature, ShellFeature, MoveFeature
 from omacad.ui import commands, theme
 from omacad.ui.theme import style
-from omacad.ui.ribbon import Ribbon, RECT_TOOLS
+from omacad.ui.ribbon import Ribbon
 from omacad.ui.viewport import Viewport3D
 from omacad.ui.browser import BrowserTree
 from omacad.ui import media_export
 from omacad.ui.timeline_bar import STEP_CHANGE_MIN_THICKNESS, TimelineBar
 from omacad.ui.side_panel import InspectorPanel
-from omacad.ui.canvas_dialog import CanvasEditorDialog
-from omacad.ui.dialogs import (
-    RoundEdgesDialog, PatternDialog, OffsetPlaneDialog,
-    SketchPlaneDialog, ExtrudeDialog, BoxDialog, CylinderDialog,
-    SphereDialog, CombineDialog, SplitBodyDialog, ShellDialog, MoveBodyDialog
-)
-from omacad.io.exporter import Exporter
 
 
 class MainWindow(QMainWindow, ToolPromptsMixin, TextPromptsMixin, EmbossPromptMixin, FileSessionMixin, MenuSetupMixin,
@@ -903,7 +891,6 @@ class MainWindow(QMainWindow, ToolPromptsMixin, TextPromptsMixin, EmbossPromptMi
     def on_report_problem(self):
         """Screenshot first (before any dialog covers the problem), then the note, then the report goes to the AI agent."""
         from PySide6.QtCore import QBuffer, QByteArray, QIODevice
-        from PySide6.QtGui import QPixmap
         from omacad import feedback
         from omacad.ui.feedback_dialog import FeedbackDialog
 
@@ -941,7 +928,6 @@ class MainWindow(QMainWindow, ToolPromptsMixin, TextPromptsMixin, EmbossPromptMi
 
     def on_request_change(self):
         """Like Report problem, but the result is a request for change that goes to GitHub for the owner to review."""
-        from PySide6.QtWidgets import QApplication
         from omacad import rfc
         from omacad.ui.feedback_dialog import FeedbackDialog
         from omacad.ui.settings import get_settings

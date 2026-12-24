@@ -1,19 +1,5 @@
 """Grouped MainWindow tool prompt workflows."""
 
-import os
-from typing import Optional
-import numpy as np
-from PySide6.QtCore import Qt, QTimer
-from PySide6.QtWidgets import QMessageBox
-from omacad.model.timeline import (
-    ExtrudeFeature, SplitBodyFeature, ShellFeature, MoveFeature
-)
-from omacad.ui.dialogs import (
-    RoundEdgesDialog, PatternDialog, OffsetPlaneDialog,
-    SketchPlaneDialog, ExtrudeDialog, BoxDialog, CylinderDialog, PrismDialog,
-    SphereDialog, CombineDialog, SplitBodyDialog, ShellDialog, MoveBodyDialog,
-    ThreadDialog
-)
 from omacad.ui.canvas_dialog import CanvasEditorDialog
 
 
@@ -30,7 +16,7 @@ class CanvasPromptsMixin:
         if dlg.exec():
             data = dlg.get_canvas_data()
             if data and data.get("image_data"):
-                cid = self.doc.add_canvas(**data)
+                self.doc.add_canvas(**data)
                 self.viewport.update()
                 self.status_label.setText(f"Inserted image reference: {data['name']} ({data['width_mm']:.1f} × {data['height_mm']:.1f} mm).")
 

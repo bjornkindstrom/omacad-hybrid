@@ -1,12 +1,11 @@
 """Faces edges for CAD mesh geometry."""
 
 from typing import List
-import math
 import numpy as np
 import manifold3d as m3d
 import trimesh
 from omacad.model.faces_types import PlanarEdge, CircularEdge, LoopEdge
-from omacad.model.faces_topology import roots_array, _classified_roots, _groups_of_roots, _coplanar, _curved_roots, _sliver_roots
+from omacad.model.faces_topology import roots_array, _classified_roots, _groups_of_roots, _coplanar
 
 
 def tangent_chain(edge, edges) -> list:

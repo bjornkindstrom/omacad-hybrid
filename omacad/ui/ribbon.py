@@ -6,9 +6,8 @@ Fusion 360 style ribbon with SOLID, SKETCH tabs and tool buttons.
 from typing import Optional
 from PySide6.QtCore import Qt, Signal, QSize
 from PySide6.QtWidgets import (
-    QWidget, QVBoxLayout, QHBoxLayout, QTabBar, QTabWidget, QToolButton, QLabel, QFrame, QSizePolicy, QScrollArea
+    QWidget, QVBoxLayout, QHBoxLayout, QTabBar, QTabWidget, QToolButton, QLabel, QFrame, QScrollArea,
 )
-from PySide6.QtGui import QFont, QFontMetrics
 from omacad.ui.sketch_tools import RECT_TOOLS, rect_icon
 from omacad.ui import commands
 from omacad.ui import script_menus
@@ -562,7 +561,7 @@ class Ribbon(QWidget):
     def _build_rect_button(self):
         """One rectangle button with a dropdown: the button itself draws the default rectangle,
         the arrow lists all kinds and lets you pick which one is the default (remembered)."""
-        from PySide6.QtGui import QAction, QActionGroup
+        from PySide6.QtGui import QActionGroup
         from PySide6.QtWidgets import QMenu, QToolButton
         from omacad.ui.settings import get_settings
         self.btn_rect = RibbonButton("Rounded\nRect", "▢")      # widest label sets the width

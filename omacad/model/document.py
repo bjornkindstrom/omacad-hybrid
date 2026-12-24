@@ -1374,7 +1374,6 @@ class Document(SketchReferenceMixin):
         plane_info = target_pt.get("plane")
         if plane_info and len(target_refs) >= 1:
             o = np.asarray(plane_info["origin"], dtype=float)
-            n = np.asarray(plane_info["normal"], dtype=float)
             ua = np.asarray(plane_info.get("u_axis", [1, 0, 0]), dtype=float)
             va = np.asarray(plane_info.get("v_axis", [0, 1, 0]), dtype=float)
             cur_origin = np.asarray(target_pt["origin"], dtype=float)
@@ -2906,7 +2905,6 @@ class Document(SketchReferenceMixin):
         span_inner = (inner_s / 2.0) / math.tan(math.radians(max(10.0, inner_a) / 2.0)) + depth + 10.0
         step1 = span_outer + spacing
         step2 = step1 + span_inner + spacing
-        step3 = step2 + 50.0 + spacing
 
         n_br = "10x" if second_star else "5x"
         n_tubes = "30x" if second_star else "10x"
@@ -3033,7 +3031,6 @@ class Document(SketchReferenceMixin):
         span_inner = (inner_s / 2.0) / math.tan(math.radians(max(10.0, float(inner_angle)) / 2.0)) + float(socket_depth) + 10.0
         step1 = span_outer + float(spacing)
         step2 = step1 + span_inner + float(spacing)
-        step3 = step2 + 50.0 + float(spacing)
 
         created_bodies = []
         created_oids = []

@@ -141,8 +141,6 @@ class ConstraintHelp(QWidget):
         p.setBrush(QColor(31, 34, 38))
         p.drawRoundedRect(box, 7, 7)
         cx, cy = box.center().x(), box.center().y()
-        left, right = box.left() + 35, box.right() - 35
-        top, bottom = box.top() + 22, box.bottom() - 20
         pulse = 0.35 + 0.65 * (0.5 + 0.5 * math.sin(t * math.tau))
         orange = QColor(226, 109, 40)
         green = QColor(131, 200, 145)

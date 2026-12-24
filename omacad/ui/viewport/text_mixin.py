@@ -49,7 +49,6 @@ class TextToolMixin:
         """Left click with the Text tool: place the draft, or edit the text under the cursor. True when handled."""
         if event.button() != Qt.MouseButton.LeftButton:
             return False
-        sk = self.doc.active_sketch
         under = self._pick_entity(x, y)
         draft = getattr(self, "text_draft", None)
         if isinstance(under, SketchText) and not getattr(self, "text_wants_path", False):

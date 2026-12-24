@@ -5,14 +5,12 @@ into a target body, and applies 3D-printer clearance + lead-in chamfers.
 """
 
 from typing import Dict, Any, List, Optional, Sequence, Tuple, Union
-import math
 import numpy as np
 import manifold3d as m3d
 
 from omacad.model import quality
 from omacad.model.faces import compute_planar_faces
 from omacad.model.features.base import Feature
-from omacad.model.features.offset_face import OVERSHOOT
 from omacad.model.features.thread import ThreadFeature
 
 

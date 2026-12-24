@@ -6,9 +6,7 @@ Horizontal history timeline at the bottom with playback controls and feature nod
 from typing import Optional
 import numpy as np
 from PySide6.QtCore import Qt, Signal, QSize, QTimer
-from PySide6.QtWidgets import (
-    QWidget, QHBoxLayout, QPushButton, QScrollArea, QFrame, QLabel, QSizePolicy, QMenu, QInputDialog
-)
+from PySide6.QtWidgets import QWidget, QHBoxLayout, QPushButton, QScrollArea, QFrame, QLabel, QMenu, QInputDialog
 from omacad.ui import theme
 from omacad.ui.theme import style
 from omacad.ui import feature_edit

@@ -3,10 +3,8 @@ Omacad - Sketch Scale helper
 Scales selected sketch entities and driving dimensions around a pivot.
 """
 
-from typing import Iterable, Set, Tuple, Optional
-import copy
-from omacad.model.sketch import Sketch, scale_entity, scale_point
-from omacad.model.sketch_rotate import selection_pivots, sketch_face_pivot
+from typing import Iterable, Set, Tuple
+from omacad.model.sketch import Sketch, scale_entity
 
 
 def scale_sketch_entities(

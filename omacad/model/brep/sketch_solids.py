@@ -4,7 +4,7 @@ exact arc, a ring entirely on one circle a full circle. Polygons with big steps 
 from __future__ import annotations
 
 import math
-from typing import List, Optional, Sequence, Tuple
+from typing import List, Sequence, Tuple
 
 import numpy as np
 

@@ -2,14 +2,12 @@
 
 import ctypes
 import math
-from typing import Optional, List, Dict
+from typing import Optional
 import numpy as np
 import manifold3d as m3d
-from PySide6.QtCore import Qt, QTimer
 from OpenGL import GL
 from omacad.ui import dyn_input, theme
 from omacad.ui.settings import preview_style
-from omacad.ui.viewport.sketch_rotate_mixin import INFO as ROTATE_INFO
 from omacad.model.timeline import profile_cross_section
 from omacad.model.sketch import Sketch, SketchArc, SketchSlot, SketchSpline
 from omacad.model.sketch_solver import entity_defined
@@ -1001,8 +999,6 @@ class RenderGLMixin:
 
         GL.glUseProgram(self.prog_flat)
         loc_mvp = GL.glGetUniformLocation(self.prog_flat, "u_mvp")
-        loc_col = GL.glGetUniformLocation(self.prog_flat, "u_color")
-        loc_pos = GL.glGetAttribLocation(self.prog_flat, "in_pos")
 
         GL.glUniformMatrix4fv(loc_mvp, 1, GL.GL_TRUE, mvp.flatten())
 

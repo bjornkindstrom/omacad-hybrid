@@ -1,6 +1,6 @@
 """Selection and picking mixin for Viewport3D: bodies, edges, planes, surfaces."""
 
-from typing import Optional, List, Tuple
+from typing import Optional, Tuple
 import math
 import time
 import numpy as np

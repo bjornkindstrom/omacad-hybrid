@@ -1,7 +1,7 @@
 """Wavy Slices feature: rebuilds a solid as stacked horizontal layers whose outlines follow a wave."""
 
 import math
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Tuple
 import numpy as np
 import manifold3d as m3d
 

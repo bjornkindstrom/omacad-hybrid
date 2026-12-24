@@ -2,7 +2,6 @@
 
 import copy
 import math
-import numpy as np
 from PySide6.QtCore import Qt
 from omacad.model.sketch import move_entity, rotate_entity, entity_key_points
 from omacad.model.sketch_solver import solve_sketch

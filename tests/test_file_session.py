@@ -45,7 +45,7 @@ def test_discard_replaces_document(win):
 def test_save_then_new(win, tmp_path, monkeypatch):
     draw_something(win)
     path = str(tmp_path / "a.omacad")
-    monkeypatch.setattr("omacad.ui.main_window.QFileDialog.getSaveFileName", lambda *a, **k: (path, ""))
+    monkeypatch.setattr("omacad.ui.controllers.file_session.QFileDialog.getSaveFileName", lambda *a, **k: (path, ""))
     win.answers = ["save"]
     doc = win.doc
     win.on_file_new()
@@ -56,7 +56,7 @@ def test_save_then_new(win, tmp_path, monkeypatch):
 
 def test_cancelled_save_as_keeps_document(win, monkeypatch):
     draw_something(win)
-    monkeypatch.setattr("omacad.ui.main_window.QFileDialog.getSaveFileName", lambda *a, **k: ("", ""))
+    monkeypatch.setattr("omacad.ui.controllers.file_session.QFileDialog.getSaveFileName", lambda *a, **k: ("", ""))
     win.answers = ["save"]
     doc = win.doc
     win.on_file_new()

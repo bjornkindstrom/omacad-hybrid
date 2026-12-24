@@ -489,7 +489,6 @@ def offset_chain(chain: List[Seg], closed: bool, d_left: float) -> List[Seg]:
                 near = ((o.q[0] + o2.p[0]) / 2, (o.q[1] + o2.p[1]) / 2)
             p = _intersect(o, o2, near=near)
             ends.append(p if p is not None else o.q)
-        out: List[Seg] = []
         starts = [ends[-1] if closed else shifted[0][1].p] + ends[:-1]
         keep = []
         for i, (s, o) in enumerate(shifted):

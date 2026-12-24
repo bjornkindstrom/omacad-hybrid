@@ -1,12 +1,11 @@
 """Sketch dimension drawing, picking, editing, and inline input."""
 
 import math
-from typing import Optional, List, Tuple
-import numpy as np
-from PySide6.QtCore import Qt, QPoint, QRectF, QPointF, QTimer
+from typing import Optional, Tuple
+from PySide6.QtCore import Qt, QRectF, QPointF, QTimer
 from PySide6.QtWidgets import QDialog, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QCheckBox
-from PySide6.QtGui import QPainter, QColor, QPen, QBrush, QFont, QPolygonF, QFontMetrics
-from omacad.ui import theme, dyn_input
+from PySide6.QtGui import QPainter, QPen, QBrush, QFont, QPolygonF
+from omacad.ui import theme
 from omacad.ui.theme import qcolor
 from omacad.ui.expr_spin import ExprDoubleSpinBox
 from omacad.model.dim_layout import pt_line_base_shift, PT_LINE_DEFAULT_OFFSET, lines_are_parallel, line_distance

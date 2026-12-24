@@ -4,7 +4,7 @@ Fusion 360 style floating palette for sketch controls, snap toggles, and view or
 """
 
 from typing import Optional
-from PySide6.QtCore import Qt, Signal, QPoint, QEvent
+from PySide6.QtCore import Qt, Signal, QEvent
 from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel, QCheckBox, QPushButton,
     QFrame, QToolButton, QSpinBox, QDoubleSpinBox

@@ -3,7 +3,7 @@ Omacad - Fillet and Chamfer Features
 Rounds (fillet) or bevels (chamfer) straight and circular edges on solid bodies.
 """
 
-from typing import Dict, Any, List
+from typing import Dict, Any
 import math
 import numpy as np
 import manifold3d as m3d

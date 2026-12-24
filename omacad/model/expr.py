@@ -93,15 +93,6 @@ def evaluate(text: str, variables=None) -> float:
     return float(value)
 
 
-def names_in(text: str) -> set:
-    """Identifiers used by an expression (for dependency checks)."""
-    try:
-        tree = ast.parse(normalize(text, {}), mode="eval")
-    except SyntaxError:
-        return set()
-    return {n.id for n in ast.walk(tree) if isinstance(n, ast.Name) and n.id not in _NAMES and n.id not in _FUNCS}
-
-
 def _eval(node, names) -> float:
     if isinstance(node, ast.Constant) and isinstance(node.value, (int, float)) and not isinstance(node.value, bool):
         return node.value

@@ -5,12 +5,9 @@ and displays live properties for bodies, sketches, measurements, and document st
 eliminating intrusive floating windows that block the 3D model.
 """
 
-from typing import Optional
-import numpy as np
 from PySide6.QtCore import Qt, Signal, QEvent, QTimer
 from PySide6.QtWidgets import (
-    QWidget, QVBoxLayout, QHBoxLayout, QLabel, QScrollArea,
-    QFrame, QPushButton, QGroupBox, QFormLayout, QLayout, QSizePolicy
+    QWidget, QVBoxLayout, QHBoxLayout, QLabel, QScrollArea, QFrame, QFormLayout, QLayout, QSizePolicy,
 )
 from omacad.model.document import Document
 from omacad.ui import theme

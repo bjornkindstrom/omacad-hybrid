@@ -1,22 +1,13 @@
 """Grouped MainWindow tool prompt workflows."""
 
-import os
-from typing import Any, Optional
+from typing import Any
 import numpy as np
-from PySide6.QtCore import Qt, QTimer
+from PySide6.QtCore import QTimer
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import QMessageBox, QColorDialog, QPushButton, QDialogButtonBox
-from omacad.model.timeline import (
-    ExtrudeFeature, SplitBodyFeature, ShellFeature, MoveFeature
-)
-from omacad.ui.dialogs import (
-    RoundEdgesDialog, PatternDialog, OffsetPlaneDialog,
-    SketchPlaneDialog, ExtrudeDialog, BoxDialog, CylinderDialog, PrismDialog,
-    SphereDialog, CombineDialog, SplitBodyDialog, ShellDialog, MoveBodyDialog,
-    ThreadDialog, JointDialog
-)
+from omacad.model.timeline import ShellFeature
+from omacad.ui.dialogs import CombineDialog, SplitBodyDialog, ShellDialog, MoveBodyDialog, JointDialog
 from omacad.model.features.joint import infer_joint_from_edge, JointFeature
-from omacad.ui.canvas_dialog import CanvasEditorDialog
 from omacad.ui.controllers.prompt_guards import leaves_sketch
 
 

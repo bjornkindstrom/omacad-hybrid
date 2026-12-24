@@ -1,15 +1,15 @@
 """Viewport context menus and their command dispatch."""
 
-from typing import Optional, List, Dict, Any
+from typing import Optional
 import numpy as np
-from PySide6.QtCore import Qt, QPoint
+from PySide6.QtCore import QPoint
 from PySide6.QtWidgets import QMenu
 from omacad.ui import commands, theme
 from omacad.ui.sketch_tools import RECT_TOOLS, SKETCH_TOOLS, rect_icon
 from omacad.ui.viewport.shaders import SKETCH_GROUP_ICONS
 from omacad.ui.math3d import ray_from_screen, ray_plane_intersect
 from omacad.model.faces import tangent_chain
-from omacad.ui.fan_menu import FanMenuOverlay, FanItem
+from omacad.ui.fan_menu import FanItem
 
 
 _SYS_QMENU = QMenu

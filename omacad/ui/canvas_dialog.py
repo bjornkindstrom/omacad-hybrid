@@ -7,17 +7,15 @@ and setting an exact origin point (0, 0) on the reference image.
 
 import base64
 import math
-from io import BytesIO
-from typing import Optional, Tuple
-from PySide6.QtCore import Qt, QPoint, QPointF, QRectF, Signal
+from typing import Optional
+from PySide6.QtCore import Qt, QPointF, QRectF, Signal
 from PySide6.QtGui import (
     QImage, QPixmap, QPainter, QPen, QColor, QBrush,
     QFont, QTransform
 )
 from PySide6.QtWidgets import (
-    QDialog, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
-    QFileDialog, QSlider, QCheckBox, QComboBox, QDoubleSpinBox,
-    QGroupBox, QFormLayout, QMessageBox, QWidget, QScrollArea, QSplitter
+    QDialog, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QFileDialog, QSlider, QCheckBox, QComboBox,
+    QDoubleSpinBox, QGroupBox, QFormLayout, QMessageBox, QWidget,
 )
 from omacad.model.canvas import face_for_plane, face_size_uv
 from omacad.model.document import Document

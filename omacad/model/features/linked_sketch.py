@@ -2,7 +2,7 @@
 Omacad - Linked / Parametric Copied Sketch Feature
 """
 
-from typing import Dict, Any, Optional
+from typing import Dict, Any
 import copy
 import numpy as np
 from omacad.model.features.base import Feature
@@ -85,35 +85,6 @@ class LinkedSketchFeature(Feature):
         doc.refresh_sketch_references(target)
         target.solve_profiles()
         doc.sketches[self.target_sketch_id] = target
-
-    def _map_entity_planes(self, ent: Any, src_plane: SketchPlane, dst_plane: SketchPlane) -> None:
-        def conv(pt):
-            w = src_plane.uv_to_world(float(pt[0]), float(pt[1]))
-            return dst_plane.world_to_uv(w)
-
-        from omacad.model.sketch_entities import (
-            SketchLine, SketchRect, SketchCenterRect, SketchCircle,
-            SketchArc, SketchSlot, SketchText, SketchSpline
-        )
-        if isinstance(ent, (SketchLine, SketchRect)):
-            ent.p1 = conv(ent.p1)
-            ent.p2 = conv(ent.p2)
-        elif isinstance(ent, SketchCenterRect):
-            ent.center = conv(ent.center)
-            ent.corner = conv(ent.corner)
-        elif isinstance(ent, SketchCircle):
-            ent.center = conv(ent.center)
-        elif isinstance(ent, SketchArc):
-            ent.p_start = conv(ent.p_start)
-            ent.p_mid = conv(ent.p_mid)
-            ent.p_end = conv(ent.p_end)
-        elif isinstance(ent, SketchSlot):
-            ent.center1 = conv(ent.center1)
-            ent.center2 = conv(ent.center2)
-        elif isinstance(ent, SketchText):
-            ent.anchor = conv(ent.anchor)
-        elif isinstance(ent, SketchSpline):
-            ent.points = [conv(p) for p in ent.points]
 
     def to_dict(self) -> Dict[str, Any]:
         plane_spec = self.target_plane_spec

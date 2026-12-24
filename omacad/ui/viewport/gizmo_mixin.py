@@ -8,7 +8,6 @@ from OpenGL import GL
 from PySide6.QtCore import Qt, QRectF
 from PySide6.QtGui import QPainter, QColor, QFont, QPen
 from omacad.ui import theme
-from omacad.ui.theme import qcolor
 from omacad.model.kernel import CadKernel
 from omacad.ui.math3d import ray_from_screen
 
@@ -198,11 +197,6 @@ class GizmoMixin:
         starts inside the material (the Arrow distance setting)."""
         from omacad.ui.settings import get_settings
         return (1.0 if dist >= 0 else -1.0) * float(get_settings().get("arrow_gap", 2.0))
-
-    def _handle_screen(self):
-        h = self.extrude_handle
-        tip = h["origin"] + h["axis"] * h["dist"]
-        return self.world_to_screen(h["origin"]), self.world_to_screen(tip), tip
 
     def _handle_geometry(self):
         """Screen-space shape of the drawn arrow: (origin, apex, head centre, head radius in px) or None."""

@@ -3,10 +3,9 @@ Omacad - Smart Joint Feature
 Connects bodies with a kinematic joint (revolute/hinge or slider) and configurable min/max limits.
 """
 
-from typing import Dict, Any, Optional, List, Tuple
+from typing import Dict, Any, Optional, Tuple
 import math
 import numpy as np
-import manifold3d as m3d
 from omacad.model.features.base import Feature, Body
 
 

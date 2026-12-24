@@ -4,16 +4,13 @@ from typing import List, Tuple, Optional, Dict
 import math
 from omacad.model.sketch_entities import _hermite
 import numpy as np
-import shapely
-from shapely.geometry import LineString, Polygon, Point, MultiPoint
-from shapely.geometry.polygon import orient
-from shapely.ops import polygonize, unary_union, snap
+from shapely.geometry import LineString, Polygon, Point
+from shapely.ops import polygonize, unary_union
 from omacad.model.sketch_entities import (
-    SketchEntity, SketchLine, SketchRect, SketchCenterRect, SketchCircle, SketchArc, SketchSlot, SketchSpline, SketchText,
-    SketchPoint, SketchEllipse,
-    ref_id, ref_segment, point_of, rotate_point, move_entity, rotate_entity, entity_key_points
+    SketchEntity, SketchLine, SketchRect, SketchCenterRect, SketchCircle, SketchArc, SketchSlot, SketchSpline,
+    SketchText, SketchPoint, SketchEllipse,
 )
-from omacad.model.sketch_types import SketchConstraint, SketchDimension
+from omacad.model.sketch_types import SketchConstraint
 from omacad.model.sketch_fillet_curves import corner_point, end_tangent, fillet_points, trim_end
 from omacad.model.sketch_fillet_curves import ends as fillet_ends
 

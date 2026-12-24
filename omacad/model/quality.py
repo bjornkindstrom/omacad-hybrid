@@ -31,11 +31,6 @@ def fast_view_active() -> bool:
     return fast_view_enabled() and _view_segments < _segments
 
 
-def full_segments() -> int:
-    """The curve smoothness setting: what exports are built with."""
-    return _segments
-
-
 @contextmanager
 def exact():
     """Inside this block everything is built at the full curve smoothness, whatever the view uses."""

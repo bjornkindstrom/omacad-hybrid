@@ -20,11 +20,6 @@ class SketchPlaneDialog(BaseFeatureDialog):
         self.main_layout.addLayout(form)
         self.add_buttons()
 
-    def get_plane_name(self) -> str:
-        idx = self.cmb_plane.currentIndex()
-        return ["XY", "XZ", "YZ"][idx]
-
-
 class OffsetPlaneDialog(BaseFeatureDialog):
     """Offset plane: a plane parallel to the chosen plane or face, at a distance or up to any surface."""
     changed = Signal()
@@ -96,9 +91,6 @@ class OffsetPlaneDialog(BaseFeatureDialog):
         self._sync_axis()
         self.btn_edge.setText("Edge picked ✓")
         self.changed.emit()
-
-    def get_distance(self) -> float:
-        return self.spn_dist.value()
 
     def get_angle(self) -> float:
         return self.spn_angle.value()

@@ -18,7 +18,7 @@ from omacad.model.features.offset_face import _frame, cylinder_face_ref, find_pl
 from omacad.model.features.cell_patterns import (HOLE_SHAPES, VORONOI_STYLES, _site_random, finish_cells, revolved_styled_cells, revolved_voronoi_cells,
                                                  styled_cells, voronoi_cells)
 from omacad.model.features.revolved_surface import RevolvedSurface, revolved_surface
-from omacad.model.features.curved_surface import CurvedWall, curved_wall, spherical_wall
+from omacad.model.features.curved_surface import curved_wall, spherical_wall
 from omacad.model.svg_importer import parse_svg_to_geometry, svg_to_template
 
 SHAPES = ("hexagon", "circle", "square", "diamond", "triangle", "star", "voronoi", "svg")

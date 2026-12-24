@@ -7,10 +7,9 @@ from PySide6.QtCore import Qt, QEvent, QRectF, QPointF
 from PySide6.QtGui import QPainter, QPen, QBrush, QFont, QPolygonF
 from omacad.model.hover_info import describe_entity
 from omacad.model.sketch_solver import curve_auto_relations, curve_relation, solve_sketch
-from omacad.model.sketch import Sketch, SketchLine, SketchSpline, ref_id
+from omacad.model.sketch import SketchLine, SketchSpline, ref_id
 from omacad.model import expr as expr_lib
 from omacad.ui import dyn_input, smart_circle, theme
-from omacad.ui.viewport.events_mixin import SKETCH_KEYS
 from omacad.ui.theme import qcolor
 
 

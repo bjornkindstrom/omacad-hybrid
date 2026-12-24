@@ -1,20 +1,9 @@
 """Grouped MainWindow tool prompt workflows."""
 
-import os
-from typing import Optional
 import numpy as np
-from PySide6.QtCore import Qt, QTimer
+from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import QMessageBox
-from omacad.model.timeline import (
-    ExtrudeFeature, SplitBodyFeature, ShellFeature, MoveFeature
-)
-from omacad.ui.dialogs import (
-    RoundEdgesDialog, PatternDialog, OffsetPlaneDialog,
-    SketchPlaneDialog, ExtrudeDialog, BoxDialog, BoxInRowDialog, CylinderDialog, PrismDialog,
-    SphereDialog, CombineDialog, SplitBodyDialog, ShellDialog, MoveBodyDialog,
-    ThreadDialog
-)
-from omacad.ui.canvas_dialog import CanvasEditorDialog
+from omacad.ui.dialogs import BoxDialog, BoxInRowDialog, CylinderDialog, PrismDialog, SphereDialog, ThreadDialog
 from omacad.ui.controllers.prompt_guards import leaves_sketch
 
 
@@ -289,7 +278,6 @@ class PrimitivePromptsMixin:
                 is_ass = bool(p.get("assembled", False))
                 t1 = [0.0, 0.0, 0.0] if is_ass else [0.0, 0.0, 0.0]
                 t2 = [0.0, 0.0, 0.0] if is_ass else [step1, 0.0, 0.0]
-                t3 = [0.0, 0.0, 0.0] if is_ass else [step2, 0.0, 0.0]
                 t4 = [0.0, 0.0, 0.0] if is_ass else [step3, 0.0, 0.0]
 
                 f1 = StarBracketFeature("preview_1", "Outer", part_type="outer", angle=p["outer_angle"], **p, translation=t1)

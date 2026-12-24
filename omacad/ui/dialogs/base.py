@@ -1,6 +1,5 @@
 """Base modal dialog and docking runner for Omacad feature dialogs."""
 
-from typing import Optional
 from PySide6.QtCore import Qt, QEventLoop
 from PySide6.QtWidgets import (
     QDialog, QVBoxLayout, QHBoxLayout, QPushButton, QDoubleSpinBox, QSpinBox, QSizePolicy

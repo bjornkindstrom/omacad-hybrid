@@ -5,7 +5,7 @@ Copies history steps parametrically (linear, circular, mirror or fill lattice).
 
 import math
 
-from typing import Dict, Any, List
+from typing import Dict, Any
 import numpy as np
 from shapely.geometry import Polygon
 from shapely.geometry.polygon import orient

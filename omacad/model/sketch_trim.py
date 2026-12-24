@@ -1,7 +1,7 @@
 """Trim: remove the piece of a sketch line / circle / arc / spline between its neighbouring intersections
 (or up to its free end, which removes a dangling stub)."""
 import math
-from typing import List, Optional, Tuple
+from typing import List
 
 TAU = 2 * math.pi
 EPS = 1e-6
@@ -327,7 +327,7 @@ def trim_plan(sketch, u: float, v: float, tol: float):
         below = [s for s in cuts if s <= ac]
         lo = below[-1] if below else cuts[-1] - TAU
         hi = next((s for s in cuts if s > ac), cuts[0] + TAU)
-        keep0, keep_sw = a0 + hi, TAU - (hi - lo)
+        keep_sw = TAU - (hi - lo)
         if keep_sw < EPS:
             return None
     else:

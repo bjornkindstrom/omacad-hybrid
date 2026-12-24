@@ -9,7 +9,7 @@ Supports both regular click/hover navigation and hold-and-drag gesture (marking 
 
 import math
 from dataclasses import dataclass, field
-from typing import Callable, List, Optional, Tuple
+from typing import Callable, List, Optional
 
 from PySide6.QtCore import Qt, QElapsedTimer, QPoint, QPointF, QRectF, QObject, Signal
 from PySide6.QtGui import (
@@ -677,9 +677,6 @@ class FanMenu(QObject):
             painter.restore()
 
             current_deg += math.degrees(ch_w / r_text) * (1 if flip_lower else -1)
-
-    def _draw_label_and_icon(self, painter: QPainter, item: FanItem, cx: float, cy: float, text_col, muted_col, max_width: float):
-        pass
 
     def _draw_tooltip_pill(self, painter: QPainter, bg_col, border_col, text_col, muted_col, width: int, height: int):
         hovered_item: Optional[FanItem] = None

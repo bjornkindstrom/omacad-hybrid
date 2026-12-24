@@ -1,6 +1,5 @@
 """Dialogs for primitive 3D solid bodies: Box, Cylinder, Prism (hexagon), Sphere."""
 
-from typing import Optional, Tuple, Any
 from PySide6.QtWidgets import QFormLayout, QComboBox, QPushButton, QHBoxLayout, QLabel, QSpinBox, QCheckBox
 from PySide6.QtCore import Qt, Signal
 from omacad.ui.expr_spin import ExprDoubleSpinBox
