@@ -103,11 +103,19 @@ Kör aldrig tester på den riktiga skärmen (Björns regel, `~/.claude/CLAUDE.md
 
 # Dagbok (senaste först)
 
+## Färger i 3MF — 2026-12-24 (0.9.9.80.297, Björn)
+
+- Har någon kropp färg skrivs färgerna som `basematerials` med `pid`/`pindex` per mesh. Bambu Studio 2.9 öppnar då sin färgmatchning ("Complete All" lägger till saknade filament) och varje del får ett helt filament.
+- **Aldrig både färger och `model_settings.config`.** Med den filen räknar Bambu Studio 3MF:en som ett sparat projekt (`is_bbs_project_3mf`), tar bort platsnumren, hoppar över färgrutan och lägger allt på filament 1. Provat i 2.9.2.65.
+- Platslistan finns kvar som eget filformat i sparrutan (`slots=True`): OrcaSlicer 2.5.4 läser bara den. Open in Slicer väljer rätt. Utan färger i modellen skrivs filen som förut.
+- Pris: i färgläget får delarna objektets namn plus nummer (`Malou – Jul_2`), eftersom Bambu Studio bara läser delnamn ur platslistan. Därför har remsan i `servettring_fyra_teman.py` ingen färg i sitt eget namn.
+- Prova slicern utan att störa skrivbordet: xvfb + `unshare -rn` + `dbus-run-session` + eget HOME med kopierad `system`-mapp och en `BambuStudio.conf` utan inloggning.
+
 ## Servettring: fyra teman per namn — 2026-12-24 (Björn)
 
 - Nytt användarskript `servettring_fyra_teman.py`, ingen appkod. Bygger på en kopia av `servettring_namnspar.py`: ring, spår och remsans kontur är oförändrade, så ändras passformen i det ena ska det andra ändras likadant (testet jämför dem).
 - Varje namn får fyra remsor (Jul, Nyår, Fest, Kalas). `DESIGNS` ger varje tema en egen ordning av samma fyra färger (botten, text, motiv 1, motiv 2). Färg 1 är ringens guld, så allt ryms i fyra filamentplatser.
-- Färgens namn står i varje dels namn, t.ex. `Malou – Jul text (Röd)`, och följer med till slicern (Björns önskemål).
+- Färgens namn står i delarnas namn, t.ex. `Malou – Jul text (Röd)` (Björns önskemål). I slicern syns de bara med filformatet med platsnummer.
 - Standard: höjd 24, vägg 1,6, remsa 0,6 mm (Björns senaste mått) och 2 lager text, för ljust på mörk botten.
 - Kontroll: 1–6 namn, med hälsning, utan namn och med andra mått; ingen överlappning, fyra filament i 3MF. Inte provutskrivet. Test: `test_napkin_four_themes_script.py`.
 

@@ -1,4 +1,12 @@
-# Hybrid-experiment — 0.9.9.80.296
+# Hybrid-experiment — 0.9.9.80.297
+
+## 0.9.9.80.297 - 2026-12-24
+
+### Added
+- **3MF files carry the colours**: Bambu Studio 2.9 shows the model in its colours when it opens the file and asks which filament each colour gets. Bodies without a colour get the one they are shown in.
+
+### Changed
+- The save dialog for 3MF has two file types: with colours, or with filament numbers for OrcaSlicer (the file as it was before, with a name for every part). Open in Slicer picks the right one by itself.
 
 ## 0.9.9.80.296 - 2026-12-24
 

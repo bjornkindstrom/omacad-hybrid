@@ -183,7 +183,9 @@ EXTRA = [
     Topic("New, Open, Save", "FILE", "Projects are .omacad files with the full history. Open Recent lists the last ones.",
           "Ctrl+N / Ctrl+O / Ctrl+S", "File menu", "project document"),
     Topic("Export 3MF / STL / STEP", "FILE", "All bodies or selected bodies as 3MF (File menu), or right-click a body, "
-          "object or selection in the browser (3MF keeps attached multi-colour parts fused on their backing body).",
+          "object or selection in the browser (3MF keeps attached multi-colour parts fused on their backing body). Colours "
+          "come along: Bambu Studio asks which filament each one gets. For OrcaSlicer, choose the file type with "
+          "filament numbers.",
           "", "File menu, browser", "print 3d printer slicer bambu 3mf multicolour cad exchange"),
     Topic("Import 3MF", "FILE", "Brings the bodies of a 3MF file in as steps.", "", "File menu, SOLID › CREATE › Insert",
           "mesh import"),

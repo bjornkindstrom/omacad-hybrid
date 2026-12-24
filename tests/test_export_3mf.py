@@ -49,7 +49,7 @@ def test_body_with_print_parts_exports_as_one_object_with_named_parts_and_filame
     assert doc.body_colors[gul_id][:3] == [1.0, 0.8, 0.03]
 
     out = tmp_path / "lykta.3mf"
-    assert Exporter.export_all_to_3mf(doc, str(out)) is True
+    assert Exporter.export_all_to_3mf(doc, str(out), slots=True) is True
     ns = {"m": "http://schemas.microsoft.com/3dmanufacturing/core/2015/02"}
     with zipfile.ZipFile(out) as zf:
         model = ET.fromstring(zf.read("3D/3dmodel.model"))
@@ -109,7 +109,7 @@ def test_filament_slots_follow_colour_across_objects(tmp_path: Path):
     ctx.solid(m3d.Manifold.cube((2, 2, 1)).translate((40, 0, 0)), "vit 2", part_of=f2, color=white)
 
     out = tmp_path / "slots.3mf"
-    assert Exporter.export_all_to_3mf(doc, str(out)) is True
+    assert Exporter.export_all_to_3mf(doc, str(out), slots=True) is True
     with zipfile.ZipFile(out) as zf:
         cfg = ET.fromstring(zf.read("Metadata/model_settings.config"))
     slots = {}
@@ -117,6 +117,53 @@ def test_filament_slots_follow_colour_across_objects(tmp_path: Path):
         meta = {m.attrib["key"]: m.attrib["value"] for m in p.findall("metadata")}
         slots[meta["name"]] = meta["extruder"]
     assert slots == {"film 1": "1", "gul 1": "2", "vit 1": "3", "film 2": "1", "vit 2": "3"}
+
+
+def colours_in(path):
+    """{mesh name: colour} from the standard base materials of a 3MF file."""
+    ns = {"m": "http://schemas.microsoft.com/3dmanufacturing/core/2015/02"}
+    with zipfile.ZipFile(path) as zf:
+        model = ET.fromstring(zf.read("3D/3dmodel.model"))
+    ids = [e.attrib["id"] for e in model.find("m:resources", ns)]
+    assert len(ids) == len(set(ids))
+    groups = {g.attrib["id"]: [b.attrib["displaycolor"] for b in g] for g in model.findall(".//m:basematerials", ns)}
+    return {o.attrib["name"]: groups[o.attrib["pid"]][int(o.attrib["pindex"])]
+            for o in model.findall(".//m:object", ns) if "pid" in o.attrib}, list(groups.values())
+
+
+def test_body_colours_follow_into_the_file(tmp_path: Path):
+    import manifold3d as m3d
+    from omacad.scripting.api import ScriptContext
+
+    doc = Document()
+    ctx = ScriptContext(doc, name="L")
+    cube = m3d.Manifold.cube((5, 5, 1))
+    ctx.solid(cube.translate((40, 0, 0)), "plain")
+    ctx.solid(cube.translate((20, 0, 0)), "gold alone", color=(0.83, 0.66, 0.22))
+    card = ctx.solid(cube, "card", color=(1, 1, 1))
+    ctx.solid(cube.translate((5, 0, 0)), "text", part_of=card, color=(0.83, 0.66, 0.22))
+    out = tmp_path / "colours.3mf"
+    assert Exporter.export_all_to_3mf(doc, str(out)) is True
+    default = "#" + "".join(f"{round(255 * c):02X}" for c in doc.DEFAULT_BODY_COLOR[:3])
+    colours, groups = colours_in(out)
+    assert colours == {"card": "#FFFFFF", "text": "#D4A838", "gold alone": "#D4A838", "plain": default}
+    assert groups == [["#FFFFFF", "#D4A838", default]]                # in the order of the filament slots
+    assert len(Exporter.import_3mf(str(out), Document())) == 4        # our own import still reads it
+    # Bambu Studio 2.9 ignores the colours of a file that also has the slot list; the slot list is there on request
+    with zipfile.ZipFile(out) as zf:
+        assert "Metadata/model_settings.config" not in zf.namelist()
+    assert Exporter.export_all_to_3mf(doc, str(out), slots=True) is True
+    assert colours_in(out) == ({}, [])
+    with zipfile.ZipFile(out) as zf:
+        assert "Metadata/model_settings.config" in zf.namelist()
+
+
+def test_a_model_without_colours_gets_no_materials(tmp_path: Path):
+    doc = Document()
+    doc.add_box(10.0, 10.0, 1.0, name="Film")
+    out = tmp_path / "plain.3mf"
+    assert Exporter.export_all_to_3mf(doc, str(out)) is True
+    assert colours_in(out) == ({}, [])
 
 
 def test_export_bodies_to_3mf_keeps_dekor_panels_fused_to_backing_and_matches_single_part_filament(tmp_path: Path):
@@ -141,7 +188,7 @@ def test_export_bodies_to_3mf_keeps_dekor_panels_fused_to_backing_and_matches_si
 
     # User selects only the black bodies (the arch and the dekor bricks, NOT the mortar backing or stone plinth):
     out = tmp_path / "paneler.3mf"
-    assert Exporter.export_bodies_to_3mf(doc, [hood.id, dekor.id], str(out)) is True
+    assert Exporter.export_bodies_to_3mf(doc, [hood.id, dekor.id], str(out), slots=True) is True
 
     ns = {"m": "http://schemas.microsoft.com/3dmanufacturing/core/2015/02"}
     with zipfile.ZipFile(out) as zf:

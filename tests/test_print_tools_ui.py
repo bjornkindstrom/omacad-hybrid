@@ -2,7 +2,7 @@
 import zipfile
 
 import pytest
-from PySide6.QtWidgets import QApplication, QFileDialog, QInputDialog
+from PySide6.QtWidgets import QApplication, QFileDialog, QInputDialog, QMessageBox
 
 from omacad import slicers
 from omacad.ui import print_tools
@@ -72,6 +72,45 @@ def test_open_in_slicer_writes_a_3mf_and_starts_the_chosen_one(win, monkeypatch)
     (command, path), = started
     assert command == ["orca"] and get_settings().get("slicer") == "OrcaSlicer"
     assert "3D/3dmodel.model" in zipfile.ZipFile(path).namelist()
+
+
+def coloured_pair(win):
+    """A body with an attached part, both coloured. Returns the main body's id."""
+    main, part = win.doc.add_box(20, 20, 2), win.doc.add_box(5, 5, 2)
+    win.doc.print_parts[part.body_id] = main.body_id
+    win.doc.body_colors.update({main.body_id: [1, 1, 1, 1], part.body_id: [0.83, 0.66, 0.22, 1]})
+    return main.body_id
+
+
+def kind_of(path):
+    """(has colours, has Bambu's list of filament numbers)"""
+    with zipfile.ZipFile(path) as zf:
+        return b"displaycolor" in zf.read("3D/3dmodel.model"), "Metadata/model_settings.config" in zf.namelist()
+
+
+@pytest.mark.parametrize("slicer, kind", [("Bambu Studio", (True, False)), ("PrusaSlicer", (True, False)),
+                                          ("OrcaSlicer", (False, True))])
+def test_each_slicer_gets_the_colours_in_the_way_it_reads_them(win, monkeypatch, slicer, kind):
+    coloured_pair(win)
+    started = []
+    monkeypatch.setattr(slicers, "find_slicers", lambda: {slicer: ["it"]})
+    monkeypatch.setattr(slicers, "open_file", lambda command, path: started.append(path))
+    win.ribbon._emit_command("open_slicer")
+    assert kind_of(started[0]) == kind
+
+
+@pytest.mark.parametrize("chosen, kind", [(0, (True, False)), (1, (False, True))])
+def test_the_file_type_in_the_save_dialog_decides_colours_or_filament_numbers(win, tmp_path, monkeypatch, chosen, kind):
+    main = coloured_pair(win)
+    path = tmp_path / "pair.3mf"
+    monkeypatch.setattr(QFileDialog, "getSaveFileName",
+                        staticmethod(lambda _w, _title, _name, filters: (str(path), filters.split(";;")[chosen])))
+    monkeypatch.setattr(QMessageBox, "information", staticmethod(lambda *a: None))
+    win.on_export_all_3mf()
+    assert kind_of(path) == kind
+    path.unlink()
+    win.export_bodies_3mf([main])
+    assert kind_of(path) == kind
 
 
 def test_a_sketch_is_saved_as_dxf(win, tmp_path, monkeypatch):

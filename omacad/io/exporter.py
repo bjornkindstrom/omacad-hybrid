@@ -135,7 +135,8 @@ class Exporter:
         return [(by_id[rid].name, sorted(members, key=lambda b: b.body_id != rid)) for rid, members in groups.items()]
 
     @staticmethod
-    def export_bodies_to_3mf(doc: Document, body_ids, filepath: str, include_parts: bool = True) -> bool:
+    def export_bodies_to_3mf(doc: Document, body_ids, filepath: str, include_parts: bool = True,
+                             slots: bool = False) -> bool:
         """Exports the requested bodies (and, when `include_parts` is True, their `doc.print_parts` parents/children so
         attached parts stay fused in one multi-part 3MF object) to a 3MF package."""
         doc = Exporter.exact_document(doc)
@@ -144,23 +145,27 @@ class Exporter:
             doc.bodies[bid] for bid in ids
             if bid in doc.bodies and doc.bodies[bid].render_mesh and len(doc.bodies[bid].render_mesh.vertices) > 0
         ]
-        return Exporter._write_bodies_to_3mf(doc, chosen, filepath)
+        return Exporter._write_bodies_to_3mf(doc, chosen, filepath, slots)
 
     @staticmethod
-    def export_all_to_3mf(doc: Document, filepath: str) -> bool:
+    def export_all_to_3mf(doc: Document, filepath: str, slots: bool = False) -> bool:
         """Exports all visible bodies as named objects in a 3MF package. A body with parts (doc.print_parts) becomes
         one object whose components are the body and its parts (Bambu Studio/PrusaSlicer: one object, several parts,
-        each part on its own filament). Filament slots follow body colour: the same colour gets the same slot in every
-        object, in order of first use (main body first); a part without a colour gets a slot of its own."""
+        each part on its own filament). As soon as any body has a colour, the colours are written as standard 3MF base
+        materials, and Bambu Studio (2.9) asks which filament each colour gets.
+        slots=True, or a model without colours, writes Bambu's list of filament numbers instead (OrcaSlicer reads only
+        that one). They follow body colour: the same colour gets the same slot in every object, in order of first use
+        (main body first); a part without a colour gets a slot of its own. Never both: Bambu Studio takes a file with
+        the list for a saved project, ignores the colours and puts everything on filament 1."""
         doc = Exporter.exact_document(doc)
         visible_bodies = [
             b for b in doc.bodies.values()
             if b.visible and b.render_mesh and len(b.render_mesh.vertices) > 0
         ]
-        return Exporter._write_bodies_to_3mf(doc, visible_bodies, filepath)
+        return Exporter._write_bodies_to_3mf(doc, visible_bodies, filepath, slots)
 
     @staticmethod
-    def _write_bodies_to_3mf(doc: Document, bodies: List[Body], filepath: str) -> bool:
+    def _write_bodies_to_3mf(doc: Document, bodies: List[Body], filepath: str, use_slots: bool = False) -> bool:
         from xml.sax.saxutils import escape
 
         if not bodies:
@@ -196,6 +201,24 @@ class Exporter:
                 if len(members) == 1 and members[0].body_id in body_colors:
                     slot(members[0])
 
+        # The colours as standard 3MF base materials, in slot order, with one reference per mesh. Bodies without a
+        # colour get the one they are shown in: a slicer would make them all grey.
+        materials: Dict[str, int] = {}          # "#RRGGBB" -> index
+        material_of: Dict[str, int] = {}        # body id -> index
+        members_ = [b for _name, group in grouped for b in group]
+        if not use_slots and any(b.body_id in body_colors for b in members_):
+            def hex_color(b):
+                rgba = body_colors.get(b.body_id) or doc.DEFAULT_BODY_COLOR
+                return "#" + "".join(f"{round(255 * min(1.0, max(0.0, float(c)))):02X}" for c in rgba[:3])
+            for b in sorted(members_, key=lambda b: slot(b) if has_multi_part and b.body_id in body_colors else len(slots) + 1):
+                material_of[b.body_id] = materials.setdefault(hex_color(b), len(materials))
+        # after the ids of all objects
+        materials_id = len(members_) + sum(len(group) > 1 for _name, group in grouped) + 1
+        if materials:
+            parts.append(f'    <basematerials id="{materials_id}">\n')
+            parts.extend(f'      <base name="{c}" displaycolor="{c}"/>\n' for c in materials)
+            parts.append('    </basematerials>\n')
+
         next_id = 1
         for idx, (name, members) in enumerate(grouped, start=1):
             mesh_ids = []
@@ -205,7 +228,8 @@ class Exporter:
                 tris = m.tri_verts
                 oid, next_id = next_id, next_id + 1
                 mesh_ids.append(oid)
-                parts.append(f'    <object id="{oid}" name="{attr(b.name or f"Body {idx}")}" type="model">\n'
+                material = f' pid="{materials_id}" pindex="{material_of[b.body_id]}"' if materials else ""
+                parts.append(f'    <object id="{oid}" name="{attr(b.name or f"Body {idx}")}" type="model"{material}>\n'
                              '      <mesh>\n        <vertices>\n')
                 parts.extend(f'          <vertex x="{v[0]:.6f}" y="{v[1]:.6f}" z="{v[2]:.6f}"/>\n' for v in verts)
                 parts.append('        </vertices>\n        <triangles>\n')
@@ -254,7 +278,7 @@ class Exporter:
             zf.writestr("[Content_Types].xml", content_types)
             zf.writestr("_rels/.rels", rels)
             zf.writestr("3D/3dmodel.model", "".join(parts))
-            if settings:
+            if settings and not materials:
                 zf.writestr("Metadata/model_settings.config",
                             '<?xml version="1.0" encoding="UTF-8"?>\n<config>\n' + "".join(settings) + '</config>\n')
         return True

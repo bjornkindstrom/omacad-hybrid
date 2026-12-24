@@ -92,7 +92,8 @@ def open_in_slicer(window, body_ids=None) -> bool:
     path = DATA_DIR / "slicer" / slicers.file_name(title)
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
-        if not busy.run("Exporting 3MF…", lambda: Exporter.export_bodies_to_3mf(doc, ids, str(path))):
+        if not busy.run("Exporting 3MF…", lambda: Exporter.export_bodies_to_3mf(
+                doc, ids, str(path), slots=name == "OrcaSlicer")):
             raise OSError("the 3MF file could not be written")
         slicers.open_file(found[name], path)
     except OSError as error:

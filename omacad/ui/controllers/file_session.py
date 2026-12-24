@@ -17,6 +17,8 @@ from omacad.io.exporter import Exporter
 from omacad.model.document import Document
 
 RECENT_LIMIT = 10
+SLOTS_3MF = "3MF with filament numbers, for OrcaSlicer (*.3mf)"
+FILTERS_3MF = f"3MF with colours (*.3mf);;{SLOTS_3MF}"
 
 
 class FileSessionMixin:
@@ -341,11 +343,11 @@ class FileSessionMixin:
             QMessageBox.information(self, "Export 3MF", "No bodies to export.")
             return
 
-        filepath, _ = QFileDialog.getSaveFileName(self, "Export All Bodies to 3MF", "", "3MF Files (*.3mf)")
+        filepath, kind = QFileDialog.getSaveFileName(self, "Export All Bodies to 3MF", "", FILTERS_3MF)
         if filepath:
             if not filepath.lower().endswith(".3mf"):
                 filepath += ".3mf"
-            ok = busy.run("Exporting 3MF…", lambda: Exporter.export_all_to_3mf(self.doc, filepath))
+            ok = busy.run("Exporting 3MF…", lambda: Exporter.export_all_to_3mf(self.doc, filepath, slots=kind == SLOTS_3MF))
             if ok:
                 QMessageBox.information(self, "Export 3MF", f"Successfully exported 3MF to:\n{filepath}")
                 self.status_label.setText(f"Exported 3MF to {filepath}")
@@ -367,11 +369,11 @@ class FileSessionMixin:
         if default_stem.lower().startswith("omacad - untitled") or default_stem.lower() == "untitled":
             default_stem = objs[0][0] if objs else "selected"
         title = f"Export {objs[0][0]} to 3MF" if len(objs) == 1 else f"Export {len(objs)} Objects to 3MF"
-        filepath, _ = QFileDialog.getSaveFileName(self, title, f"{default_stem}.3mf", "3MF Files (*.3mf)")
+        filepath, kind = QFileDialog.getSaveFileName(self, title, f"{default_stem}.3mf", FILTERS_3MF)
         if filepath:
             if not filepath.lower().endswith(".3mf"):
                 filepath += ".3mf"
-            ok = busy.run("Exporting 3MF…", lambda: Exporter.export_bodies_to_3mf(self.doc, valid, filepath))
+            ok = busy.run("Exporting 3MF…", lambda: Exporter.export_bodies_to_3mf(self.doc, valid, filepath, slots=kind == SLOTS_3MF))
             if ok:
                 QMessageBox.information(self, "Export 3MF", f"Successfully exported 3MF to:\n{filepath}")
                 self.status_label.setText(f"Exported 3MF to {filepath}")

@@ -28,13 +28,14 @@ def test_each_name_gets_four_strips_that_all_use_the_four_colours():
     gold = colour["Servettring fyra teman 1 (Guld)"]
     assert colour["Servettring fyra teman 2 (Guld)"] == gold and len(set(colour.values())) == 4
     for name in ("Bo", "Eva"):
-        cards = [f"{name} – {theme} ({ground})" for theme, ground in GROUNDS.items()]
+        cards = [f"{name} – {theme}" for theme in GROUNDS]
         assert len({colour[c] for c in cards}) == 4                   # four different backgrounds
         for card in cards:
-            used = {c for n, c in colour.items() if n.startswith(card.split(" (")[0])}
+            used = {c for n, c in colour.items() if n.startswith(card)}
             assert used == set(colour.values()) and gold in used
     for name, rgb in colour.items():                                  # the name says which filament the part needs
-        assert rgb == RGB[name.rsplit("(", 1)[1].rstrip(")")]
+        ground = GROUNDS.get(name.split(" – ")[-1])                   # a strip itself has no colour in its name
+        assert rgb == RGB[ground or name.rsplit("(", 1)[1].rstrip(")")]
 
 
 def test_strips_and_ring_are_those_of_the_ring_script():
@@ -48,8 +49,8 @@ def test_strips_and_ring_are_those_of_the_ring_script():
     def dims(body):
         box = body.manifold.bounding_box()
         return [box[i + 3] - box[i] for i in range(3)]
-    for theme, ground in GROUNDS.items():
-        assert dims(new[f"Eva – {theme} ({ground})"]) == pytest.approx(dims(old["Textremsa Eva"]), abs=1e-4)
+    for theme in GROUNDS:
+        assert dims(new[f"Eva – {theme}"]) == pytest.approx(dims(old["Textremsa Eva"]), abs=1e-4)
 
 
 def test_two_equal_colours_are_refused():
