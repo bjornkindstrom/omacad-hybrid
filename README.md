@@ -1,5 +1,7 @@
 # Omacad Hybrid — Python/Qt + Rust i viewporten
 
+**Dela stora modeller** (0.9.9.80.304): *Split Body* kan sätta tappar på ena halvan, lösa tappar eller en laxstjärt i snittet, så att delarna passar ihop efter utskriften.
+
 **Ramval och ångra-historik** (0.9.9.80.303): `Ctrl`+drag (eller `B`) väljer många kanter, ytor, hål eller kroppar med en ruta, och `Ctrl+H` listar alla steg så att ett klick går direkt dit.
 
 **Hitta och nå snabbare** (0.9.9.80.302): `S` söker kommandon vid pekaren, `.` upprepar det senaste verktyget, `N` vrider vyn rakt mot en yta, `Shift+I` isolerar det valda och `O` listar allt som ligger bakom pekaren.

@@ -873,10 +873,14 @@ def _edit_split_body(win, doc, index: int, states: dict, commit) -> bool:
     import numpy as np
     dlg = SplitBodyDialog(doc, win, preselected_body_id=feat.target_body_id,
                           preselected_plane_id=feat.plane_id,
-                          body_manifolds_override=state_before if state_before else None)
+                          body_manifolds_override=state_before if state_before else None, step=feat)
     dlg.setWindowTitle(f"Edit {feat.name}")
 
     def _preview_split():
+        if dlg.joint:
+            from omacad.model.split_joint import shown_half
+            vp.set_preview(shown_half(dlg.source_solid(), *dlg.cut_plane(), dlg.joint), "new_body")
+            return
         b_id, p_id, _lip = dlg.get_values()
         m = state_before.get(b_id) if state_before else (doc.bodies[b_id].manifold if b_id in doc.bodies else None)
         if m is None or not p_id:
@@ -913,7 +917,7 @@ def _edit_split_body(win, doc, index: int, states: dict, commit) -> bool:
     elif p_id in doc.origin_planes:
         op = doc.origin_planes[p_id]
         po, pn = list(op.origin), list(op.normal)
-    return commit(target_body_id=b_id, plane_id=p_id, plane_origin=po, plane_normal=pn)
+    return commit(target_body_id=b_id, plane_id=p_id, plane_origin=po, plane_normal=pn, joint=dlg.joint)
 
 
 def _edit_pattern(win, doc, index: int, states: dict, commit) -> bool:

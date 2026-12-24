@@ -103,6 +103,13 @@ Kör aldrig tester på den riktiga skärmen (Björns regel, `~/.claude/CLAUDE.md
 
 # Dagbok (senaste först)
 
+## Split Body med tappar och laxstjärt (0.9.9.80.304, 2026-12-24)
+
+- `model/split_joint.py`: `plan` väljer platserna en gång, ur hela kroppen, och `halves` skär med dem. Planen sparas i `SplitBodyFeature.joint`, eftersom halvorna har var sin kopia av historiken och annars kunde få tapparna på olika ställen.
+- Laxstjärten är hela kroppen ∩ ett prisma, så den följer modellens utsida. Får fogen inte plats, eller lossnar en bit, blir det `NoRoom` med en förklaring.
+- `SplitPinsFeature` (`split_pins`) är de lösa tapparna och läser sina värden ur delningssteget. `Document._match_other_half` håller båda halvorna och tapparna lika när steget redigeras.
+- Tappar kräver 1,6 mm material runt hålet (`WALL`). Tunna skal: läppkant eller laxstjärt.
+
 ## Snabbare testsvit (2026-12-24, ingen appkod)
 
 - **Orsak 1**: Manifold startar en tråd per kärna, så 12 xdist-processer blev ca 200 trådar. `conftest.cores_of_worker` ger varje testprocess egna kärnor (minst två). Tester på 8 s tog förut 2 minuter i sviten.

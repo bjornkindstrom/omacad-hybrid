@@ -86,6 +86,7 @@ DEFAULT_SETTINGS: Dict[str, Any] = {
     "script_groups": {},                # script path -> the user's own setting buttons (omacad/scripting/groups.py)
     "script_folders": {},               # scripts directory -> virtual folder names
     "script_locations": {},             # script path -> virtual folder
+    "split_joint": None,                # pins or dovetail used last in Split Body (see model/split_joint.py), or None
     "split_lip_enabled": False,         # default "Add lip" state in Split Body
     "split_lip_style": "inner",         # "inner", "outer", or "groove"
     "split_lip_height": 5.0,            # mm

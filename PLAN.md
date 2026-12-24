@@ -175,7 +175,7 @@ För att garantera långsiktig stabilitet och förhindra tvetydigheter i kant- o
 **Funktioner**
 1. ✅ Utskriftshål: M2–M5 för skruv eller värmeinsats i Hole, droppform på liggande hål, justerbara mått (Onshape-tillägg, Overhang Fixer). Se S4.
 2. ✅ Markera liknande: lika stora, parallella, samma ficka (Onshape Create Selection). Se S1.
-3. Split Body: tappar och laxstjärt. Läppkant med snäpp och spel finns redan (Bambu Studio Cut).
+3. ✅ Split Body: tappar och laxstjärt (0.9.9.80.304). Läppkant med snäpp och spel finns redan (Bambu Studio Cut).
 4. Varianter: S/M/L i en lista och export av alla på en gång; parameteruppsättningar finns redan (Onshape Configurations). Se S7.
 5. Snäppfästen på utklickade punkter (Fusion Snap Fit).
 6. Levande urval sparade som regel (Onshape Query Variable).

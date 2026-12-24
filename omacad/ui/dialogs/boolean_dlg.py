@@ -3,7 +3,7 @@
 from typing import Optional
 import numpy as np
 from PySide6.QtCore import Signal
-from PySide6.QtWidgets import QFormLayout, QComboBox, QLabel, QGroupBox, QCheckBox, QDoubleSpinBox
+from PySide6.QtWidgets import QFormLayout, QComboBox, QLabel, QGroupBox, QCheckBox, QDoubleSpinBox, QSpinBox
 from omacad.model.document import Document
 from omacad.ui.dialogs.base import BaseFeatureDialog
 from omacad.ui.theme import style
@@ -116,15 +116,21 @@ class CombineDialog(BaseFeatureDialog):
         return target_id, tool_id, op, keep
 
 
+HALVES = ["Half below the plane", "Half above the plane"]
+
+
 class SplitBodyDialog(BaseFeatureDialog):
     """Dialog to split a body using an offset (construction) plane or origin plane into two bodies."""
 
     changed = Signal()
 
     def __init__(self, doc: Document, parent=None, preselected_body_id: Optional[str] = None,
-                 preselected_plane_id: Optional[str] = None, body_manifolds_override: Optional[dict] = None):
+                 preselected_plane_id: Optional[str] = None, body_manifolds_override: Optional[dict] = None,
+                 step=None):
+        """`step` is the Split Body step being edited: its joint is shown instead of the one used last."""
         super().__init__("Split Body", parent)
         self.doc = doc
+        self.joint = None           # the joint with its places, when one is chosen and fits
         self._body_manifolds_override = body_manifolds_override
         form = QFormLayout()
 
@@ -170,13 +176,15 @@ class SplitBodyDialog(BaseFeatureDialog):
 
         self.main_layout.addLayout(form)
 
-        # Lip joint group (#241)
         from omacad.ui.settings import get_settings
         cfg = get_settings()
+        self._add_joint_group(step.joint if step is not None else cfg.get("split_joint", None))
+
+        # Lip joint group (#241)
         self.grp_lip = QGroupBox("Lip joint (lid / two-part print)")
         lip_form = QFormLayout(self.grp_lip)
         self.chk_lip = QCheckBox("Add lip")
-        self.chk_lip.setChecked(bool(cfg.get("split_lip_enabled", False)))
+        self.chk_lip.setChecked(bool(cfg.get("split_lip_enabled", False)) and step is None and not self.joint_values())
         lip_form.addRow(self.chk_lip)
 
         self.cmb_lip_style = QComboBox()
@@ -212,13 +220,14 @@ class SplitBodyDialog(BaseFeatureDialog):
         lip_form.addRow("Clearance:", self.spin_lip_clearance)
 
         self.cmb_lip_on = QComboBox()
-        self.cmb_lip_on.addItems(["Half below the plane", "Half above the plane"])
+        self.cmb_lip_on.addItems(HALVES)
         lip_form.addRow("Lip on:", self.cmb_lip_on)
 
         self.chk_lip_snap = QCheckBox("Snap-fit latch (detent bump)")
         self.chk_lip_snap.setChecked(bool(cfg.get("split_lip_snap", False)))
         lip_form.addRow(self.chk_lip_snap)
         self.main_layout.addWidget(self.grp_lip)
+        self.grp_lip.setVisible(step is None)       # a lip has its own steps in the timeline
 
         self._sync_lip_enabled()
         self.add_buttons()
@@ -240,9 +249,96 @@ class SplitBodyDialog(BaseFeatureDialog):
                   self.spin_lip_clearance, self.cmb_lip_on, self.chk_lip_snap):
             w.setEnabled(on)
 
-    def _on_lip_toggled(self, _checked: bool):
+    def _on_lip_toggled(self, checked: bool):
         self._sync_lip_enabled()
+        if checked and self.joint_values():
+            self.cmb_joint.setCurrentIndex(0)       # one kind of joint at a time
         self.changed.emit()
+
+    def _add_joint_group(self, saved: Optional[dict]) -> None:
+        from omacad.model.split_joint import DEFAULTS
+        values = {**DEFAULTS, **(saved or {})}
+        self.grp_joint = QGroupBox("Pins or dovetail")
+        form = QFormLayout(self.grp_joint)
+        self.cmb_joint = QComboBox()
+        for text, key in (("None", ""), ("Pins on one half", "pins"), ("Loose pins", "loose"), ("Dovetail", "dovetail")):
+            self.cmb_joint.addItem(text, key)
+        self.cmb_joint.setCurrentIndex(max(0, self.cmb_joint.findData(values["style"] if saved else "")))
+        form.addRow("Joint:", self.cmb_joint)
+
+        def number(value, low, high, step, decimals=1):
+            spin = QDoubleSpinBox()
+            spin.setDecimals(decimals)
+            spin.setRange(low, high)
+            spin.setSingleStep(step)
+            spin.setSuffix(" mm")
+            spin.setValue(float(value))
+            spin.valueChanged.connect(lambda _: self._update_status())
+            return spin
+        self.spin_pin_diameter = number(values["diameter"], 1.0, 50.0, 0.5)
+        self.spin_pin_count = QSpinBox()
+        self.spin_pin_count.setRange(1, 20)
+        self.spin_pin_count.setValue(int(values["count"]))
+        self.spin_pin_count.valueChanged.connect(lambda _: self._update_status())
+        self.spin_joint_width = number(values["width"], 0.0, 500.0, 1.0)
+        self.spin_joint_width.setSpecialValueText("Auto")
+        self.spin_joint_depth = number(values["depth"], 1.0, 100.0, 1.0)
+        self.spin_joint_depth.setToolTip("How far it goes into the other half (loose pins: into each half)")
+        self.spin_joint_clearance = number(values["clearance"], 0.0, 2.0, 0.05, 2)
+        self.spin_joint_clearance.setToolTip("Gap all the way around. Lower it for a tighter fit.")
+        form.addRow("Diameter:", self.spin_pin_diameter)
+        form.addRow("Pins:", self.spin_pin_count)
+        form.addRow("Depth:", self.spin_joint_depth)
+        form.addRow("Clearance:", self.spin_joint_clearance)
+        form.addRow("Width:", self.spin_joint_width)
+        self.chk_joint_turn = QCheckBox("Slide the long way")
+        self.chk_joint_turn.setChecked(bool(values.get("turn")))
+        form.addRow(self.chk_joint_turn)
+        self.cmb_joint_on = QComboBox()
+        self.cmb_joint_on.addItems(HALVES)
+        self._joint_on = values["on"] if saved else None        # shown as below/above once the plane is known
+        form.addRow("Sits on:", self.cmb_joint_on)
+        self.main_layout.addWidget(self.grp_joint)
+        if self._joint_on:
+            self.cmb_joint_on.setCurrentIndex(int((self._joint_on == "front") == self._front_is_above()))
+        self._sync_joint_enabled()
+        self.cmb_joint.currentIndexChanged.connect(self._on_joint_changed)
+        self.chk_joint_turn.toggled.connect(lambda _: self._update_status())
+        self.cmb_joint_on.currentIndexChanged.connect(lambda _: self._update_status())
+
+    def _front_is_above(self) -> bool:
+        k = self.cmb_plane.currentIndex()
+        return self._plane_normal_z(self.plane_keys[k] if 0 <= k < len(self.plane_keys) else "") >= 0.0
+
+    def _half(self, combo: QComboBox) -> str:
+        """The half chosen as below/above the plane: "front" is the side its normal points to."""
+        return "front" if (combo.currentIndex() == 1) == self._front_is_above() else "back"
+
+    def _sync_joint_enabled(self) -> None:
+        kind = self.cmb_joint.currentData()
+        for w in (self.spin_pin_diameter, self.spin_pin_count):
+            w.setEnabled(kind in ("pins", "loose"))
+        for w in (self.spin_joint_width, self.chk_joint_turn):
+            w.setEnabled(kind == "dovetail")
+        for w in (self.spin_joint_depth, self.spin_joint_clearance):
+            w.setEnabled(bool(kind))
+        self.cmb_joint_on.setEnabled(kind in ("pins", "dovetail"))
+
+    def _on_joint_changed(self, _index: int) -> None:
+        self._sync_joint_enabled()
+        if self.joint_values():
+            self.chk_lip.setChecked(False)
+        self._update_status()
+
+    def joint_values(self) -> Optional[dict]:
+        """The chosen joint as numbers, without its places (those are in `joint`)."""
+        kind = self.cmb_joint.currentData()
+        if not kind:
+            return None
+        return {"style": kind, "on": self._half(self.cmb_joint_on), "diameter": float(self.spin_pin_diameter.value()),
+                "count": int(self.spin_pin_count.value()), "width": float(self.spin_joint_width.value()),
+                "depth": float(self.spin_joint_depth.value()), "clearance": float(self.spin_joint_clearance.value()),
+                "turn": self.chk_joint_turn.isChecked()}
 
     def _plane_normal_z(self, plane_id: str) -> float:
         if plane_id in self.doc.construction_planes:
@@ -257,63 +353,55 @@ class SplitBodyDialog(BaseFeatureDialog):
             self.cmb_plane.setCurrentIndex(self.plane_keys.index(plane_id))
 
     def _update_status(self):
+        """Checks the cut and places the joint, then lets the preview follow."""
+        text, ok = self._check()
+        self.lbl_status.setText(text)
+        if ok:
+            style(self.lbl_status, "color: #81C784;", "QLabel { color: @ok; }")
+        else:
+            style(self.lbl_status, "color: #E57373;", "QLabel { color: #C62828; }")
+        if hasattr(self, "btn_ok"):
+            self.btn_ok.setEnabled(ok)
         self.changed.emit()
+
+    def cut_plane(self):
+        """(origin, unit normal) of the chosen plane, or (None, None)."""
+        from omacad.model.features.lip_joint import _resolve_plane
+        return _resolve_plane(self.doc, self.get_values()[1] or "", None, None)
+
+    def source_solid(self):
+        body_id = self.get_values()[0]
+        if self._body_manifolds_override is not None and body_id in self._body_manifolds_override:
+            return self._body_manifolds_override[body_id]
+        return self.doc.bodies[body_id].manifold if body_id in self.doc.bodies else None
+
+    def _check(self) -> tuple:
+        from omacad.model.split_joint import NoRoom, describe, plan
+        self.joint = None
         body_id, plane_id, _lip = self.get_values()
         if not body_id or not plane_id:
-            self.lbl_status.setText("Select a body and a plane to split.")
-            if hasattr(self, "btn_ok"):
-                self.btn_ok.setEnabled(False)
-            return
-
-        manifold = None
-        if self._body_manifolds_override is not None and body_id in self._body_manifolds_override:
-            manifold = self._body_manifolds_override[body_id]
-        elif body_id in self.doc.bodies:
-            manifold = self.doc.bodies[body_id].manifold
-
-        if manifold is None:
-            self.lbl_status.setText("Body not found.")
-            if hasattr(self, "btn_ok"):
-                self.btn_ok.setEnabled(False)
-            return
-
-        origin, normal = None, None
-        if plane_id in self.doc.construction_planes:
-            cp = self.doc.construction_planes[plane_id]
-            origin = np.array(cp["origin"], dtype=float)
-            normal = np.array(cp["normal"], dtype=float)
-        elif plane_id in self.doc.origin_planes:
-            op = self.doc.origin_planes[plane_id]
-            origin = np.array(op.origin, dtype=float)
-            normal = np.array(op.normal, dtype=float)
-
-        if origin is None or normal is None:
-            self.lbl_status.setText("Plane not found.")
-            if hasattr(self, "btn_ok"):
-                self.btn_ok.setEnabled(False)
-            return
-
-        norm = float(np.linalg.norm(normal))
-        if norm < 1e-9:
-            if hasattr(self, "btn_ok"):
-                self.btn_ok.setEnabled(False)
-            return
-        normal = normal / norm
+            return "Select a body and a plane to split.", False
+        solid = self.source_solid()
+        if solid is None:
+            return "Body not found.", False
+        origin, normal = self.cut_plane()
+        if origin is None:
+            return "Plane not found.", False
         d = float(np.dot(normal, origin))
-
-        # Check cut
-        p1 = manifold.trim_by_plane(normal, d)
-        p2 = manifold.trim_by_plane(-normal, -d)
+        p1, p2 = solid.trim_by_plane(normal, d), solid.trim_by_plane(-normal, -d)
         if p1.is_empty() or p2.is_empty() or p1.volume() < 1e-6 or p2.volume() < 1e-6:
-            self.lbl_status.setText("⚠️ Warning: Plane does not cut through the body.")
-            style(self.lbl_status, "color: #E57373;", "QLabel { color: #C62828; }")
-            if hasattr(self, "btn_ok"):
-                self.btn_ok.setEnabled(False)
-        else:
-            self.lbl_status.setText(f"✓ Split produces 2 bodies ({p1.volume():.1f} mm³ + {p2.volume():.1f} mm³).")
-            style(self.lbl_status, "color: #81C784;", "QLabel { color: @ok; }")
-            if hasattr(self, "btn_ok"):
-                self.btn_ok.setEnabled(True)
+            return "⚠️ Warning: Plane does not cut through the body.", False
+        text = f"✓ Split produces 2 bodies ({p1.volume():.1f} mm³ + {p2.volume():.1f} mm³)."
+        wanted = self.joint_values()
+        if wanted:
+            try:
+                self.joint = plan(solid, origin, normal, wanted)
+            except NoRoom as e:
+                return f"⚠️ {e}", False
+            text += f" With {describe(self.joint)}."
+            if len(self.joint.get("spots", ())) < wanted["count"] and wanted["style"] != "dovetail":
+                text += f" There is no room for {wanted['count']}."
+        return text, True
 
     def select_body(self, body_id: str):
         if body_id in self.body_ids:
@@ -330,15 +418,12 @@ class SplitBodyDialog(BaseFeatureDialog):
         plane_id = self.plane_keys[p_idx]
         lip = None
         if self.chk_lip.isChecked():
-            above = self.cmb_lip_on.currentIndex() == 1
-            nz = self._plane_normal_z(plane_id)
-            lip_on = ("front" if above else "back") if nz >= 0.0 else ("back" if above else "front")
             lip = {
                 "style": self.cmb_lip_style.currentData(),
                 "height": float(self.spin_lip_height.value()),
                 "width": float(self.spin_lip_width.value()),
                 "clearance": float(self.spin_lip_clearance.value()),
-                "lip_on": lip_on,
+                "lip_on": self._half(self.cmb_lip_on),
                 "snap_fit": self.chk_lip_snap.isChecked(),
             }
         return self.body_ids[b_idx], plane_id, lip

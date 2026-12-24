@@ -139,6 +139,10 @@ class BodyPromptsMixin:
 
         def update_preview():
             b_id, p_id, lip = dlg.get_values()
+            if dlg.joint and b_id in self.doc.bodies:
+                from omacad.model.split_joint import shown_half
+                self.viewport.set_display_override({b_id: shown_half(dlg.source_solid(), *dlg.cut_plane(), dlg.joint)})
+                return
             if not lip or not b_id or not p_id or b_id not in self.doc.bodies:
                 self.viewport.set_display_override(None)
                 return
@@ -163,6 +167,7 @@ class BodyPromptsMixin:
             self.viewport.set_display_override({b_id: carrier + lip_solid.transform(mat_l2w)})
 
         dlg.changed.connect(update_preview)
+        update_preview()                                          # the joint used last is on from the start
         self.viewport.body_clicked.connect(on_body_clicked)
         self.viewport.plane_clicked.connect(dlg.select_plane)     # click a plane in the view to split with it
 
@@ -185,8 +190,9 @@ class BodyPromptsMixin:
                     })
                 else:
                     get_settings().set("split_lip_enabled", False)
+                get_settings().set("split_joint", dlg.joint_values())
                 if b_id and p_id:
-                    feat = self.doc.split_body(b_id, p_id, lip=lip)
+                    feat = self.doc.split_body(b_id, p_id, lip=lip, joint=dlg.joint)
                     if feat:
                         target = self.doc.bodies.get(b_id)
                         new_body = self.doc.bodies.get(feat.result_body_id)

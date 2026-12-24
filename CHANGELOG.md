@@ -1,4 +1,13 @@
-# Hybrid-experiment — 0.9.9.80.303
+# Hybrid-experiment — 0.9.9.80.304
+
+## 0.9.9.80.304 - 2026-12-24
+
+### Added
+- **Split Body: pins, loose pins or a dovetail** between the halves, for models too big for the printer. Places are found where the material is thick enough, holes get a clearance and a small chamfer at the mouth, and the preview shows the joint. Loose pins stand beside the model, ready to print. The dovetail follows the outside of the model and slides in from the side.
+- Edit the Split Body step to change the joint: both halves and the loose pins follow, as one undo step.
+
+### Changed
+- The parallel test suite is faster: workers share the processor cores, and windows of finished test files are deleted.
 
 ## 0.9.9.80.303 - 2026-12-24
 

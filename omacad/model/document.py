@@ -16,7 +16,7 @@ from omacad.model.features.lithophane import LithophaneFeature
 from omacad.model.features.lip_joint import LipJointFeature
 from omacad.model.timeline import (
     PatternFeature, FilletFeature, Body, Timeline, BoxFeature, CylinderFeature, PrismFeature,
-    SphereFeature, ExtrudeFeature, EmbossFeature, RevolveFeature, HoleFeature, DeleteBodyFeature, SketchFeature, SplitBodyFeature, ShellFeature, MoveFeature,
+    SplitPinsFeature, SphereFeature, ExtrudeFeature, EmbossFeature, RevolveFeature, HoleFeature, DeleteBodyFeature, SketchFeature, SplitBodyFeature, ShellFeature, MoveFeature,
     ImportMeshFeature, ThreadFeature, CutThreadFeature, OffsetFaceFeature, HoneycombFeature, ConeFeature, SweepFeature, LoftFeature,
     PipeFeature, WavySlicesFeature, KnurlFeature, JapandiFeature, JointFeature
 )
@@ -1406,7 +1406,7 @@ class Document(BoxRowMixin, StarBracketsMixin, ScriptGroupMixin, SketchReference
         "thread": ("diameter", "pitch", "length", "is_female", "clearance", "profile", "taper_lead_in", "taper_turns", "target_body_id", "operation", "plane_origin", "plane_normal", "plane_u", "plane_v", "anchor", "anchor_gap", "host_length", "grow", "follow_host", "host_offset", "run_out"),
         "pattern": ("source_ids", "kind", "axis1", "count1", "spacing1", "axis2", "count2", "spacing2",
                     "mirror_mode", "about", "angle", "rotation_axis", "axis_origin", "axis_direction"),
-        "split_body": ("target_body_id", "plane_id", "plane_origin", "plane_normal"),
+        "split_body": ("target_body_id", "plane_id", "plane_origin", "plane_normal", "joint"),
         "lip_joint": ("style", "height", "width", "clearance", "snap_fit"),
         "lid": ("clearance", "thickness", "overlap", "direction", "edge_kind", "edge_size",
                 "grip", "grip_size", "grip_height", "groove", "grip_count", "grip_length", "grip_points",
@@ -1447,6 +1447,8 @@ class Document(BoxRowMixin, StarBracketsMixin, ScriptGroupMixin, SketchReference
                 setattr(feat, key, float(value) if isinstance(getattr(feat, key), float) else value)
                 changed = True
         if changed:
+            if feat.feature_type == "split_body" and (feat.joint or "joint" in params):
+                self._match_other_half(feat)
             self.timeline.recompute(self)
             if retarget and feat.operation != 'new_body':
                 feat.target_body_ids = [bid for bid in getattr(feat, '_last_body_outputs', [])
@@ -1459,6 +1461,25 @@ class Document(BoxRowMixin, StarBracketsMixin, ScriptGroupMixin, SketchReference
                 self.object_history.owners[feat.feature_id] = 'object_' + feat.feature_id
             self.notify_changed()
         return changed
+
+    def _match_other_half(self, split: SplitBodyFeature) -> None:
+        """Halves with pins or a dovetail between them only fit when both are cut alike: the other half's step gets
+        the same plane and joint, and the step with the loose pins comes and goes with them."""
+        steps = self.timeline.features
+        other = next((f for f in steps if f.feature_type == "split_body" and f is not split
+                      and f.target_body_id == split.other_body_id and f.other_body_id == split.target_body_id), None)
+        if other is not None:
+            for key in ("plane_id", "plane_origin", "plane_normal", "joint"):
+                setattr(other, key, copy.deepcopy(getattr(split, key)))
+        pair = [f.feature_id for f in (split, other) if f is not None]
+        pins = next((f for f in steps if f.feature_type == "split_pins" and f.source_feature_id in pair), None)
+        loose = bool(split.joint) and split.joint["style"] == "loose"
+        if loose and pins is None:
+            self.timeline.add_feature(SplitPinsFeature(self._feature_id("pins"), f"{split.name} pins", split.feature_id))
+        elif pins is not None and not loose:
+            index = steps.index(pins)
+            steps.pop(index)
+            self.timeline.marker_index -= index < self.timeline.marker_index
 
     @undoable("Rename")
     def rename_feature(self, index: int, name: str) -> bool:
@@ -1633,8 +1654,10 @@ class Document(BoxRowMixin, StarBracketsMixin, ScriptGroupMixin, SketchReference
 
     @undoable("Split Body")
     def split_body(self, body_id: str, plane_id: str, new_body_name: Optional[str] = None,
-                   lip: Optional[Dict[str, Any]] = None) -> Optional[SplitBodyFeature]:
-        """Splits an existing body using an offset (construction) plane or origin plane into two separate bodies."""
+                   lip: Optional[Dict[str, Any]] = None,
+                   joint: Optional[Dict[str, Any]] = None) -> Optional[SplitBodyFeature]:
+        """Splits an existing body using an offset (construction) plane or origin plane into two separate bodies.
+        `joint` (see model/split_joint.py) puts pins or a dovetail between them; ValueError when it has no room."""
         if body_id not in self.bodies:
             return None
         n = self._next_number("split_body")
@@ -1648,6 +1671,9 @@ class Document(BoxRowMixin, StarBracketsMixin, ScriptGroupMixin, SketchReference
             op = self.origin_planes[plane_id]
             plane_origin = list(op.origin)
             plane_normal = list(op.normal)
+        if joint:
+            from omacad.model.split_joint import plan
+            joint = plan(self.bodies[body_id].manifold, plane_origin, plane_normal, joint)
         source_name = self.bodies[body_id].name
         copy_id = self._copy_body_steps(body_id)
         if copy_id is not None:
@@ -1655,10 +1681,11 @@ class Document(BoxRowMixin, StarBracketsMixin, ScriptGroupMixin, SketchReference
             # both halves keep all their parameters and editing one never reshapes the other.
             name = f"Split Body {n}"
             feat = SplitBodyFeature(feat_id, name, body_id, plane_id, plane_origin=plane_origin,
-                                    plane_normal=plane_normal, keep="front", other_body_id=copy_id)
+                                    plane_normal=plane_normal, keep="front", other_body_id=copy_id, joint=joint)
             self.timeline.add_feature(feat)
             other = SplitBodyFeature(self._feature_id("split"), name, copy_id, plane_id, plane_origin=plane_origin,
-                                     plane_normal=plane_normal, keep="back", other_body_id=body_id)
+                                     plane_normal=plane_normal, keep="back", other_body_id=body_id,
+                                     joint=copy.deepcopy(joint))
             self.timeline.add_feature(other)
             history = self.object_history
             maker = next(f for f in self.timeline.features if copy_id in history.outputs.get(f.feature_id, []))
@@ -1669,6 +1696,8 @@ class Document(BoxRowMixin, StarBracketsMixin, ScriptGroupMixin, SketchReference
                 history.names[copy_object] = new_body_name or f"{source_name} (Split)"
             if lip:
                 self._add_lip_features(n, body_id, copy_id, plane_id, plane_origin, plane_normal, lip, history, copy_object)
+            if joint:
+                self._match_other_half(feat)
             self.timeline.recompute(self)
             self.notify_changed()
             return feat
@@ -1681,10 +1710,13 @@ class Document(BoxRowMixin, StarBracketsMixin, ScriptGroupMixin, SketchReference
         feat = SplitBodyFeature(
             feat_id, f"Split Body {n}", body_id, plane_id,
             plane_origin=plane_origin, plane_normal=plane_normal,
-            new_body_name=new_body_name, frozen_source=frozen_source,
+            new_body_name=new_body_name, frozen_source=frozen_source, joint=joint,
         )
         self.timeline.add_feature(feat)
         feat.execute(self)
+        if joint:
+            self._match_other_half(feat)
+            self.timeline.recompute(self)
         if lip:
             self._add_lip_features(n, body_id, feat.result_body_id, plane_id, plane_origin, plane_normal, lip)
             self.timeline.recompute(self)

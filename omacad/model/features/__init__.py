@@ -34,6 +34,7 @@ from omacad.model.features.boolean import (
     DeleteBodyFeature,
     CombineFeature,
     SplitBodyFeature,
+    SplitPinsFeature,
 )
 from omacad.model.features.lip_joint import LipJointFeature
 from omacad.model.features.shell import ShellFeature
@@ -91,6 +92,7 @@ __all__ = [
     "DeleteBodyFeature",
     "CombineFeature",
     "SplitBodyFeature",
+    "SplitPinsFeature",
     "LipJointFeature",
     "ShellFeature",
     "WavySlicesFeature",

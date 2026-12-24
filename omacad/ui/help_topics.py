@@ -172,7 +172,11 @@ MORE = {
                     "thread it changes only the thread, for a looser or tighter fit.", "tolerance fit clearance hole pin"),
     "combine": ("Join, cut or intersect a target body with a tool body; keep the tool if you want it again.",
                 "boolean union subtract intersect join cut merge"),
-    "split_body": ("Cut a body in two with a plane, optionally adding a mating lip joint for lids and two-part prints.", "cut divide plane lip joint lid"),
+    "split_body": ("Cut a body in two with a plane. For a model too big for the printer, choose pins on one half, loose pins (they "
+                   "stand beside the model, ready to print) or a dovetail that slides in from the side; the places are found "
+                   "where the material is thick enough, and the preview shows them. A lip joint suits lids and hollow boxes. "
+                   "Double-click the step to change the joint: both halves follow.",
+                   "cut divide plane lip joint lid pins pegs dowel dovetail connector glue large print"),
     "move": ("Drag the arrows or rings, type numbers, or use Point to point, Face to face or Lay face flat. Each "
              "drag is applied at once, so you can move in several goes; OK closes. Activate copy keeps the original. "
              "Circles give five points (centre and four quarter points) for point to point.",

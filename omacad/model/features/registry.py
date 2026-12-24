@@ -3,7 +3,7 @@ Omacad - Feature Registry
 The class of each saved step type. A new kind of step is loaded from project files once it is listed here.
 """
 
-from omacad.model.features.boolean import CombineFeature, DeleteBodyFeature, SplitBodyFeature
+from omacad.model.features.boolean import CombineFeature, DeleteBodyFeature, SplitBodyFeature, SplitPinsFeature
 from omacad.model.features.branch import BranchFeature
 from omacad.model.features.cut_thread import CutThreadFeature
 from omacad.model.features.emboss import EmbossFeature
@@ -54,6 +54,7 @@ FEATURE_CLASSES = {
     "pattern": PatternFeature,
     "combine": CombineFeature,
     "split_body": SplitBodyFeature,
+    "split_pins": SplitPinsFeature,
     "lip_joint": LipJointFeature,
     "lid": LidFeature,
     "shell": ShellFeature,

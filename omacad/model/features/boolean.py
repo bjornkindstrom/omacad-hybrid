@@ -98,8 +98,10 @@ class SplitBodyFeature(Feature):
         frozen_source: Optional[Dict[str, Any]] = None,
         keep: str = "both",
         other_body_id: Optional[str] = None,
+        joint: Optional[Dict[str, Any]] = None,
     ):
         super().__init__(feature_id, "split_body", name)
+        self.joint = joint      # pins or a dovetail between the halves, with their places (see model/split_joint.py)
         # "both" (older files): the far half becomes body_<id>. "front"/"back" (#219): only that half of the
         # target is kept; the other half is a separate object with its own copy of the history (other_body_id).
         self.keep = keep
@@ -155,6 +157,9 @@ class SplitBodyFeature(Feature):
         # Split manifold into two watertight solid bodies
         part1 = source.trim_by_plane(normal, d)
         part2 = source.trim_by_plane(-normal, -d)
+        if self.joint and not part1.is_empty() and not part2.is_empty():
+            from omacad.model.split_joint import halves
+            part1, part2 = halves(source, origin, normal, self.joint)
 
         if part1.is_empty() or part2.is_empty() or part1.volume() < 1e-6 or part2.volume() < 1e-6:
             return
@@ -192,4 +197,29 @@ class SplitBodyFeature(Feature):
             "frozen_source": self.frozen_source,
             "keep": self.keep,
             "other_body_id": self.other_body_id,
+            "joint": self.joint,
         }
+
+
+class SplitPinsFeature(Feature):
+    """The loose pins of a Split Body, ready to print beside the model. They follow the values of that step."""
+
+    def __init__(self, feature_id: str, name: str, source_feature_id: str):
+        super().__init__(feature_id, "split_pins", name)
+        self.source_feature_id = source_feature_id
+
+    def execute(self, doc: Any) -> None:
+        from omacad.model.split_joint import loose_pins
+        split = next((f for f in doc.timeline.features if f.feature_id == self.source_feature_id), None)
+        if split is None or split.suppressed or not split.joint:
+            return
+        solid = loose_pins(split.joint)
+        if solid is None:
+            return
+        body = Body(f"body_{self.feature_id}", self.name, solid)
+        body.update_render_mesh()
+        doc.bodies[body.body_id] = body
+
+    def to_dict(self) -> Dict[str, Any]:
+        return {"feature_id": self.feature_id, "feature_type": self.feature_type, "name": self.name,
+                "suppressed": self.suppressed, "source_feature_id": self.source_feature_id}

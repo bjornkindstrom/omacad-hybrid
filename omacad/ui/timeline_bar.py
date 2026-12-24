@@ -50,6 +50,7 @@ class FeatureNodeWidget(QFrame):
         "knurl": "🧶",
         "japandi": "🎋",
         "split_body": "🪚",
+        "split_pins": "📍",
         "lip_joint": "🪚",
         "move": "✥",
         "import_mesh": "📥",
@@ -187,7 +188,8 @@ class FeatureNodeWidget(QFrame):
         if t == "thread":
             return f"{f.name}\nØ{f.diameter:g} × {f.pitch:g} mm, L={f.length:g} mm"
         if t == "split_body":
-            return f"{f.name}\nPlane {f.plane_id}"
+            from omacad.model.split_joint import describe
+            return f"{f.name}\nPlane {f.plane_id}" + (f"\n{describe(f.joint)}" if f.joint else "")
         if t == "lip_joint":
             w = "auto" if f.width <= 0 else f"{f.width:g} mm"
             return f"{f.name}\n{f.role} ({getattr(f, 'style', 'inner')}), h={f.height:g} mm, w={w}, clearance={f.clearance:g} mm"
