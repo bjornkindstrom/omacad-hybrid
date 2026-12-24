@@ -103,6 +103,12 @@ Kör aldrig tester på den riktiga skärmen (Björns regel, `~/.claude/CLAUDE.md
 
 # Dagbok (senaste först)
 
+## Servettring: enkla teman, munstycke 0,4 och SCAD-filen — 2026-12-24 (användarskript, ingen appkod)
+
+- Nya teman **Stjärnor, Hjärtan, Linjer** (en motivfärg, tre färger per remsa) i `servettring_fyra_teman.py` (val *Remsor*) och `servettring_namnspar.py` (val *Motiv*).
+- **Munstycke 0,4**: `LINE = 0.5` (remsans framsida är första lagret), `_bolder` breddar smala bokstavsstreck, smala rester av färg 1 intill färg 2 får färg 2. Fyrverkeri, serpentin, granris och vimpelsnöre är omritade.
+- Samma nyheter i MakerWorld-filen `~/Projects/servettring/`: mallen har även *All four themes / All simple themes* och *Four shared colours*. Ändra skripten eller mallen, kör `make_servettring_scad.py` och sedan `jamfor_scad.py` (23 fall, största skillnad 1,6 % av delens volym).
+
 ## Snabbare förhandsvisning av skript — 2026-12-24 (0.9.9.80.298)
 
 - **Orsak till väntan**: `preview_run` slog ihop alla kroppar till en solid två gånger bara för att visas (1,2 s + 0,4 s vid 500 000 trianglar), och varje `ctx.solid` gick via listor, ombyggd Manifold och `object_history.sync`.

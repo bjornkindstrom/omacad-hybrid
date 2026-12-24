@@ -88,5 +88,7 @@ def test_text_and_motifs_can_be_printed_with_a_04_nozzle(font):
 
         def thin(shape):
             return (shape - shape.buffer(-0.21, quad_segs=8).buffer(0.23, quad_segs=8)).area
-        assert thin(text) < 0.3 and all(thin(m) < 0.05 for m in motifs), theme
+        assert thin(text) < 0.02 * text.area and thin(motifs[0]) < 0.05, theme
+        # the second colour also takes the narrow remains of the first one beside it
+        assert thin(motifs[1]) < 1.5 and (motifs[1].is_empty or theme not in script.SIMPLE), theme
         assert text.area > 5 and motifs[0].area > 5
