@@ -58,9 +58,11 @@ class Body:
     def is_brep(self) -> bool:
         return self.brep is not None
 
+    ghost = False       # not a field, never saved: the view's Isolate shows this body faint and out of the way
+
     @property
     def pickable(self) -> bool:
-        return self.visible and not self.construction
+        return self.visible and not self.construction and not self.ghost
 
     def update_render_mesh(self):
         """Marks the render mesh, faces and edges as belonging to the current manifold. They are computed the first

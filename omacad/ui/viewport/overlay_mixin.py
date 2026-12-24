@@ -860,6 +860,8 @@ class OverlayMixin:
         """(text, (r, g, b)) of the chip at the top of the view in sketch mode, or None: fully defined (green), under
         defined with its degrees of freedom and free elements (blue), or the elements that just clashed (amber)."""
         sk = self.doc.active_sketch
+        if sk is None and getattr(self, "ghosted_body_ids", None):
+            return "Isolated · Shift+I shows all", (74, 144, 226)
         if sk is None or not sk.entities:
             return None
         if self._loosen_offer is not None:

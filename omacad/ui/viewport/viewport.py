@@ -50,11 +50,12 @@ from omacad.ui.sketch_context_bar import SketchContextBar
 from omacad.ui.solid_context_bar import SolidContextBar
 from omacad.ui.viewport.navigation_mixin import NavigationMixin
 from omacad.ui.viewport.solid_selection_mixin import SolidSelectionMixin
+from omacad.ui.viewport.view_tools_mixin import ViewToolsMixin
 from omacad.ui.constraint_help import ConstraintHelp
 from omacad.ui.constraint_help import GUIDE_STEPS
 from omacad.ui import theme
 
-class Viewport3D(NavigationMixin, SolidSelectionMixin, DimensionOverlayMixin, ViewportEventsMixin, MeasureMixin, ContextMenuMixin, SketchToolsMixin, PointerMixin, ProfileMixin, SketchMoveMixin, SketchDimensionsMixin, SketchOperationMixin, QOpenGLWidget, RenderGLMixin, GizmoMixin, PickerMixin, OverlayMixin, TextToolMixin, SketchRotateMixin, SketchScaleMixin,
+class Viewport3D(NavigationMixin, SolidSelectionMixin, ViewToolsMixin, DimensionOverlayMixin, ViewportEventsMixin, MeasureMixin, ContextMenuMixin, SketchToolsMixin, PointerMixin, ProfileMixin, SketchMoveMixin, SketchDimensionsMixin, SketchOperationMixin, QOpenGLWidget, RenderGLMixin, GizmoMixin, PickerMixin, OverlayMixin, TextToolMixin, SketchRotateMixin, SketchScaleMixin,
                  PointPickMixin, SketchPatternMixin):
     """Modern OpenGL 3D CAD canvas with Fusion 360 look and feel."""
 
@@ -499,6 +500,7 @@ class Viewport3D(NavigationMixin, SolidSelectionMixin, DimensionOverlayMixin, Vi
         self.constraint_help.dismiss()
         self.doc = document
         self.doc.add_change_listener(self.on_document_changed)
+        self.ghosted_body_ids = frozenset()
         self.selected_entities = set()
         self.hover_entity_id = None
         self.hover_profile = None
@@ -580,6 +582,7 @@ class Viewport3D(NavigationMixin, SolidSelectionMixin, DimensionOverlayMixin, Vi
 
     def on_document_changed(self):
         """Reacts to document updates and shows/hides Sketch Palette."""
+        self.sync_ghosts()
         self._profile_fill_cache.clear()
         self._ref_segments_cache = None
         self._loosen_offer = None

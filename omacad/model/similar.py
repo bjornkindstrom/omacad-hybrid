@@ -73,7 +73,7 @@ def curved_surfaces(body) -> list:
     return [(int(i), tris[ids == i]) for i in np.unique(ids[ids >= 0])]
 
 
-def _curved_measure(body, tris) -> tuple:
+def curved_measure(body, tris) -> tuple:
     """("round", radius, length, inside?) of a pin or hole, else ("area", size)."""
     from omacad.model.faces_hit_tests import detect_cylinder_surface
     all_tris = np.asarray(body.render_mesh.vertices, dtype=np.float32).reshape(-1, 3, 3)
@@ -100,9 +100,9 @@ def similar_faces(face, body) -> dict:
             found[SAME_HEIGHT] = [f for f in body.faces if float(np.asarray(f.normal) @ n) > 1 - 1e-6
                                   and abs(float(f.origin[2] - face.origin[2])) < 1e-3]
     else:
-        wanted = _curved_measure(body, face)
+        wanted = curved_measure(body, face)
         for _, tris in curved_surfaces(body):
-            got = _curved_measure(body, tris)
+            got = curved_measure(body, tris)
             if got[0] == wanted[0] and got[3:] == wanted[3:] and all(_close(a, b, 5e-3) for a, b in zip(got[1:3], wanted[1:3])):
                 found.setdefault(SAME_SIZE, []).append(tris)
     found[POCKET] = pocket_faces(face, body)

@@ -172,7 +172,7 @@ class PickerMixin:
                 blocked = (not xray) and any(
                     self._ray_hits_body_aabb(bd, origin, direction, dist + 1e-3)
                     and bool((ray_hit_faces(bd.faces, origin, direction) < dist - 2e-2).any())
-                    for bd in self.doc.bodies.values() if bd.visible and len(bd.faces)
+                    for bd in self.doc.bodies.values() if bd.visible and not getattr(bd, "ghost", False) and len(bd.faces)
                 )
                 if not blocked:
                     # near-ties: a single piece (line or arc) beats the whole outline it belongs to, so a click
@@ -395,7 +395,8 @@ class PickerMixin:
         return None if tris is None else (body_id, tris)
 
     def _visible_edges(self):
-        return [c for b in self.doc.bodies.values() if b.visible for c in b.edges]
+        return [c for b in self.doc.bodies.values()
+                if b.visible and not getattr(b, "ghost", False) for c in b.edges]
 
     def _toggle_edge(self, e):
         """Click: the edge and everything joined to it smoothly is added, or removed if `e` is already picked."""
@@ -573,11 +574,17 @@ class PickerMixin:
         GL.glUniform4f(GL.glGetUniformLocation(self.prog_solid, "u_color"),
                        min(1.0, c[0] + lift), min(1.0, c[1] + lift), min(1.0, c[2] + lift), 1.0)
         GL.glEnable(GL.GL_DEPTH_TEST)
+        through = getattr(self, "hover_through", False)
+        if through:
+            GL.glUniform4f(GL.glGetUniformLocation(self.prog_solid, "u_color"), *theme.palette().selection_edge01(), 0.6)
+            GL.glDisable(GL.GL_DEPTH_TEST)
         GL.glEnable(GL.GL_POLYGON_OFFSET_FILL)
         GL.glPolygonOffset(-2.0, -2.0)
         self.draw_buffer_arrays(GL.GL_TRIANGLES, GL.glGetAttribLocation(self.prog_solid, "in_pos"),
                                 tris.reshape(-1, 3), GL.glGetAttribLocation(self.prog_solid, "in_normal"),
                                 normals.reshape(-1, 3))
+        if through:
+            GL.glEnable(GL.GL_DEPTH_TEST)
         GL.glDisable(GL.GL_POLYGON_OFFSET_FILL)
         GL.glUseProgram(0)
 

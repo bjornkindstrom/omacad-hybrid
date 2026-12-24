@@ -173,7 +173,9 @@ class BrowserTree(QWidget):
             return
         self.tree.blockSignals(True)  # rebuilding must not look like a rename
         expanded = self._expanded_keys()
-        selected = {self._item_key(item) for item in self.tree.selectedItems()}
+        chosen = {("body", b) for b in self.doc.selected_body_ids}      # the document knows which bodies are selected
+        selected = {k for k in map(self._item_key, self.tree.selectedItems())
+                    if not (isinstance(k, tuple) and k[:1] == ("body",)) or k[:2] in chosen}
         scroll = self.tree.verticalScrollBar().value()
         try:
             self._rebuild_tree()

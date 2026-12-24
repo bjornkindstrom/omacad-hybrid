@@ -713,11 +713,11 @@ class RenderGLMixin:
 
         # construction bodies last: see-through helpers drawn over what is solid
         bodies = self.doc.bodies if self.replay_bodies is None else self.replay_bodies
-        for body in sorted(bodies.values(), key=lambda b: b.construction or b.body_id in self.cut_tool_ids):
+        for body in sorted(bodies.values(), key=lambda b: b.construction or b.ghost or b.body_id in self.cut_tool_ids):
             if not body.visible or not body.render_mesh:
                 continue
             cutting = body.body_id in self.cut_tool_ids
-            helper = body.construction and not cutting
+            helper = (body.construction or body.ghost) and not cutting
 
             mesh = body.render_mesh
             override = getattr(self, "display_override", None)
@@ -820,7 +820,7 @@ class RenderGLMixin:
                     GL.glDepthMask(GL.GL_FALSE)    # never hides anything, whatever the camera angle
                     grey = 0.55 * (body.color[0] + body.color[1] + body.color[2]) / 3.0
                     mix = [0.5 * c + 0.5 * grey for c in body.color[:3]]   # duller than a real body
-                    GL.glUniform4f(loc_col, mix[0], mix[1], mix[2], 0.3)
+                    GL.glUniform4f(loc_col, mix[0], mix[1], mix[2], 0.12 if body.ghost else 0.3)
                 elif self.display_style == "xray":
                     GL.glDepthMask(GL.GL_FALSE)    # what is behind or inside shows through
                     rgb = self.selected_body_rgb(body.color) if is_selected else body.color[:3]

@@ -78,6 +78,15 @@ _ALL = [
        "an edge rounded", "Q", "press_pull_clicked"),
     _c("select_similar", "Select Similar", "🧲", "Everything on the body that is like the selected edge or face: same size, "
        "parallel, same height, or the whole pocket", signal="select_similar_clicked"),
+    _c("select_other", "Select Other", "🗂️", "List everything behind the pointer, also what is hidden, and choose from it",
+       "O", "select_other_clicked"),
+    _c("look_at", "Look At", "👁️", "Turn the view straight at the selected face, or the one under the pointer; in a sketch, "
+       "at its plane", "N", "look_at_clicked"),
+    _c("isolate", "Isolate", "🔦", "Only the selected bodies stay solid and clickable, the others turn faint; again shows all",
+       "Shift+I", "isolate_clicked"),
+    _c("command_search", "Command Search", "🔎", "Type a few letters of a command at the pointer; Enter runs it", "S",
+       "command_search_clicked"),
+    _c("repeat_last", "Repeat Last", "🔂", "Start the last used command again", ".", "repeat_last_clicked"),
     _c("fillet", "Fillet", "🔘", "Round edges (outside and inside corners): pick edges, type a radius",
        signal="fillet_clicked"),
     _c("chamfer", "Chamfer", "◢", "Bevel edges (outside and inside corners): pick edges, type a size",
@@ -260,13 +269,21 @@ MENUS: List[Tuple[str, list]] = [
     ("Create", ["create_sketch", "extrude", "hole", "revolve", "sweep", "loft", "emboss", "make_lid", None, PRIMITIVES, BUILTIN_SCRIPTS,       # a tuple is a submenu that opens to the right (saves vertical space)
                 None, "pattern_linear", "pattern_circular", "mirror", "pattern_fill", None,
                 "offset_plane", "canvas"]),
-    ("Modify", ["press_pull", "select_similar", None, "fillet", "chamfer", "shell", "surface_texture", "offset_face", None, "combine", "cut_thread", "split_body", "move", "joint", None,
+    ("Modify", ["press_pull", "select_similar", "select_other", None, "fillet", "chamfer", "shell", "surface_texture", "offset_face", None, "combine", "cut_thread", "split_body", "move", "joint", None,
                 "parameters", "delete"]),
     ("Assemble", ["joint"]),
     ("Inspect", ["measure", "section", "print_check", "statistics"]),
     ("Scripts", ["scripts", "new_script_ai", None, "open_scripts_folder"]),
 ]
 
+
+# These join the Edit and View menus, below what those have of their own.
+EDIT_MENU = ["command_search", "repeat_last"]
+VIEW_MENU = ["look_at", "isolate"]
+
+# Looking around, choosing and settings: Repeat Last goes past them to the last real tool.
+NOT_REPEATED = {"command_search", "repeat_last", "look_at", "isolate", "select_other", "select_similar", "settings",
+                "delete"}
 
 # What the current selection suggests (Ribbon.sync_context): those buttons get an accent border. Nothing moves, so
 # the hands keep finding the buttons where they always are; the border just says "this fits what you picked".

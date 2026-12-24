@@ -103,6 +103,12 @@ Kör aldrig tester på den riktiga skärmen (Björns regel, `~/.claude/CLAUDE.md
 
 # Dagbok (senaste först)
 
+## Kommandosök, Isolera, Välj annat (0.9.9.80.302, 2026-12-24)
+
+- `ui/command_search.py` använder samma sökning som F1 (`help_topics.search`). Kommandon som bara finns i en meny får också hjälpämnen (`commands.EDIT_MENU`, `VIEW_MENU`).
+- `ribbon.recent_commands` fylls i `_emit_command`. `commands.NOT_REPEATED` är det som `.` hoppar över.
+- `viewport/view_tools_mixin.py`: Isolera sparar id:n på de bleka kropparna i vyn och sätter `Body.ghost` efter varje dokumentändring (`sync_ghosts`), eftersom en ombyggd kropp är ett nytt objekt. `ghost` är inget fält och sparas aldrig. `pickable` tar hänsyn till det.
+
 ## Utskriftshål och Markera liknande (0.9.9.80.301, 2026-12-24)
 
 - `model/print_holes.py`: måtten för M2–M5. Filen sparar bara måtten; `recognise` känner igen skruven när hålet öppnas igen.

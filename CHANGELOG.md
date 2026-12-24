@@ -1,4 +1,16 @@
-# Hybrid-experiment — 0.9.9.80.301
+# Hybrid-experiment — 0.9.9.80.302
+
+## 0.9.9.80.302 - 2026-12-24
+
+### Added
+- **Command search at the pointer (S)**: type a few letters, Enter runs the command. With nothing typed it lists the last used ones and those that take the selection. Works in sketches too.
+- **Repeat Last (.)** starts the last tool again.
+- **Look At (N)** turns the view straight at the selected face or the one under the pointer; in a sketch, at its plane.
+- **Isolate (Shift+I)**: the selected bodies stay solid, the others turn faint and clicks go through them. Shift+I or Esc shows all again. Nothing in the model changes.
+- **Select Other (O)** lists every face, hole and body behind the pointer. Pointing at a row lights it up through the model.
+
+### Fixed
+- Bodies that were no longer selected could stay marked in the Browser.
 
 ## 0.9.9.80.301 - 2026-12-24
 

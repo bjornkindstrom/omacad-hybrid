@@ -170,7 +170,7 @@ För att garantera långsiktig stabilitet och förhindra tvetydigheter i kant- o
 
 ## Del G – Lånat från andra appar (undersökt 2026-12-24)
 
-✅ = byggt (0.9.9.80.300–301). Källor står i parentes.
+✅ = byggt (0.9.9.80.300–302). Källor står i parentes.
 
 **Funktioner**
 1. ✅ Utskriftshål: M2–M5 för skruv eller värmeinsats i Hole, droppform på liggande hål, justerbara mått (Onshape-tillägg, Overhang Fixer). Se S4.
@@ -185,11 +185,11 @@ För att garantera långsiktig stabilitet och förhindra tvetydigheter i kant- o
 1. ✅ Zooma mot markören och rotera kring punkten under den. I dag: alltid mot vyns mitt.
 2. ✅ Åtgärdsrad intill markerad yta, kant eller kropp, som i skissläget. I dag markerar klick på en yta ytan, men inget föreslås för den, och kanter kan bara väljas inne i ett verktyg eller med högerklick (Shapr3D).
 3. ✅ Press Pull (`Q`): ett dragverktyg för profil, kant och yta (Fusion).
-4. Kommandosök vid markören, ersätter omvägen via hjälpfönstret (Fusion, `S`). Se S6.
-5. Repetera senaste kommandot (Fusion, uppåt i radialmenyn; Blender Shift+R).
-6. Välj annat: lista över det som ligger under markören (Fusion, Onshape `` ` ``).
-7. Isolera: allt annat blir genomskinligt (Onshape Shift+I).
-8. Rikta vyn mot yta med `N` (Onshape), fler tangenter för solider, egna tangenter i Settings.
+4. ✅ Kommandosök vid markören, ersätter omvägen via hjälpfönstret (Fusion, `S`). Se S6.
+5. ✅ Repetera senaste kommandot (Fusion, uppåt i radialmenyn; Blender Shift+R).
+6. ✅ Välj annat: lista över det som ligger under markören (Fusion, Onshape `` ` ``).
+7. ✅ Isolera: allt annat blir genomskinligt (Onshape Shift+I).
+8. ✅ Rikta vyn mot yta med `N` (Onshape). Kvar: fler tangenter för solider, egna tangenter i Settings.
 9. Klickbar ångra-historik (Blender Undo History).
 10. Ramval i 3D med riktning: helt inuti eller nuddar (Fusion).
 

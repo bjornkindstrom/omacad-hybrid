@@ -1,5 +1,7 @@
 # Omacad Hybrid — Python/Qt + Rust i viewporten
 
+**Hitta och nå snabbare** (0.9.9.80.302): `S` söker kommandon vid pekaren, `.` upprepar det senaste verktyget, `N` vrider vyn rakt mot en yta, `Shift+I` isolerar det valda och `O` listar allt som ligger bakom pekaren.
+
 **Utskriftshål och Markera liknande** (0.9.9.80.301): Hole > Made for fyller i måtten för M2–M5, för skruv eller värmeinsats, och liggande hål kan få droppform som går att skriva ut utan stöd. Select Similar markerar alla kanter eller ytor på kroppen som liknar den valda, så att till exempel `Q` ändrar alla lika hål på en gång.
 
 **Smidigare 3D-läge** (0.9.9.80.300): hjulet zoomar mot markören och vyn roterar kring punkten under den. En klickad yta, kant, profil eller kropp får en rad med passande verktyg intill sig, och `Q` (Press Pull) drar i det som är valt. Kanter går att välja utan öppet verktyg.

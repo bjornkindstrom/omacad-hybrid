@@ -367,9 +367,14 @@ class InspectorPanel(QWidget):
         v_tips.setContentsMargins(0, 4, 0, 0)
         v_tips.setSpacing(4)
         tips = [
+            "S - Command search",
+            ". - Repeat the last tool",
             "Q - Press Pull (profile, face, edge)",
             "E - Extrude profile",
             "F - Fit View / Center",
+            "N - Look at the face",
+            "O - Select other (behind)",
+            "Shift+I - Isolate the selection",
             "I - Measure tool",
             "Ctrl+P - Parameters",
             "Right-click face - Sketch / Extrude",

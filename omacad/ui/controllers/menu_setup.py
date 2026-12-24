@@ -130,9 +130,16 @@ class MenuSetupMixin:
             menu.setToolTipsVisible(True)       # hovering an entry shows what it does
 
         # View Menu
+        menu_edit.insertSeparator(act_settings)
+        before = menu_edit.actions()[-2]
+        add_entries(menu_edit, commands.EDIT_MENU)
+        for cid in commands.EDIT_MENU:
+            menu_edit.insertAction(before, self.command_actions[cid])
         menu_view = menubar.addMenu("View")
         act_fit = menu_view.addAction("Fit View", self.viewport.zoom_fit)
         act_fit.setShortcuts([QKeySequence("F"), QKeySequence("Home")])
+        add_entries(menu_view, commands.VIEW_MENU)
+        menu_view.addSeparator()
         menu_view.addAction("Toggle Ground Grid", self.toggle_grid)
         menu_view.addAction("Toggle Feature Edges", self.toggle_edges)
         from PySide6.QtGui import QActionGroup

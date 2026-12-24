@@ -401,6 +401,8 @@ class ViewportEventsMixin:
             elif self.selected_faces or self.selected_edges:
                 self.clear_face_selection()
                 self.clear_edge_selection()
+            elif self.ghosted_body_ids and not self.doc.active_sketch and not self.doc.selected_body_ids:
+                self.toggle_isolate()
             self.solid_bar.close_bar()
             self.setCursor(Qt.CursorShape.ArrowCursor)
             self.update()

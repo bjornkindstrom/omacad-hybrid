@@ -132,6 +132,11 @@ class Ribbon(QWidget):
     fillet_clicked = Signal()
     press_pull_clicked = Signal()
     select_similar_clicked = Signal()
+    select_other_clicked = Signal()
+    look_at_clicked = Signal()
+    isolate_clicked = Signal()
+    command_search_clicked = Signal()
+    repeat_last_clicked = Signal()
     project_clicked = Signal()
     chamfer_clicked = Signal()
     pattern_clicked = Signal()
@@ -317,7 +322,22 @@ class Ribbon(QWidget):
         self.sync_context()
 
     # --- building blocks: every button and menu entry comes from omacad.ui.commands ----------------------------------
+    recent_commands: tuple = ()          # newest first: Repeat Last and the command search
+
+    def remember_command(self, cid: str) -> None:
+        if cid not in commands.NOT_REPEATED:
+            self.recent_commands = (cid, *(c for c in self.recent_commands if c != cid))[:5]
+
+    def repeat_last(self) -> str:
+        """Start the newest command that works here (sketch or model) again; "" = there is none."""
+        mode = "sketch" if self.doc.active_sketch is not None else "model"
+        cid = next((c for c in self.recent_commands if mode in commands.get(c).modes), "")
+        if cid:
+            self._emit_command(cid)
+        return cid
+
     def _emit_command(self, cid: str):
+        self.remember_command(cid)
         c = commands.get(cid)
         if c.signal == "sketch_tool_selected":
             self.select_sketch_tool(c.arg)          # also checks the right button

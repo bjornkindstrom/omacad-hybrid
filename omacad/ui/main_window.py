@@ -237,6 +237,11 @@ class MainWindow(QMainWindow, ToolPromptsMixin, TextPromptsMixin, EmbossPromptMi
         self.ribbon.selected_face_kind = self._selected_face_kind
         self.ribbon.press_pull_clicked.connect(self.prompt_press_pull)
         self.ribbon.select_similar_clicked.connect(lambda: self.viewport.show_similar_menu())
+        self.ribbon.select_other_clicked.connect(lambda: self.viewport.show_select_other())
+        self.ribbon.look_at_clicked.connect(lambda: self.viewport.look_at_selection())
+        self.ribbon.isolate_clicked.connect(self.viewport.toggle_isolate)
+        self.ribbon.command_search_clicked.connect(self.show_command_search)
+        self.ribbon.repeat_last_clicked.connect(self.repeat_last_command)
         self.viewport.selection_context = self.ribbon.selection_context
         self.viewport.face_selection_changed.connect(self.ribbon.sync_context)
         self.inspector.tool_changed.connect(self.viewport.on_tool_changed)
@@ -490,6 +495,7 @@ class MainWindow(QMainWindow, ToolPromptsMixin, TextPromptsMixin, EmbossPromptMi
             if dlg is not None:
                 dlg.accept() if cmd == "tool_ok" else dlg.reject()
         elif cmd == "extrude":
+            self.ribbon.remember_command(cmd)
             self.prompt_extrude()
         elif cmd == "fix_sketch":
             self.on_fix_sketch()
@@ -1068,6 +1074,20 @@ class MainWindow(QMainWindow, ToolPromptsMixin, TextPromptsMixin, EmbossPromptMi
         body = self.doc.join_bodies(list(body_ids))
         if body is not None:
             self.status_label.setText(f"Joined {len(body_ids)} bodies into {body.name}.")
+
+    def show_command_search(self):
+        """S: type a command's name at the pointer (see ui/command_search.py)."""
+        from omacad.ui.command_search import CommandSearch
+        if getattr(self, "_command_search", None) is None:
+            self._command_search = CommandSearch(self)
+        self._command_search.open_at_pointer()
+
+    def repeat_last_command(self):
+        busy = self._busy_reason()
+        if busy:
+            self.status_label.setText(busy)
+        elif not self.ribbon.repeat_last():
+            self.status_label.setText("Repeat Last: no command has been used here yet.")
 
     def show_help(self):
         """Help & Commands (F1): every function with help text and a keyword search (see ui/help_dialog.py)."""

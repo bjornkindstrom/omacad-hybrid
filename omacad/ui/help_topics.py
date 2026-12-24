@@ -129,6 +129,19 @@ MORE = {
              "them all and is remembered. Drop shape gives holes that lie down a 45° roof, so they print without "
              "support (up is Z).",
              "screw bolt m2 m3 m4 m5 insert heat set threaded brass teardrop counterbore countersink clearance"),
+    "select_other": ("Rest the pointer on the model and press O: a list of every face, hole and body along the line of "
+                     "sight, nearest first. Pointing at a row lights it up in the model; click to select it.",
+                     "behind hidden through below under stacked list pick"),
+    "look_at": ("Press N with a flat face selected, or with the pointer on one. In a sketch it turns back to the plane.",
+                "normal to face view straight camera orient perpendicular"),
+    "isolate": ("Select a body (or a face or edge of it) and press Shift+I. The other bodies turn faint and clicks go "
+                "through them. Shift+I or Esc brings them back. Nothing in the model changes.",
+                "hide others solo focus transparent ghost show only"),
+    "command_search": ("Press S and type: fil, hole, pat … Enter runs the marked command, the arrow keys choose another. "
+                       "With nothing typed the last used commands come first, then those that take the selection.",
+                       "find command palette shortcut toolbox search"),
+    "repeat_last": ("Press the full stop key to start the last tool once more, for example Hole after Hole.",
+                    "again redo same period dot"),
     "select_similar": ("Click an edge or a face and choose Select Similar in the bar beside it: Same size, Parallel, Same "
                        "height or Whole pocket. The number shows how many it finds on that body. Then use Fillet, Chamfer "
                        "or Press Pull (Q) on all of them at once.", "select all same equal like magnet pocket holes"),
@@ -284,6 +297,14 @@ def topics() -> List[Topic]:
                     text = c.tip + (". " + more if more else "")
                     out.append(Topic(c.label, f"{tab} · {group}", text, c.shortcut, _where(cid, tab, group, dropdown),
                                      words, cid))
+    for menu, cids in (*commands.MENUS, ("Edit", commands.EDIT_MENU), ("View", commands.VIEW_MENU)):
+        for cid in _flat(cids):                  # what only a menu has
+            if cid is not None and cid not in seen:
+                seen.add(cid)
+                c = commands.get(cid)
+                more, words = MORE.get(cid, ("", ""))
+                out.append(Topic(c.label, f"{menu.upper()} MENU", c.tip + (". " + more if more else ""), c.shortcut,
+                                 f"{menu} menu", words, cid))
     extra_cids = {"settings"}
     out = [t for t in out if t.cid not in extra_cids] + EXTRA
     return sorted(out, key=lambda t: _GROUP_ORDER.index(t.group) if t.group in _GROUP_ORDER else len(_GROUP_ORDER))
