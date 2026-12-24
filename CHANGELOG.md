@@ -1,4 +1,9 @@
-# Hybrid-experiment — 0.9.9.80.294
+# Hybrid-experiment — 0.9.9.80.295
+
+## 0.9.9.80.295 - 2026-12-24
+
+### Changed
+- Internal clean-up: Box in a Row, Star Brackets and script groups have their own files. Nothing changes in use.
 
 ## 0.9.9.80.294 - 2026-12-24
 

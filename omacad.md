@@ -57,6 +57,8 @@ Användaren trycker **F10 / "Report problem"** (F9 hör till Omarchy) i appen. `
 | Modul | Ansvar |
 |---|---|
 | `omacad/model/document.py` | `Document`: bodies, sketches, timeline, parametrar, plan, snitt, canvases, **ångra/gör om** (`snapshot`/`restore`, `@undoable`), alla `add_*`/`edit_*` |
+| `omacad/model/box_row.py`, `star_brackets.py`, `script_group.py` | `Document`-mixins för objektgrupperna Box in a Row, Star Brackets och skript (skapa, läsa och ändra värden) |
+| `omacad/model/undo.py` | `@undoable` (ett ångrasteg per `Document`-metod) |
 | `omacad/model/timeline.py` | `Feature`-klasser (Box, Extrude, Revolve, Fillet, Pattern, Shell, Hole, Move, Split, DeleteBody, ImportMesh ...) och `Timeline.recompute` som bygger om allt från början |
 | `omacad/model/kernel.py` | `CadKernel`: bool-operationer, fillet/chamfer-verktyg (`edge_round_tool`, `circle_round_tool`, `loop_round_tool`), render-mesh |
 | `omacad/model/faces.py` | Kompatibilitetsfasad för yt-/kantanalys, referensmatchning och träfftester |
@@ -98,6 +100,12 @@ Bildguiderna är borttagna (Björns beslut). Hjälpen är `ui/help_dialog.py` (`
 Kör aldrig tester på den riktiga skärmen (Björns regel, `~/.claude/CLAUDE.md`): `QT_QPA_PLATFORM=offscreen` för tester utan GL, annars `xvfb-run -a env -u WAYLAND_DISPLAY QT_QPA_PLATFORM=xcb LIBGL_ALWAYS_SOFTWARE=1 .venv/bin/python -m pytest …`; skärmbilder via `viewport.grabFramebuffer()` med `QT_XCB_GL_INTEGRATION=xcb_egl PYOPENGL_PLATFORM=egl` (eller `glx`). Sätt `QSurfaceFormat` (3.3 Core, depth 24) före `QApplication`, rikta vyn med `align_to_plane` före musklick och anropa `mouseMoveEvent` direkt i stället för `QTest.mouseMove`. Ändra aldrig det riktiga temat i tester (peka `theme.COLORS_FILE` på en tema-fil). Modal dialog som blockerar: ersätt `prompt_dimension_value` med en lambda. Isolerad profil: `OMACAD_HYBRID_STATE_DIR`. Användarskript provas med `app.py --check-script <fil>` (skriver `<fil>.check.txt`).
 
 # Dagbok (senaste först)
+
+## `document.py` uppdelad — 2026-12-24 (0.9.9.80.295, Björn)
+
+- Grupperna Box in a Row, Star Brackets och skript flyttade oförändrade till `BoxRowMixin`, `StarBracketsMixin` och `ScriptGroupMixin`; `undoable` till `omacad/model/undo.py` så att mixinerna inte importerar `document.py` i cirkel. `document.py`: drygt 4 000 → 3 039 rader.
+- `box_row_outer_height`/`box_row_inner_height` och `undoable` går fortfarande att importera från `omacad.model.document`.
+- Kontroll: alla 202 metoder/funktioner jämförda som syntaxträd mot den gamla filen, golden utan skillnader.
 
 ## Servettring med namnspår: remsan infälld i väggen — 2026-12-24 (rapport 20261224-085235 och 20261224-085432)
 
