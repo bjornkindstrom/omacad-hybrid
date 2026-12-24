@@ -35,6 +35,7 @@ class BrowserTree(QWidget):
     export_body_stl = Signal(str)
     export_body_step = Signal(str)
     export_bodies_3mf = Signal(list)
+    export_sketch_dxf = Signal(str)
     edit_sketch_requested = Signal(str)
     edit_sketch_text_requested = Signal(str, str)     # sketch_id, entity_id
     split_body_requested = Signal(str, str)
@@ -1004,6 +1005,7 @@ class BrowserTree(QWidget):
             add("📄 Copy to Plane…", lambda: self.copy_sketch_to_plane_requested.emit(item_id))
             add("✏️ Edit Sketch", lambda: self.edit_sketch_requested.emit(item_id))
             add("📄 Duplicate", lambda: self.doc.duplicate_sketch(item_id))
+            add("📤 Export as DXF…", lambda: self.export_sketch_dxf.emit(item_id))
             sk = self.doc.sketches.get(item_id)
             if sk is not None:
                 from omacad.model.sketch import SketchText

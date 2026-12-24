@@ -133,7 +133,7 @@ class BoxDialog(FacePlacementMixin, SmartParamsMixin, BaseFeatureDialog):
             ("Bottom on origin", "bottom_center", "Centred in X and Y, from Z 0 up to the height"),
             ("Corner on origin", "corner", "X, Y and Z from 0 upwards"),
             ("Centred on origin", "center", "Centred in X, Y and Z"),
-            ("On a face…", "on_face", "On a face or plane you pick in the 3D view")))
+            ("On a face or plane…", "on_face", "On a face or plane you pick in the 3D view")))
         self.cmb_placement.currentIndexChanged.connect(self._on_placement_changed)
         form.addRow("Placement:", self.cmb_placement)
 
@@ -302,7 +302,7 @@ class CylinderDialog(FacePlacementMixin, SmartParamsMixin, BaseFeatureDialog):
         _add_placements(self.cmb_placement, (
             ("Bottom on origin", "bottom_center", "Centred in X and Y, from Z 0 up to the height"),
             ("Centred on origin", "center", "Centred in X, Y and Z (half the height below Z 0)"),
-            ("On a face…", "on_face", "On a face or plane you pick in the 3D view")))
+            ("On a face or plane…", "on_face", "On a face or plane you pick in the 3D view")))
         self.cmb_placement.currentIndexChanged.connect(self._on_placement_changed)
         form.addRow("Placement:", self.cmb_placement)
 
@@ -545,7 +545,7 @@ class SphereDialog(FacePlacementMixin, BaseFeatureDialog):
         _add_placements(self.cmb_placement, (
             ("Centred on origin", "center", "Centred in X, Y and Z"),
             ("Bottom on origin", "bottom_center", "Centred in X and Y, sitting on Z 0"),
-            ("On a face…", "on_face", "Sitting on a face or plane you pick in the 3D view")))
+            ("On a face or plane…", "on_face", "Sitting on a face or plane you pick in the 3D view")))
         self.cmb_placement.currentIndexChanged.connect(self._on_placement_changed)
         form.addRow("Placement:", self.cmb_placement)
 
@@ -796,7 +796,7 @@ class BoxInRowDialog(FacePlacementMixin, BaseFeatureDialog):
             ("Bottom on origin", "bottom_center", "Centred in X and Y, from Z 0 up to the height"),
             ("Corner on origin", "corner", "X, Y and Z from 0 upwards"),
             ("Centred on origin", "center", "Centred in X, Y and Z"),
-            ("On a face…", "on_face", "On a face or plane you pick in the 3D view")))
+            ("On a face or plane…", "on_face", "On a face or plane you pick in the 3D view")))
         self.cmb_placement.currentIndexChanged.connect(self._on_placement_changed)
         form.addRow("Placement:", self.cmb_placement)
 

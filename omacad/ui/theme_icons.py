@@ -64,7 +64,7 @@ EMOJI_TO_TOOL = {
     "🫙": "jar",
     "🐝": "honeycomb",
     "📥": "import",
-    "📊": "statistics",
+    "📊": "statistics", "🖨️": "print_check", "🍰": "open_slicer", "🎞️": "timeline_video",
     "↻": "rotate",
     "⁘": "pattern_sk",
     "┄": "construction_line",

@@ -72,7 +72,7 @@ from omacad.ui.theme import style
 from omacad.ui.ribbon import Ribbon
 from omacad.ui.viewport import Viewport3D
 from omacad.ui.browser import BrowserTree
-from omacad.ui import media_export
+from omacad.ui import media_export, print_tools
 from omacad.ui.timeline_bar import STEP_CHANGE_MIN_THICKNESS, TimelineBar
 from omacad.ui.side_panel import InspectorPanel
 
@@ -237,6 +237,9 @@ class MainWindow(QMainWindow, ToolPromptsMixin, TextPromptsMixin, EmbossPromptMi
         self.viewport.profile_picked.connect(self.ribbon.sync_context)
         self.ribbon.delete_clicked.connect(self.on_delete_selected)
         self.ribbon.inspect_clicked.connect(self.on_inspect)
+        self.ribbon.print_check_clicked.connect(lambda: print_tools.run_check(self))
+        self.ribbon.open_slicer_clicked.connect(lambda: print_tools.open_in_slicer(self))
+        self.browser.export_sketch_dxf.connect(lambda sid: print_tools.export_sketch_dxf(self, sid))
         self.ribbon.export_media_clicked.connect(lambda kind: media_export.run(self, kind))
         self.ribbon.settings_clicked.connect(self.on_open_settings)
         self.ribbon.script_command.connect(self.on_script_command)

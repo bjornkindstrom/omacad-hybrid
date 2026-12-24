@@ -652,9 +652,12 @@ class RenderGLMixin:
         GL.glUseProgram(0)
         return True
 
+    replay_bodies = None             # {id: Body} drawn instead of the document's while Timeline Video records
+
     DISPLAY_STYLES = {               # style -> (solids drawn, edges drawn)
         "shaded_edges": ("shaded", True), "shaded": ("shaded", False),
         "wireframe": ("none", True), "hidden_line": ("paper", True),
+        "xray": ("clear", True),
     }
 
     @property
@@ -663,12 +666,13 @@ class RenderGLMixin:
 
     @display_style.setter
     def display_style(self, style: str) -> None:
-        """Shaded with edges, shaded, wireframe (every edge, see-through) or hidden line (edges, hidden ones gone)."""
+        """Shaded with edges, shaded, x-ray (see-through surfaces and every edge),
+        wireframe (edges only) or hidden line (edges, hidden ones gone)."""
         if style not in self.DISPLAY_STYLES:
             raise ValueError(f"unknown display style {style!r}")
         self._display_style = style
         solids, edges = self.DISPLAY_STYLES[style]
-        self.wireframe_only = solids != "shaded"
+        self.wireframe_only = solids not in ("shaded", "clear")
         self.show_edges = edges
         self.update()
 
@@ -700,7 +704,7 @@ class RenderGLMixin:
         if gpu_cache is not None:
             clear_all = getattr(self, "_clear_gpu_cache", False)
             self._clear_gpu_cache = False
-            live_bids = set() if clear_all else set(self.doc.bodies.keys())
+            live_bids = set() if clear_all else {*self.doc.bodies, *(self.replay_bodies or ())}
             for k in list(gpu_cache.keys()):
                 if k[0] not in live_bids:
                     self._delete_gpu_cache_entry(gpu_cache.pop(k))
@@ -708,7 +712,8 @@ class RenderGLMixin:
         tangent = bool(get_settings().get("show_tangent_edges", True))
 
         # construction bodies last: see-through helpers drawn over what is solid
-        for body in sorted(self.doc.bodies.values(), key=lambda b: b.construction or b.body_id in self.cut_tool_ids):
+        bodies = self.doc.bodies if self.replay_bodies is None else self.replay_bodies
+        for body in sorted(bodies.values(), key=lambda b: b.construction or b.body_id in self.cut_tool_ids):
             if not body.visible or not body.render_mesh:
                 continue
             cutting = body.body_id in self.cut_tool_ids
@@ -716,7 +721,9 @@ class RenderGLMixin:
 
             mesh = body.render_mesh
             override = getattr(self, "display_override", None)
-            if self.section is not None and body.body_id in self.section["meshes"]:
+            if self.replay_bodies is not None:
+                pass                                         # Timeline Video: the bodies as an earlier step left them
+            elif self.section is not None and body.body_id in self.section["meshes"]:
                 mesh = self.section["meshes"][body.body_id]   # the part left after the cut (of a tool's result too)
             elif override and body.body_id in override:
                 mesh = override[body.body_id]   # a tool shows its finished result in place of the body (Fillet)
@@ -814,6 +821,10 @@ class RenderGLMixin:
                     grey = 0.55 * (body.color[0] + body.color[1] + body.color[2]) / 3.0
                     mix = [0.5 * c + 0.5 * grey for c in body.color[:3]]   # duller than a real body
                     GL.glUniform4f(loc_col, mix[0], mix[1], mix[2], 0.3)
+                elif self.display_style == "xray":
+                    GL.glDepthMask(GL.GL_FALSE)    # what is behind or inside shows through
+                    rgb = self.selected_body_rgb(body.color) if is_selected else body.color[:3]
+                    GL.glUniform4f(loc_col, *rgb, 0.45 if is_selected else 0.28)
                 elif is_selected:
                     GL.glUniform4f(loc_col, *self.selected_body_rgb(body.color), 1.0)
                 else:

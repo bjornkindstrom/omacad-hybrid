@@ -43,6 +43,18 @@ MORE = {
                       "ai agent claude chatgpt gemini write script generate macro picture image screenshot"),
     "open_scripts_folder": ("Opens the folder your scripts live in, to add, rename or delete them.",
                             "script folder directory files"),
+    "timeline_video": ("Export > Timeline Video plays the design from the first step to the last. Choose how long each step "
+                       "stays, the camera distance, and whether the model turns meanwhile. Steps that change no body "
+                       "(sketches, planes) are skipped. MP4, WebM or GIF; needs ffmpeg.",
+                       "video movie animation history steps build replay timelapse gif mp4 webm"),
+    "print_check": ("Looks at the selected bodies (or all visible ones) as they stand in the model and lists steep "
+                    "overhangs (orange), walls thinner than the limit (purple), bodies that run into each other (red), "
+                    "loose pieces, and bodies too large for the printer. Click a finding to see only that one. The "
+                    "limits and the printer's size are remembered. Nothing in the model changes.",
+                    "print 3d printing overhang support thin wall thickness interference collision bridge printer bed"),
+    "open_slicer": ("Opens the selected bodies, or all visible ones, straight in Bambu Studio, OrcaSlicer or PrusaSlicer "
+                    "as 3MF: exact curves, names, colours and attached parts come along. With several slicers installed "
+                    "you choose one.", "slicer bambu orca prusa 3mf print send"),
     "screenshot": ("Export > Screenshot saves the model alone, cropped with a small margin, from the view as it is: no "
                    "grid, axes, sketches or ViewCube, no selection colour. A section shows its cut face.",
                    "picture image png jpg jpeg save render snapshot"),

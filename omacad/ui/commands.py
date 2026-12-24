@@ -98,6 +98,8 @@ _ALL = [
        signal="section_clicked"),
     _c("statistics", "Document Statistics", "📊", "How many bodies, sketches and steps the design has",
        signal="inspect_clicked"),
+    _c("print_check", "Print Check", "🖨️", "Find what can go wrong in a 3D print: steep overhangs, thin walls, loose "
+       "pieces, bodies in each other, too large for the printer", signal="print_check_clicked"),
     # --- SOLID: EXPORT -------------------------------------------------------------------------------------------
     _c("screenshot", "Screenshot", "📸", "Save a picture of the model as it is shown (PNG or JPEG), without grid, "
        "axes, sketches or ViewCube", signal="export_media_clicked", arg="screenshot"),
@@ -105,6 +107,10 @@ _ALL = [
        signal="export_media_clicked", arg="copy"),
     _c("turntable", "Rotating Video", "🎬", "A video (MP4, WebM or GIF) of the model turning once around, from the "
        "current view", signal="export_media_clicked", arg="video"),
+    _c("timeline_video", "Timeline Video", "🎞️", "A video (MP4, WebM or GIF) of the model being built, step by step, "
+       "standing still or turning", signal="export_media_clicked", arg="timeline"),
+    _c("open_slicer", "Open in Slicer", "🍰", "Open the selected bodies (or all visible) in Bambu Studio, OrcaSlicer or "
+       "PrusaSlicer, without saving a file first", signal="open_slicer_clicked"),
     # --- SOLID: SCRIPTS ------------------------------------------------------------------------------------------
     _c("scripts", "Scripts", "📜", "Run your own scripts from the scripts folder (each asks for its values in a panel)",
        "Shift+S", "script_command", "run"),
@@ -194,11 +200,12 @@ SHELL_SURFACE = ("shell", "Shell", "🐚", "Shell, Offset Face, Surface Texture,
                  ["shell", "offset_face", "surface_texture", "emboss"])
 MODIFY_BODY = ("modify_body", "Body", "🧊", "Combine, Split Body, Move, Joint, Delete",
                ["combine", "split_body", "move", "joint", "delete"])
-INSPECT = ("inspect", "Inspect", "📏", "Measure, Section View, Document Statistics", ["measure", "section", "statistics"])
+INSPECT = ("inspect", "Inspect", "📏", "Measure, Section View, Print Check, Document Statistics",
+           ["measure", "section", "print_check", "statistics"])
 SCRIPTS_GROUP = ("scripts", "Scripts", "📜", "Run Scripts, New Script with AI, Open Scripts Folder",
                  ["scripts", "new_script_ai", "open_scripts_folder"])
-EXPORT = ("export", "Export", "📤", "Screenshot, Copy Image, Rotating Video of the model as it is shown",
-          ["screenshot", "copy_image", "turntable"])
+EXPORT = ("export", "Export", "📤", "Open in Slicer; Screenshot, Copy Image, Rotating Video of the model as it is shown; Timeline Video",
+          ["open_slicer", "screenshot", "copy_image", "turntable", "timeline_video"])
 PATTERNS = ["pattern_linear", "pattern_circular", "mirror", "pattern_fill"]   # the Pattern button's arrow
 
 # Split-buttons in SOLID (primary command on click, variants in dropdown arrow)
@@ -250,7 +257,7 @@ MENUS: List[Tuple[str, list]] = [
     ("Modify", ["fillet", "chamfer", "shell", "surface_texture", "offset_face", None, "combine", "cut_thread", "split_body", "move", "joint", None,
                 "parameters", "delete"]),
     ("Assemble", ["joint"]),
-    ("Inspect", ["measure", "section", "statistics"]),
+    ("Inspect", ["measure", "section", "print_check", "statistics"]),
     ("Scripts", ["scripts", "new_script_ai", None, "open_scripts_folder"]),
 ]
 

@@ -52,6 +52,10 @@ class MenuSetupMixin:
 
         menu_file.addSeparator()
 
+        act_slicer = QAction("Open in Slicer", self)
+        act_slicer.triggered.connect(lambda: self.ribbon._emit_command("open_slicer"))
+        menu_file.addAction(act_slicer)
+
         act_export_stl = QAction("Export All as STL…", self)
         act_export_stl.triggered.connect(self.on_export_all_stl)
         menu_file.addAction(act_export_stl)
@@ -136,7 +140,7 @@ class MenuSetupMixin:
         group = QActionGroup(menu_style)
         self._style_actions = {}
         for look, label in (("shaded_edges", "Shaded with Edges"), ("shaded", "Shaded"),
-                            ("wireframe", "Wireframe"), ("hidden_line", "Hidden Line")):
+                            ("xray", "X-Ray"), ("wireframe", "Wireframe"), ("hidden_line", "Hidden Line")):
             act = menu_style.addAction(label)
             act.setCheckable(True)
             act.setChecked(look == self.viewport.display_style)
@@ -182,7 +186,7 @@ class MenuSetupMixin:
 
         # Icons for the other menu entries (the commands have theirs); drawn from emoji at a size the menu font can't give
         icons = {
-            "New Design": "📄", "Open Project": "📂", "Save Project As": "💾", "Save Project": "💾", "Export All as STL": "📤",
+            "New Design": "📄", "Open Project": "📂", "Save Project As": "💾", "Save Project": "💾", "Export All as STL": "📤", "Open in Slicer": "🍰",
             "Export All as STEP": "📤", "Export Selected as 3MF": "📤", "Import Mesh (3MF / GLB)": "📥", "Import 3MF": "📥", "Exit": "🚪", "Undo": "↩️", "Redo": "↪️", "Fit View": "🔲",
             "Toggle Ground Grid": "📐", "Toggle Feature Edges": "🔳", "About": "ℹ️", "Settings": "⚙️",
         }

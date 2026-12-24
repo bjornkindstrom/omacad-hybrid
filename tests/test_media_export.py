@@ -59,8 +59,8 @@ def _probe(path):
 def test_export_button_holds_screenshot_copy_and_video():
     title, items = commands.SOLID_GROUPS[-1]
     assert title == "EXPORT" and items == [commands.EXPORT]
-    assert commands.EXPORT[4] == ["screenshot", "copy_image", "turntable"]
-    assert [commands.get(c).arg for c in commands.EXPORT[4]] == ["screenshot", "copy", "video"]
+    assert commands.EXPORT[4] == ["open_slicer", "screenshot", "copy_image", "turntable", "timeline_video"]
+    assert [commands.get(c).arg for c in commands.EXPORT[4][1:]] == ["screenshot", "copy", "video", "timeline"]
 
 
 @pytest.mark.skipif(not shutil.which("ffmpeg"), reason="needs ffmpeg")

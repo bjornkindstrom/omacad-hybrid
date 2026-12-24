@@ -52,6 +52,9 @@ DEFAULT_SETTINGS: Dict[str, Any] = {
     "camera_animation": True,
     "ui_animations": True,           # tool panels glide in, ribbon buttons fade on hover
     "display_style": "shaded_edges",
+    "print_check": None,                # limits last used in Inspect > Print Check; None = the standard ones
+    "timeline_video": None,             # speed and turning last used in Export > Timeline Video
+    "slicer": None,                     # the slicer last chosen in Open in Slicer
     "ground_shadow": True,              # a soft contact shadow under a model resting on the ground    # shaded_edges, shaded, wireframe, hidden_line (View > Display Style)           # view presets, Fit and Find glide to the new view instead of jumping
     "show_tangent_edges": True,        # draw a line where a flat face runs smoothly into a curved one (like Fusion)                   # perspective field of view in degrees; lower = flatter, less distortion
     "share_scripts": True,              # upload new/changed own scripts to the requests repository (scripts/)

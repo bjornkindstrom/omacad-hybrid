@@ -82,6 +82,8 @@ Användaren trycker **F10 / "Report problem"** (F9 hör till Omarchy) i appen. `
 | `omacad/ui/controllers/file_session.py`, `menu_setup.py` | Fil-/sessionsflöden och uppbyggnad av huvudmenyn |
 | `omacad/ui/theme.py`, `theme_icons.py`, `theme_styles.py` | Tema-state och Qt-styling, ikonrendering respektive återanvändbara QSS-strängar |
 | `omacad/scripting/groups.py`, `omacad/ui/script_groups.py` | Skriptpanelens inställningsknappar: layout (skriptets `GROUPS` + användarens) och redigeraren |
+| `omacad/model/print_check.py`, `omacad/slicers.py`, `omacad/ui/print_tools.py`, `omacad/io/dxf.py` | Utskriftskontroll, öppna i slicer, DXF av skiss |
+| `omacad/ui/media_export.py`, `omacad/ui/timeline_video.py` | Bild, roterande video och video av tidslinjen |
 | `omacad/feedback.py`, `applog.py` | Problemrapporter och loggen som följer med dem |
 | `tests/` | pytest: exakta volymer, ångra, offset, rapporter |
 
@@ -100,6 +102,16 @@ Bildguiderna är borttagna (Björns beslut). Hjälpen är `ui/help_dialog.py` (`
 Kör aldrig tester på den riktiga skärmen (Björns regel, `~/.claude/CLAUDE.md`): `QT_QPA_PLATFORM=offscreen` för tester utan GL, annars `xvfb-run -a env -u WAYLAND_DISPLAY QT_QPA_PLATFORM=xcb LIBGL_ALWAYS_SOFTWARE=1 .venv/bin/python -m pytest …`; skärmbilder via `viewport.grabFramebuffer()` med `QT_XCB_GL_INTEGRATION=xcb_egl PYOPENGL_PLATFORM=egl` (eller `glx`). Sätt `QSurfaceFormat` (3.3 Core, depth 24) före `QApplication`, rikta vyn med `align_to_plane` före musklick och anropa `mouseMoveEvent` direkt i stället för `QTest.mouseMove`. Ändra aldrig det riktiga temat i tester (peka `theme.COLORS_FILE` på en tema-fil). Modal dialog som blockerar: ersätt `prompt_dimension_value` med en lambda. Isolerad profil: `OMACAD_HYBRID_STATE_DIR`. Användarskript provas med `app.py --check-script <fil>` (skriver `<fil>.check.txt`).
 
 # Dagbok (senaste först)
+
+## Print Check, Open in Slicer, Timeline Video, X-Ray, DXF och CI-hängningen — 2026-12-24 (0.9.9.80.296, Björn)
+
+- Björn bad om populära funktioner från nya CAD-program. Källor: Shapr3D 2026 (Slicer export, X-Ray), OwlCAD (print checks, DXF). Fusions "Find Under Constrained" fanns redan (*Find movable elements…*).
+- **CI-hängningen** (körning 51549383691): `test_current_view_icon_follows_camera` behöver GL, men kördes offscreen. `capture_icon` misslyckades och `QMessageBox.warning` väntade för evigt. Testet körs nu i CI:s xvfb-steg, jobbet har `timeout-minutes: 45`, och `conftest.no_unanswered_message_box` gör en oväntad `QMessageBox.warning/critical/information/question` till ett testfel. Ett nytt test som behöver GL: hoppa över offscreen eller lägg det i xvfb-steget.
+- `model/print_check.py`: ren modellkod (`check_bodies` → `Issue`). Väggtjocklek = `Manifold.ray_cast` inåt från punkter på varje triangel; bara ytor inom ca 11° från parallella räknas som vägg (`OPPOSITE`), annars flaggas kilar och faser. Ett slutet hålrum är en del med negativ volym i `decompose()`, ingen lös bit. Varje kropp bedöms stående på sin egen lägsta punkt.
+- `slicers.py`: på Linux går användarens `.desktop`-fil före programmet i PATH (Björns Bambu Studio behöver sina miljövariabler). 3MF-filen skrivs i `.state/data/slicer/`.
+- `ui/timeline_video.py` ritar ur `doc.step_states` via `viewport.replay_bodies`; dokumentet och markören rörs inte. Nyss tillagda steg saknar tillstånd, då körs `recompute` först (som i `feature_edit`).
+- Parallella `xvfb-run -a` kan få samma skärm och dela urklipp: ge varje körning ett eget nummer (`-n 111`).
+- Tester: `test_print_check.py`, `test_slicers.py`, `test_dxf.py`, `test_print_tools_ui.py`, `test_timeline_video.py`.
 
 ## `document.py` uppdelad — 2026-12-24 (0.9.9.80.295, Björn)
 

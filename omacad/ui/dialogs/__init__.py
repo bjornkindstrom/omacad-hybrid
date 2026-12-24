@@ -24,6 +24,7 @@ from omacad.ui.dialogs.primitives_dlg import (
     PrismDialog,
     SphereDialog,
 )
+from omacad.ui.dialogs.print_check_dlg import PrintCheckDialog
 from omacad.ui.dialogs.section_dlg import (
     SectionDialog,
 )

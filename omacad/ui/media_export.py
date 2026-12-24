@@ -95,7 +95,11 @@ def frame_for_turn(viewport, fill: float) -> None:
     """Aim at the middle of the visible bodies and zoom so their bounding sphere fills `fill` of the view's shorter
     side: the model then turns in place and stays whole in the picture all the way round (same zoom calibration
     as `frame_face`)."""
-    boxes = [b.manifold.bounding_box() for b in viewport.doc.bodies.values() if b.visible and not b.manifold.is_empty()]
+    frame_boxes(viewport, fill, [b.manifold.bounding_box() for b in viewport.doc.bodies.values()
+                                 if b.visible and not b.manifold.is_empty()])
+
+
+def frame_boxes(viewport, fill: float, boxes) -> None:
     if not boxes:
         return
     lo = np.min([box[:3] for box in boxes], axis=0)
@@ -135,15 +139,24 @@ def ffmpeg_command(path: str, width: int, height: int, fps: int) -> list:
                      path]
 
 
+def video_fps(path: str) -> int:
+    return FPS.get(Path(path).suffix.lower(), 30)
+
+
 def write_turntable(viewport, path: str, progress=None, fill=None) -> bool:
     """Record one turn to `path` (.mp4, .webm or .gif), framed by `fill` (see DISTANCES; None = the view as it is).
-    `progress(done, total)` may return False to cancel; the
+    `progress` and the result: see `write_video`."""
+    count = int(round(TURN_SECONDS * video_fps(path)))
+    return write_video(turntable_frames(viewport, count, fill), count, path, progress)
+
+
+def write_video(frames, count: int, path: str, progress=None) -> bool:
+    """The `count` images of the generator `frames` to `path`. `progress(done, total)` may return False to cancel; the
     unfinished file is then removed and False returned. RuntimeError when ffmpeg is missing or fails."""
     if not shutil.which("ffmpeg"):
+        frames.close()
         raise RuntimeError("ffmpeg was not found. Install it (for example: sudo pacman -S ffmpeg) to export videos.")
-    fps = FPS.get(Path(path).suffix.lower(), 30)
-    count = int(round(TURN_SECONDS * fps))
-    frames = turntable_frames(viewport, count, fill)
+    fps = video_fps(path)
     proc, cancelled = None, False
     try:
         for done, image in enumerate(frames, 1):
@@ -210,9 +223,8 @@ def _base_name(window) -> str:
 
 
 def run(window, kind: str):
-    """Export > Screenshot ("screenshot"), Copy Image ("copy") or Rotating Video ("video")."""
-    from PySide6.QtWidgets import QApplication, QMessageBox, QProgressDialog
-    from PySide6.QtCore import Qt
+    """Export > Screenshot ("screenshot"), Copy Image ("copy"), Rotating Video ("video") or Timeline Video ("timeline")."""
+    from PySide6.QtWidgets import QApplication, QMessageBox
     viewport = window.viewport
     if not any(b.visible for b in window.doc.bodies.values()):
         window.status_label.setText("Export: there is no visible body to show.")
@@ -233,14 +245,29 @@ def run(window, kind: str):
             else:
                 QMessageBox.warning(window, "Screenshot", f"Could not save the picture to:\n{path}")
         return
+    if kind == "timeline":
+        from omacad.ui import timeline_video
+        timeline_video.run(window)
+        return
     distance = _ask_distance(window)
     if distance is None:
         return
     path = _save_path(window, "Save Rotating Video", VIDEO_FILTERS, _base_name(window) + ".mp4")
     if not path:
         return
-    dialog = QProgressDialog("Recording the model turning…", "Cancel", 0, 100, window)
-    dialog.setWindowTitle("Rotating Video")
+
+    def record(progress):
+        with exact_view(window):
+            return write_turntable(viewport, path, progress, DISTANCES[distance])
+    record_with_progress(window, "Rotating Video", "Recording the model turning…", path, record)
+
+
+def record_with_progress(window, title: str, label: str, path: str, record) -> None:
+    """Runs `record(progress)` (True = written, False = cancelled) behind a progress dialog and says how it went."""
+    from PySide6.QtWidgets import QApplication, QMessageBox, QProgressDialog
+    from PySide6.QtCore import Qt
+    dialog = QProgressDialog(label, "Cancel", 0, 100, window)
+    dialog.setWindowTitle(title)
     dialog.setWindowModality(Qt.WindowModality.WindowModal)
     dialog.setMinimumDuration(0)
 
@@ -251,11 +278,10 @@ def run(window, kind: str):
         return not dialog.wasCanceled()
 
     try:
-        with exact_view(window):
-            finished = write_turntable(viewport, path, progress, DISTANCES[distance])
+        finished = record(progress)
     except RuntimeError as e:
         dialog.close()
-        QMessageBox.warning(window, "Rotating Video", str(e))
+        QMessageBox.warning(window, title, str(e))
         return
     dialog.close()
-    window.status_label.setText(f"Rotating video saved to {path}" if finished else "Rotating video cancelled.")
+    window.status_label.setText(f"{title.capitalize()} saved to {path}" if finished else f"{title.capitalize()} cancelled.")

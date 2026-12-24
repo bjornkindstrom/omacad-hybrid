@@ -1,4 +1,19 @@
-# Hybrid-experiment — 0.9.9.80.295
+# Hybrid-experiment — 0.9.9.80.296
+
+## 0.9.9.80.296 - 2026-12-24
+
+### Added
+- **Print Check** (Inspect): finds what can go wrong in a 3D print before you slice. Steep overhangs, walls thinner than the limit, bodies that run into each other, loose pieces and bodies too large for the printer are listed, and marked in colour in the view. Click a finding to see only that one. The limits and the printer's size are remembered.
+- **Open in Slicer** (Export and File): opens the selected bodies, or all visible ones, straight in Bambu Studio, OrcaSlicer or PrusaSlicer.
+- **Timeline Video** (Export, request #145): a video of the design being built step by step, with a choice of speed, camera distance and whether the model turns meanwhile.
+- **X-Ray** (View > Display Style): see-through surfaces with every edge, to look inside a model.
+- **Export as DXF…** (right-click a sketch in the browser): for laser cutters and other CAD programs. Lines, circles and arcs stay exact.
+
+### Changed
+- The placement choice in the primitive panels says "On a face or plane…" (request #235).
+
+### Fixed
+- The automatic tests stood still for hours on a message box nobody could answer, so no new Windows version was built.
 
 ## 0.9.9.80.295 - 2026-12-24
 

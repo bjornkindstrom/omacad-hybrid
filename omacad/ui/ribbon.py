@@ -166,6 +166,8 @@ class Ribbon(QWidget):
     import_svg_clicked = Signal()
     import_3mf_clicked = Signal()
     inspect_clicked = Signal()
+    print_check_clicked = Signal()
+    open_slicer_clicked = Signal()
     export_media_clicked = Signal(str)    # "screenshot", "copy" or "video"
     settings_clicked = Signal()
     script_command = Signal(str)          # "run" (Scripts…), "ai" (New Script with AI…) or "folder"

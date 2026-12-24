@@ -770,7 +770,8 @@ class Viewport3D(DimensionOverlayMixin, ViewportEventsMixin, MeasureMixin, Conte
             self.render_backdrop()
         if self.capture_model_only:      # Export: the bodies alone (media_export.model_only), cut face included
             self.render_bodies(mvp)
-            self.render_section_cap(mvp)
+            if self.replay_bodies is None:
+                self.render_section_cap(mvp)
             return
 
         # 1. Draw 3D Ground Grid
