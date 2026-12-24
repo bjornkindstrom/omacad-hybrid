@@ -12,6 +12,7 @@ jobs:
   test:
     name: Tests (modelling, undo, files)
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -36,12 +37,12 @@ jobs:
           QT_QPA_PLATFORM: xcb
           LIBGL_ALWAYS_SOFTWARE: "1"
           OMACAD_VIEWPORT_BACKEND: rust
-        run: xvfb-run -a python -m pytest tests/test_script_manage.py::test_render_script_images_for_own_scripts -q -s
+        run: timeout 600 xvfb-run -a python -m pytest tests/test_script_manage.py::test_render_script_images_for_own_scripts tests/test_script_manage.py::test_current_view_icon_follows_camera -q -s
       - name: Run tests
         env:
           QT_QPA_PLATFORM: offscreen
           OMACAD_VIEWPORT_BACKEND: rust
-        run: python -m pytest tests -q -n auto --dist loadfile -o faulthandler_timeout=300 -k "not test_render_script_images_for_own_scripts"
+        run: python -m pytest tests -q -n auto --dist loadfile -o faulthandler_timeout=300 -k "not test_render_script_images_for_own_scripts and not test_current_view_icon_follows_camera"
 
   build:
     name: Build Omacad.exe (Windows Standalone)

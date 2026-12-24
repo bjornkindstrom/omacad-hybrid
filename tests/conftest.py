@@ -45,6 +45,28 @@ def never_ask_to_save():
     FileSessionMixin._ask_save_changes = original
 
 
+@pytest.fixture(autouse=True)
+def no_unanswered_message_box(monkeypatch):
+    """A message box nobody expected would wait forever for a click (it hung CI for hours): fail with its text instead.
+    Tests that expect a box patch the same functions themselves, which wins over this."""
+    try:
+        from PySide6.QtWidgets import QMessageBox
+    except Exception:
+        yield
+        return
+    opened = []
+
+    def refuse(kind):
+        def box(parent=None, title="", text="", *args, **kwargs):
+            opened.append(f"{kind}: {title}: {text}")
+            return QMessageBox.StandardButton.NoButton
+        return staticmethod(box)
+    for kind in ("warning", "critical", "information", "question"):
+        monkeypatch.setattr(QMessageBox, kind, refuse(kind))
+    yield
+    assert not opened, f"unexpected message box: {opened}"
+
+
 def pytest_sessionfinish(session, exitstatus):
     """Close every window the tests left open while Qt is still fully alive: Python tearing down live widgets at
     interpreter exit can segfault after all tests have passed (seen in CI)."""
