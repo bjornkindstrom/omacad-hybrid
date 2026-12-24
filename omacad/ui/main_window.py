@@ -232,7 +232,13 @@ class MainWindow(QMainWindow, ToolPromptsMixin, TextPromptsMixin, EmbossPromptMi
         self.ribbon.canvas_clicked.connect(self.prompt_insert_canvas)
         self.ribbon.import_svg_clicked.connect(self.on_import_svg)
         self.ribbon.import_3mf_clicked.connect(self.on_import_3mf)
-        self.ribbon.selected_edge_count = lambda: len(self.viewport.selected_edges) if self.viewport.edge_pick_mode else 0
+        self.ribbon.selected_edge_count = lambda: (
+            len(self.viewport.selected_edges) if self.viewport.edge_pick_mode or not self._active_tool_title() else 0)
+        self.ribbon.selected_face_kind = self._selected_face_kind
+        self.ribbon.press_pull_clicked.connect(self.prompt_press_pull)
+        self.viewport.selection_context = self.ribbon.selection_context
+        self.viewport.face_selection_changed.connect(self.ribbon.sync_context)
+        self.inspector.tool_changed.connect(self.viewport.on_tool_changed)
         self.viewport.edges_selection_changed.connect(self.ribbon.sync_context)
         self.viewport.profile_picked.connect(self.ribbon.sync_context)
         self.ribbon.delete_clicked.connect(self.on_delete_selected)
@@ -447,6 +453,12 @@ class MainWindow(QMainWindow, ToolPromptsMixin, TextPromptsMixin, EmbossPromptMi
         from PySide6.QtGui import QKeyEvent
         from PySide6.QtCore import QEvent
         self.viewport.keyPressEvent(QKeyEvent(QEvent.Type.KeyPress, Qt.Key.Key_Escape, Qt.KeyboardModifier.NoModifier))
+
+    def _selected_face_kind(self) -> str:
+        faces = self.viewport.selected_faces
+        if not faces:
+            return ""
+        return "face" if all(hasattr(face, "normal") for _, face in faces) else "curved_face"
 
     def _active_tool_title(self):
         dlg = self.inspector.current_tool_dlg

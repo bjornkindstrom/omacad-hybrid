@@ -1,4 +1,20 @@
-# Hybrid-experiment — 0.9.9.80.299
+# Hybrid-experiment — 0.9.9.80.300
+
+## 0.9.9.80.300 - 2026-12-24
+
+### Added
+- **Zoom towards the pointer, orbit about the point under it**: what the pointer is on stays put on screen, and a small ring marks the point while turning. Beside the model the view turns about its centre as before. Switch: Settings > View > Navigation.
+- **A bar beside what you click**: a face, edge, profile or body shows the few tools that take it, the likeliest with its name. It follows the model, hides while the view turns and goes away with Esc. Switch: Settings > View > Navigation.
+- **Press Pull (Q)**: extrudes a profile, moves a face or the wall of a hole or pin, rounds edges. With nothing selected it takes what the pointer rests on, or waits for the next click.
+- **Edges can be selected without a tool**: click within 4 pixels of one, Shift+click adds, double-click takes the outline. Fillet and Chamfer start with them.
+
+### Changed
+- Hole starts on the face that is selected.
+- The ribbon also marks the tools that fit a selected face.
+
+### Fixed
+- Zooming in could stop short of a surface that lay far behind the centre of the view.
+- A selected face stayed lit where it used to be after the body had changed.
 
 ## 0.9.9.80.299 - 2026-12-24
 

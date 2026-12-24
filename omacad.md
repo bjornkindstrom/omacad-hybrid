@@ -103,6 +103,13 @@ Kör aldrig tester på den riktiga skärmen (Björns regel, `~/.claude/CLAUDE.md
 
 # Dagbok (senaste först)
 
+## Zoom mot markören, åtgärdsrad och Press Pull (0.9.9.80.300, 2026-12-24)
+
+- `viewport/navigation_mixin.py`: `zoom_at` flyttar först vyns djup till punkten under markören (bilden är densamma), annars tar zoomen stopp vid `MIN_DISTANCE` framför en yta långt bort. `begin_orbit`/`orbit_by` räknar från läget när draget började, så inget glider iväg.
+- `viewport/solid_selection_mixin.py`: vad ett klick utan verktyg väljer (`idle_pick`). Hovringen använder samma funktion. Kanten vinner bara inom 4 px; 8 px störde ythovringen (0.9.9.80.155).
+- `ui/context_bar.py` är gemensam bas för skissens rad och `solid_context_bar.py`. Knapparna står i `commands.SELECTION_BAR`: lägg bara dit verktyg som verkligen tar emot det valda.
+- `inspector.tool_changed` talar om när en verktygspanel öppnas eller stängs.
+
 ## Tydligare skissläge (0.9.9.80.299, 2026-12-24)
 
 - `model/sketch_relations.py`: relationerna en snäppning ger (ORIGIN, ON_U_AXIS, ON_V_AXIS, CENTERED är nya typer) och vilka relationer som passar ett urval (`selection_relations`, `fitting_relations`). Menyn, raden vid markeringen och tangenterna frågar alla där.

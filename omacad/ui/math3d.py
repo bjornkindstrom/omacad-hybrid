@@ -83,6 +83,19 @@ def orbit_step(azimuth: float, elevation: float, dx: float, dy: float) -> Tuple[
     return az, el
 
 
+def zoom_target(target, point, scale: float) -> np.ndarray:
+    """The orbit target after the distance is multiplied by `scale`, so that `point` stays where it is on screen."""
+    target, point = np.asarray(target, dtype=np.float64), np.asarray(point, dtype=np.float64)
+    return point + (target - point) * scale
+
+
+def orbit_target(pivot, in_view, azimuth: float, elevation: float) -> np.ndarray:
+    """The orbit target that keeps `pivot` still on screen at new angles; `in_view` is pivot - target in the camera's
+    axes, taken when the drag began (so nothing drifts however long one drags)."""
+    turn = orbit_view(np.zeros(3), 1.0, azimuth, elevation)[:3, :3].astype(np.float64)
+    return np.asarray(pivot, dtype=np.float64) - turn.T @ np.asarray(in_view, dtype=np.float64)
+
+
 def look_at(eye: np.ndarray, target: np.ndarray, up: np.ndarray) -> np.ndarray:
     """Create a 4x4 View matrix."""
     eye = np.asarray(eye, dtype=np.float32)

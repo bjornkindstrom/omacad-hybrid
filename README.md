@@ -1,5 +1,7 @@
 # Omacad Hybrid — Python/Qt + Rust i viewporten
 
+**Smidigare 3D-läge** (0.9.9.80.300): hjulet zoomar mot markören och vyn roterar kring punkten under den. En klickad yta, kant, profil eller kropp får en rad med passande verktyg intill sig, och `Q` (Press Pull) drar i det som är valt. Kanter går att välja utan öppet verktyg.
+
 **Tydligare skissläge** (0.9.9.80.299): det en snäppning visar hålls fast, även vid origo och axlarna. En rad vid markeringen visar bara relationer som passar, Auto Constrain föreslår resten, Shift låser riktningen och pilar visar vad som kan röra sig.
 
 **Skissläge** (0.9.9.80.261): bågens förhandsvisning och placering använder samma vinkel; ogiltiga värden behåller ritningen för korrigering. Föregående/Nästa hittar öppna ändar. [Granskning och jämförelse med andra CAD-appar](docs/SKETCH_REVIEW.md).

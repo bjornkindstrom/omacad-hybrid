@@ -47,11 +47,14 @@ from omacad.ui.dyn_input import DynInput
 from omacad.ui.smart_circle import SmartCircle
 from omacad.ui.sketch_palette import SketchPalette
 from omacad.ui.sketch_context_bar import SketchContextBar
+from omacad.ui.solid_context_bar import SolidContextBar
+from omacad.ui.viewport.navigation_mixin import NavigationMixin
+from omacad.ui.viewport.solid_selection_mixin import SolidSelectionMixin
 from omacad.ui.constraint_help import ConstraintHelp
 from omacad.ui.constraint_help import GUIDE_STEPS
 from omacad.ui import theme
 
-class Viewport3D(DimensionOverlayMixin, ViewportEventsMixin, MeasureMixin, ContextMenuMixin, SketchToolsMixin, PointerMixin, ProfileMixin, SketchMoveMixin, SketchDimensionsMixin, SketchOperationMixin, QOpenGLWidget, RenderGLMixin, GizmoMixin, PickerMixin, OverlayMixin, TextToolMixin, SketchRotateMixin, SketchScaleMixin,
+class Viewport3D(NavigationMixin, SolidSelectionMixin, DimensionOverlayMixin, ViewportEventsMixin, MeasureMixin, ContextMenuMixin, SketchToolsMixin, PointerMixin, ProfileMixin, SketchMoveMixin, SketchDimensionsMixin, SketchOperationMixin, QOpenGLWidget, RenderGLMixin, GizmoMixin, PickerMixin, OverlayMixin, TextToolMixin, SketchRotateMixin, SketchScaleMixin,
                  PointPickMixin, SketchPatternMixin):
     """Modern OpenGL 3D CAD canvas with Fusion 360 look and feel."""
 
@@ -91,6 +94,7 @@ class Viewport3D(DimensionOverlayMixin, ViewportEventsMixin, MeasureMixin, Conte
     joint_gizmo_finished = Signal()
     body_clicked = Signal(str)  # body_id of clicked 3D body
     face_clicked = Signal(object)  # face or curved surface of clicked 3D body
+    face_selection_changed = Signal()      # any change of selected_faces, also to none
     face_selected = Signal(object) # face or curved surface added to selection
     move_body_requested = Signal(str)  # right-click on a face moves its owning whole body
     joint_body_requested = Signal(str)  # right-click on a face/body creates or edits a joint
@@ -215,6 +219,7 @@ class Viewport3D(DimensionOverlayMixin, ViewportEventsMixin, MeasureMixin, Conte
         self.hover_face = None            # flat face under the cursor
         self.hover_surface = None         # (body_id, triangles) of a curved surface under the cursor, only lit up
         self.selected_edges: list = []    # PlanarEdge objects chosen so far
+        self.selected_faces: list = []    # (body id, PlanarFace or the triangles of a curved surface)
         self.selected_faces: list = []    # (body_id, face) objects chosen so far (SolidCraft face selection)
 
         # Right-click menu on a face
@@ -308,6 +313,9 @@ class Viewport3D(DimensionOverlayMixin, ViewportEventsMixin, MeasureMixin, Conte
         self._place_constraint_help()
         self.context_bar = SketchContextBar(self)
         self.selection_changed.connect(self.context_bar.refresh)
+        self.solid_bar = SolidContextBar(self)
+        self.edges_selection_changed.connect(self.solid_bar.refresh)
+        self.profile_picked.connect(self.solid_bar.refresh)
 
     def _constraint_help_dismissed(self):
         self._constraint_guide = None
@@ -615,6 +623,8 @@ class Viewport3D(DimensionOverlayMixin, ViewportEventsMixin, MeasureMixin, Conte
             self.sketch_second_uv = None
             self.sketch_current_uv = None
         self.context_bar.refresh()
+        self.drop_stale_picks()
+        self.solid_bar.refresh()
         self.update()
 
 

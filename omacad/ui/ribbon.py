@@ -130,6 +130,7 @@ class Ribbon(QWidget):
     revolve_clicked = Signal()
     emboss_clicked = Signal()
     fillet_clicked = Signal()
+    press_pull_clicked = Signal()
     project_clicked = Signal()
     chamfer_clicked = Signal()
     pattern_clicked = Signal()
@@ -649,6 +650,10 @@ class Ribbon(QWidget):
         self.set_checked_sketch_tool(tool_name)
         self.sketch_tool_selected.emit(tool_name)
 
+    def selected_face_kind(self) -> str:
+        """"face", "curved_face" or ""; the main window replaces this (the ribbon knows no view)."""
+        return ""
+
     def selection_context(self) -> str:
         """What is selected, in the words of commands.CONTEXT ("" for nothing / in a sketch)."""
         doc = self.doc
@@ -661,6 +666,9 @@ class Ribbon(QWidget):
             sketch = doc.sketches.get(sid)
             if sketch is not None and sketch.visible and 0 <= index < len(sketch.profiles):
                 return "profile"
+        face_kind = self.selected_face_kind()
+        if face_kind:
+            return face_kind
         bodies = [b for b in doc.selected_body_ids if b in doc.bodies]
         return "bodies" if len(bodies) >= 2 else ("body" if bodies else "")
 

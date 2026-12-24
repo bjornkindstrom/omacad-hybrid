@@ -474,7 +474,7 @@ class PointerMixin:
             if self.nav_mode == "PAN":
                 self.is_panning = True
             else:
-                self.is_orbiting = True
+                self.begin_orbit(event.position().x(), event.position().y())
         elif event.button() == Qt.MouseButton.RightButton:
             self._rpress = event.position()
             self.last_mouse_pos = event.position().toPoint()
@@ -778,8 +778,8 @@ class PointerMixin:
         self.last_mouse_pos = event.position().toPoint()
 
         if self.is_orbiting:
-            from omacad.ui.math3d import orbit_step
-            self.azimuth, self.elevation = orbit_step(self.azimuth, self.elevation, dx, dy)
+            self.orbit_by(dx, dy)
+            self.solid_bar.hide()
             self.update()
         elif self.is_panning:
             # Move target along camera's right and up vectors
@@ -791,4 +791,5 @@ class PointerMixin:
             pan_speed = self.distance * 0.0018
             self.target -= right * (dx * pan_speed)
             self.target += up * (dy * pan_speed)
+            self.solid_bar.hide()
             self.update()

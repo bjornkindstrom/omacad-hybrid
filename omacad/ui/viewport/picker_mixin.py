@@ -141,12 +141,12 @@ class PickerMixin:
     def _same_edge(a, b) -> bool:
         return a.same_as(b)
 
-    def _pick_edge(self, x: float, y: float):
-        """The straight edge between two flat faces nearest the cursor (within 8 px, and not hidden)."""
+    def _pick_edge(self, x: float, y: float, reach: float = 8.0):
+        """The edge nearest the cursor (within `reach` pixels, and not hidden)."""
         proj, view, _ = self.get_matrices()
         origin, _ = ray_from_screen(x, y, self.width(), self.height(), view, proj)
         xray = self.edge_xray or bool(QGuiApplication.keyboardModifiers() & Qt.KeyboardModifier.AltModifier)
-        best, best_d, best_eye = None, 8.0, 1e18
+        best, best_d, best_eye = None, float(reach), 1e18
         for body in self.doc.bodies.values():
             if not body.pickable:
                 continue
@@ -349,11 +349,9 @@ class PickerMixin:
                     face = hit[1]
             surface = None
         else:
-            # SolidCraft idle mode: Faces & curved surfaces take hover precedence over edges
-            hit = self._pick_face(x, y)
-            face = hit[1] if hit is not None else None
-            surface = self._pick_curved_surface(x, y) if face is None else None
-            e = self._pick_edge(x, y) if face is None and surface is None else None
+            # No tool open: light up exactly what a click would select (faces, except close to an edge)
+            kind, item = self.idle_pick(x, y)
+            e, face, surface = (item if kind == k else None for k in ("edge", "face", "surface"))
 
         edge_changed = (e is None) != (self.hover_edge is None) or (e is not None and not self._same_edge(e, self.hover_edge))
         # the same triangles, not only the same number: a rebuilt (moved) body numbers its faces the same (Björn #112)
@@ -445,12 +443,17 @@ class PickerMixin:
             self.selected_faces = [(body_id, face)]
         if hasattr(self, "face_selected"):
             self.face_selected.emit(face)
+        self._faces_changed()
+
+    def _faces_changed(self):
+        if hasattr(self, "face_selection_changed"):
+            self.face_selection_changed.emit()
         self.update()
 
     def clear_face_selection(self):
         if getattr(self, "selected_faces", None):
             self.selected_faces.clear()
-            self.update()
+            self._faces_changed()
 
     def render_edge_pick(self, mvp: np.ndarray):
         has_sel_faces = bool(getattr(self, "selected_faces", None))

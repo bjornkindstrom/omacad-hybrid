@@ -74,6 +74,8 @@ _ALL = [
     _c("import_svg", "Import SVG", "📐", "Import 2D vector curves from an SVG file into a sketch", signal="import_svg_clicked", modes=("model", "sketch")),
     _c("import_3mf", "Import Mesh", "📥", "Bring in bodies from a 3MF, GLB or glTF file", signal="import_3mf_clicked"),
     # --- SOLID: MODIFY -------------------------------------------------------------------------------------------
+    _c("press_pull", "Press Pull", "↕️", "One tool for what is selected: a profile is extruded, a face moved in or out, "
+       "an edge rounded", "Q", "press_pull_clicked"),
     _c("fillet", "Fillet", "🔘", "Round edges (outside and inside corners): pick edges, type a radius",
        signal="fillet_clicked"),
     _c("chamfer", "Chamfer", "◢", "Bevel edges (outside and inside corners): pick edges, type a size",
@@ -221,7 +223,7 @@ SOLID_SPLITS = {
 
 SOLID_GROUPS: List[Tuple[str, list]] = [
     ("CREATE", ["create_sketch", "extrude", "revolve", "hole", PRIMITIVES, "pattern", INSERT]),
-    ("MODIFY", ["fillet", "shell", MODIFY_BODY, "parameters"]),
+    ("MODIFY", ["press_pull", "fillet", "shell", MODIFY_BODY, "parameters"]),
     ("INSPECT", [INSPECT]),
     ("SCRIPTS", [BUILTIN_SCRIPTS, "scripts"]),
     ("EXPORT", [EXPORT]),                     # Export stays the last group
@@ -256,7 +258,7 @@ MENUS: List[Tuple[str, list]] = [
     ("Create", ["create_sketch", "extrude", "hole", "revolve", "sweep", "loft", "emboss", "make_lid", None, PRIMITIVES, BUILTIN_SCRIPTS,       # a tuple is a submenu that opens to the right (saves vertical space)
                 None, "pattern_linear", "pattern_circular", "mirror", "pattern_fill", None,
                 "offset_plane", "canvas"]),
-    ("Modify", ["fillet", "chamfer", "shell", "surface_texture", "offset_face", None, "combine", "cut_thread", "split_body", "move", "joint", None,
+    ("Modify", ["press_pull", "fillet", "chamfer", "shell", "surface_texture", "offset_face", None, "combine", "cut_thread", "split_body", "move", "joint", None,
                 "parameters", "delete"]),
     ("Assemble", ["joint"]),
     ("Inspect", ["measure", "section", "print_check", "statistics"]),
@@ -268,9 +270,21 @@ MENUS: List[Tuple[str, list]] = [
 # the hands keep finding the buttons where they always are; the border just says "this fits what you picked".
 CONTEXT: Dict[str, List[str]] = {
     "profile": ["extrude", "revolve", "sweep", "loft", "emboss"],
-    "edges": ["fillet", "chamfer"],
+    "edges": ["press_pull", "fillet", "chamfer"],
+    "face": ["press_pull", "create_sketch", "extrude", "hole", "shell", "fillet", "chamfer"],
+    "curved_face": ["press_pull"],
     "body": ["move", "shell", "split_body", "offset_face", "surface_texture", "hole", "fillet", "chamfer"],
     "bodies": ["combine", "move"],
+}
+
+# The bar beside the click (SolidContextBar): only tools that take exactly what is selected, the likeliest first.
+SELECTION_BAR: Dict[str, List[str]] = {
+    "profile": ["extrude", "revolve", "sweep", "loft", "emboss"],
+    "edges": ["fillet", "chamfer"],
+    "face": CONTEXT["face"],
+    "curved_face": CONTEXT["curved_face"],
+    "body": ["move", "shell", "split_body", "delete"],
+    "bodies": ["combine", "delete"],
 }
 
 

@@ -190,6 +190,7 @@ class OverlayMixin:
         self._draw_measure(painter)
         self._draw_handle_value(painter)
         self._draw_point_pick(painter)
+        self._draw_orbit_pivot(painter)
         if self.primitive_handles:
             self.primitive_handles.draw(painter)
 

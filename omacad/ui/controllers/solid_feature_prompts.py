@@ -19,6 +19,7 @@ class SolidFeaturePromptsMixin:
             return
         from omacad.ui.dialogs import HoleDialog
         from omacad.model.features.base import Body
+        start = next((face for _, face in self.viewport.selected_faces if hasattr(face, "normal")), None)
         dlg = HoleDialog(self.viewport, embedded=True)
         self.dock(dlg)
         points = []
@@ -134,6 +135,11 @@ class SolidFeaturePromptsMixin:
             lambda: self.viewport.world_to_screen(np.asarray(points[-1]["origin"], dtype=float)) if points else None
         )
         pick_plane()
+        if start is not None:               # a face clicked before the tool was started
+            plane = self.viewport.plane_from_target(("face", start))
+            self.viewport.clear_face_selection()
+            self.viewport.end_plane_pick()
+            plane_picked(plane)
 
     @leaves_sketch
     def prompt_extrude(self, default_distance=None):

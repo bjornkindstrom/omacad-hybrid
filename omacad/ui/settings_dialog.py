@@ -426,6 +426,12 @@ class SettingsDialog(QDialog):
         self.chk_invert_zoom = QCheckBox("Reverse the mouse wheel zoom direction")
         self.chk_invert_zoom.setChecked(bool(self.settings.get("invert_zoom", False)))
         lay_sketch.addWidget(self.chk_invert_zoom)
+        self.chk_zoom_to_cursor = QCheckBox("Zoom towards the pointer and orbit about the point under it")
+        self.chk_zoom_to_cursor.setChecked(bool(self.settings.get("zoom_to_cursor", True)))
+        lay_sketch.addWidget(self.chk_zoom_to_cursor)
+        self.chk_solid_bar = QCheckBox("Buttons beside a clicked face, edge, profile or body")
+        self.chk_solid_bar.setChecked(bool(self.settings.get("solid_context_bar", True)))
+        lay_sketch.addWidget(self.chk_solid_bar)
 
         self.chk_tangent_edges = QCheckBox("Show tangent edges (a line where a flat face runs smoothly into a curve)")
         self.chk_tangent_edges.setChecked(bool(self.settings.get("show_tangent_edges", True)))
@@ -753,7 +759,7 @@ class SettingsDialog(QDialog):
                 ("Primitives & Split Body", [primitive_row, lip_row]),
                 ("Geometry & quality", [q_row, self.chk_fast_view, self.chk_brep])]),
             (lay_view, [
-                ("Navigation", [self.chk_invert_zoom]),
+                ("Navigation", [self.chk_invert_zoom, self.chk_zoom_to_cursor, self.chk_solid_bar]),
                 ("Camera", [proj_row, fov_row]),
                 ("Display", [self.chk_tangent_edges, self.chk_camera_animation, self.chk_ui_animations, self.chk_ground_shadow])]),
             (lay_general, [
@@ -928,6 +934,8 @@ class SettingsDialog(QDialog):
             self.cmb_pos.setCurrentIndex(idx_p)
         self.chk_autohide.setChecked(True)
         self.chk_invert_zoom.setChecked(False)
+        self.chk_zoom_to_cursor.setChecked(True)
+        self.chk_solid_bar.setChecked(True)
         self.chk_tangent_edges.setChecked(False)
         self.chk_camera_animation.setChecked(True)
         self.chk_ui_animations.setChecked(True)
@@ -1003,6 +1011,8 @@ class SettingsDialog(QDialog):
             "palette_position": self.cmb_pos.currentData(),
             "autohide_palette_on_measure": self.chk_autohide.isChecked(),
             "invert_zoom": self.chk_invert_zoom.isChecked(),
+            "zoom_to_cursor": self.chk_zoom_to_cursor.isChecked(),
+            "solid_context_bar": self.chk_solid_bar.isChecked(),
             "show_tangent_edges": self.chk_tangent_edges.isChecked(),
             "camera_animation": self.chk_camera_animation.isChecked(),
             "ui_animations": self.chk_ui_animations.isChecked(),

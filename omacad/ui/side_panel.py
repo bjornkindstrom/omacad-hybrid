@@ -17,6 +17,7 @@ from omacad.ui.theme import style
 class InspectorPanel(QWidget):
     """Right-hand side panel hosting active tool dialogs and live model/sketch properties."""
 
+    tool_changed = Signal()                      # a tool panel was docked or undocked
     width_fitted = Signal(int)                   # the panel's new width (the ViewCube keeps clear of it)
 
     MIN_WIDTH, MAX_WIDTH, EDGE_GAP = 200, 380, 10
@@ -168,6 +169,7 @@ class InspectorPanel(QWidget):
 
         # Hide background info when tool is active for clean focused UI
         self.info_container.hide()
+        self.tool_changed.emit()
 
         def on_finished(*_):
             dlg._tool_done = True
@@ -191,6 +193,7 @@ class InspectorPanel(QWidget):
             self.lbl_title.setText("INSPECTOR")
             self.info_container.show()
             self.refresh_info()
+            self.tool_changed.emit()
 
     def _make_card(self, title: str, layout) -> QFrame:
         card = QFrame()
@@ -364,6 +367,7 @@ class InspectorPanel(QWidget):
         v_tips.setContentsMargins(0, 4, 0, 0)
         v_tips.setSpacing(4)
         tips = [
+            "Q - Press Pull (profile, face, edge)",
             "E - Extrude profile",
             "F - Fit View / Center",
             "I - Measure tool",

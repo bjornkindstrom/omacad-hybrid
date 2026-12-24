@@ -86,12 +86,20 @@ class ViewportEventsMixin:
                 self.update()
                 return
         if event.button() == Qt.MouseButton.LeftButton and not self.doc.active_sketch and not self.edge_pick_mode:
+            kind, edge = self.idle_pick(x, y) if self._idle_hover_ok() else (None, None)
+            if kind == "edge":               # as in the edge tools: the whole outline
+                self.selected_edges = self._edge_loop(edge, bool(event.modifiers() & Qt.KeyboardModifier.ShiftModifier))
+                self.edges_selection_changed.emit()
+                self.solid_bar.open_at(x, y, self._surface_under(x, y))
+                self.update()
+                return
             clicked_body_id = self.pick_body(x, y)
             if clicked_body_id is not None:
-                if getattr(self, "selected_faces", None):
-                    self.selected_faces.clear()
+                self.clear_face_selection()
+                self.clear_edge_selection()
                 self.doc.select_body(clicked_body_id)
                 self.body_clicked.emit(clicked_body_id)
+                self.solid_bar.open_at(x, y, self._surface_under(x, y))
                 self.update()
                 return
         super().mouseDoubleClickEvent(event)
@@ -101,8 +109,8 @@ class ViewportEventsMixin:
         if get_settings().get("invert_zoom", False):
             delta = -delta
         factor = 0.9 if delta > 0 else 1.1
-        from omacad.ui.math3d import clamp_distance
-        self.distance = clamp_distance(self.distance * factor)
+        self.zoom_at(event.position().x(), event.position().y(), factor)
+        self.solid_bar.refresh()
         if self.point_pick:   # other points come within reach (or behind the body) at the new zoom
             self._point_pick_hover(event.position().x(), event.position().y())
         self.update()
@@ -376,6 +384,9 @@ class ViewportEventsMixin:
                 self.update()
             elif self.sketch_tool != "NONE":
                 self.set_sketch_tool("NONE")
+            elif self.press_pull_armed:
+                self.press_pull_armed = False
+                self.status_message.emit("Press Pull cancelled.")
             elif self.active_tool_title():   # Esc always leaves the current function, also an open tool panel
                 self.menu_command.emit("tool_cancel")
             elif self.doc.selected_profile or self.doc.selected_extra:
@@ -387,8 +398,10 @@ class ViewportEventsMixin:
                 self.picked_dim = None
                 self.picked_dim_entities = (None, set())
                 self.selection_changed.emit()
-            elif getattr(self, "selected_faces", None):
-                self.selected_faces.clear()
+            elif self.selected_faces or self.selected_edges:
+                self.clear_face_selection()
+                self.clear_edge_selection()
+            self.solid_bar.close_bar()
             self.setCursor(Qt.CursorShape.ArrowCursor)
             self.update()
         elif event.key() == Qt.Key.Key_F:
@@ -400,6 +413,12 @@ class ViewportEventsMixin:
         still selected in the browser. A selected body keeps the whole selection; nothing changes while a tool runs."""
         if self.doc.active_sketch or self.active_tool_title():
             return
+        self.solid_bar.close_bar()                 # the menu offers the same and more
+        if self.selected_edges:
+            edge = self._pick_edge(x, y)
+            if edge is not None and any(self._same_edge(edge, e) for e in self.selected_edges):
+                return                             # the menu is for the chosen edges
+            self.clear_edge_selection()
         body_id = self.pick_body(x, y)
         if body_id is None or body_id in self.doc.selected_body_ids:
             return
@@ -701,27 +720,11 @@ class ViewportEventsMixin:
                 self.profile_picked.emit()
                 self.update()
             if picked is not None:
-                if getattr(self, "selected_faces", None):
-                    self.clear_face_selection()
+                self.clear_face_selection()
+                self.clear_edge_selection()
             if picked is None:
-                hit_face = self._pick_face(event.position().x(), event.position().y())
-                hit_surf = self._pick_curved_surface(event.position().x(), event.position().y()) if hit_face is None else None
                 multi = bool(event.modifiers() & Qt.KeyboardModifier.ShiftModifier)
-                if hit_face is not None or hit_surf is not None:
-                    if not multi:
-                        doc.selected_profile = None
-                        doc.selected_extra = []
-                    if hit_face is not None:
-                        body_id = hit_face[0].body_id
-                        face_item = hit_face[1]
-                    else:
-                        body_id = hit_surf[0]
-                        face_item = hit_surf[1]
-                    self.select_face(body_id, face_item, multi=multi)
-                    if doc.selected_body_ids:
-                        doc.select_body(None)
-                    if hasattr(self, "face_clicked"):
-                        self.face_clicked.emit(face_item)
+                if self.select_solid_at(event.position().x(), event.position().y(), multi):
                     self.update()
                 else:
                     clicked_body_id = self.pick_body(event.position().x(), event.position().y())
@@ -733,13 +736,16 @@ class ViewportEventsMixin:
                         target = self._pick_plane_target(event.position().x(), event.position().y())
                         if target is not None and target[0] in ("origin", "cplane"):
                             self.plane_clicked.emit(target[1])     # e.g. Split Body takes it as its splitting plane
-                        if getattr(self, "selected_faces", None):
-                            self.selected_faces.clear()
+                        self.clear_face_selection()
+                        self.clear_edge_selection()
                         if doc.selected_body_ids:
                             doc.select_body(None)    # a click in empty space clears the body selection
                         if getattr(self, "joint_gizmo", None) and not self.joint_gizmo.get("dragging"):
                             self.clear_joint_gizmo()
                         self.update()
+            self._after_solid_click(event.position().x(), event.position().y())
+        else:
+            self.solid_bar.refresh()          # the camera has moved: the bar goes along
 
     def _joint_axis_click(self, event):
         """Joint axis pick (#231): a sketch curve, a model edge, a cylinder or a face's first edge -> edge_picked."""

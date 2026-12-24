@@ -742,8 +742,11 @@ class ContextMenuMixin:
         """Right-click on a lit-up edge: fillet or chamfer it (and the edges joined to it smoothly)."""
         menu = QMenu(self)
         acts: dict = {}
-        chain = tangent_chain(edge, self._visible_edges())
-        self._round_entries(menu, acts, chain, "this edge")
+        if any(self._same_edge(edge, e) for e in self.selected_edges):
+            chain, what = list(self.selected_edges), "the selected edges"
+        else:
+            chain, what = tangent_chain(edge, self._visible_edges()), "this edge"
+        self._round_entries(menu, acts, chain, what)
         acts[theme.action_with_icon(menu, "🔗 Joint on this Edge…")] = ("joint_edge", edge)
         self._add_history_and_view(menu, acts, False)
 

@@ -21,6 +21,7 @@ DEFAULT_SETTINGS: Dict[str, Any] = {
     "measure_color": "#FFAA3C",         # Accent orange
     "sketch_line_color": "#4CE0FF",     # Vibrant cyan
     "sketch_fully_constrained_color": "#3ECF6E",  # green: done, the colour of the "Fully defined" chip (as Shapr3D)
+    "solid_context_bar": True,          # fitting tools beside a clicked face, edge, profile or body
     "sketch_context_bar": True,         # fitting relations beside the selected sketch elements
     "sketch_construction_color": "#FFCC4D", # Amber / gold
     "sketch_finished_color": None,      # lines of sketches that are not being edited; None = a grey that suits the theme
@@ -29,6 +30,7 @@ DEFAULT_SETTINGS: Dict[str, Any] = {
     "palette_position": "bottom_right", # "bottom_right", "top_left", "bottom_left", "top_right"
     "autohide_palette_on_measure": True,
     "invert_zoom": False,
+    "zoom_to_cursor": True,             # zoom towards the pointer, orbit about the point under it
     "grid_step": 5.0,
     "fillet_default_radius": 2.0,
     "rect_default_tool": "RECT",        # what the rectangle button draws: RECT, CENTER_RECT, ROUNDED_RECT

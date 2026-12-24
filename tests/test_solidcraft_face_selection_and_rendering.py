@@ -4,6 +4,7 @@ import numpy as np
 
 from omacad.io.exporter import Exporter
 from omacad.ui.viewport.picker_mixin import PickerMixin, patch_boundary_segments
+from omacad.ui.viewport.solid_selection_mixin import SolidSelectionMixin
 from omacad.ui.viewport.shaders import FRAGMENT_SHADER_SOLID
 
 
@@ -15,7 +16,7 @@ class DummySignal:
         pass
 
 
-class DummyViewport(PickerMixin):
+class DummyViewport(SolidSelectionMixin, PickerMixin):
     def __init__(self, doc):
         self.doc = doc
         self.selected_faces = []
@@ -128,13 +129,23 @@ def test_idle_hover_precedence_over_edges():
     top_face = max(planar_faces, key=lambda f: f.area)
 
     # In idle mode (edge_pick_mode = False), mock _pick_face returning top_face
-    # and _pick_edge returning an edge: face should take precedence
+    # and _pick_edge returning an edge 6 px away: face should take precedence
     vp._pick_face = lambda x, y: (body, top_face)
-    vp._pick_edge = lambda x, y: "dummy_edge"
+    vp._same_edge = lambda a, b: a == b
+    vp._pick_edge = lambda x, y, reach=8.0: "dummy_edge" if distance <= reach else None
+    distance = 6.0
     vp._pick_curved_surface = lambda x, y: None
 
     vp._update_edge_hover(100.0, 100.0)
     assert vp.hover_face is top_face
+    assert vp.hover_edge is None
+
+    # Close to the edge the edge lights up, as a click there selects it
+    distance = 3.0
+    vp._update_edge_hover(100.0, 100.0)
+    assert vp.hover_edge == "dummy_edge" and vp.hover_face is None
+    distance = 6.0
+    vp._update_edge_hover(100.0, 100.0)
     assert vp.hover_edge is None
 
     # In edge pick mode, edge takes precedence

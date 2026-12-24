@@ -46,6 +46,10 @@ class CameraEase:
         self._to = after
         self._start = time.perf_counter()
 
+    def stop(self) -> None:
+        """Go to the end of the move at once (the user takes over the camera)."""
+        self._from = None
+
     def current(self, view) -> Optional[Tuple[np.ndarray, float, float, float]]:
         """The camera to draw now, or None when no move runs (draw the view's own camera)."""
         if self._from is None:

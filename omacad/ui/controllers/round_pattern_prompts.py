@@ -48,6 +48,8 @@ class RoundPatternPromptsMixin:
                     fe.extend(self.viewport._edges_of_face(face_obj, body))
             if fe:
                 edges = fe
+        elif edges is None and self.viewport.selected_edges and not self.viewport.edge_pick_mode:
+            edges = list(self.viewport.selected_edges)      # clicked before the tool was started
         if getattr(self, "_round_dlg", None) is not None:
             self._round_dlg.raise_()
             return
@@ -56,6 +58,7 @@ class RoundPatternPromptsMixin:
             return
         self.doc.hide_used_sketches()  # finished sketches only get in the way of picking edges
         self.doc.notify_changed()
+        self.viewport.clear_face_selection()
         dlg = RoundEdgesDialog(self.viewport, kind, embedded=True)
         self.dock(dlg)
         self._round_dlg = dlg
@@ -257,6 +260,33 @@ class RoundPatternPromptsMixin:
         if edges:   # started from a right-click on an edge or face
             self.viewport.selected_edges = list(edges)
             self.viewport.edges_selection_changed.emit()
+
+    def prompt_press_pull(self):
+        """Press Pull (Q): Extrude, Offset Face or Fillet, whichever fits what is selected; else what is under the
+        pointer; else the next click chooses."""
+        vp, doc = self.viewport, self.doc
+        if self._active_tool_title() or vp.is_busy():
+            self.status_label.setText("Finish or cancel the open tool first (Esc).")
+            return
+        if doc.active_sketch is not None:
+            self.on_finish_sketch()
+        context = self.ribbon.selection_context()
+        if context not in ("profile", "edges", "face", "curved_face") and vp.underMouse():
+            if vp.hover_profile is not None:
+                doc.selected_profile, doc.selected_extra = vp.hover_profile, []
+                context = "profile"
+            elif vp.hover_edge is not None or vp.hover_face is not None or vp.hover_surface is not None:
+                at = vp.last_mouse_pos
+                if vp.select_solid_at(at.x(), at.y()):
+                    context = self.ribbon.selection_context()
+        if context == "profile":
+            self.prompt_extrude()
+        elif context == "edges":
+            self.prompt_round_edges("fillet")
+        elif context in ("face", "curved_face"):
+            self.prompt_offset_face()
+        else:
+            vp.arm_press_pull()
 
     @leaves_sketch
     def prompt_offset_face(self, face=None):

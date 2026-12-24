@@ -124,6 +124,9 @@ MORE = {
     "offset_plane": ("Click a plane or flat face and type the distance, or touch any surface (a cylinder's side). "
                      "Angle turns the plane about its X or Y direction or about an edge you click (Plane at Angle).",
                      "construction plane workplane angle rotate tilt"),
+    "press_pull": ("Click a profile, a face or an edge and press Q: a profile is extruded, a face (or the wall of a hole "
+                   "or pin) moves in or out, an edge is rounded. With nothing selected it takes what the pointer rests on, "
+                   "or waits for the next click.", "push pull drag extrude offset fillet q"),
     "fillet": ("Pick edges (X or Alt picks hidden ones through the model), type the radius. A whole tangent chain "
                "is picked with one click (untick Tangent chain for single edges), a face picks all its edges. The view shows the "
                "finished body; box corners where three fillets meet become a rolling ball.", "round radius edge"),
