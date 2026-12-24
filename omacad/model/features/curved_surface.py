@@ -29,7 +29,7 @@ def _normal_axis(normals: np.ndarray) -> Optional[np.ndarray]:
     """Find the common axis perpendicular to all normals of an extruded/cylindrical surface (svd of normals)."""
     if len(normals) < 3:
         return None
-    _, s, vh = np.linalg.svd(normals)
+    _, s, vh = np.linalg.svd(normals, full_matrices=False)     # the full form builds an unused N x N matrix
     # The axis of extrusion is the right singular vector corresponding to the smallest singular value
     axis = vh[2]
     # Check that normals are indeed mostly perpendicular to this axis

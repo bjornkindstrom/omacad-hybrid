@@ -1,4 +1,10 @@
-# Hybrid-experiment — 0.9.9.80.291
+# Hybrid-experiment — 0.9.9.80.292
+
+## 0.9.9.80.292 - 2026-12-24
+
+### Changed
+- **Undo and redo are near instant**: only the steps that changed are built again, not the whole model (measured on real projects: 1–3 s before, 0.01–0.13 s now).
+- Patterns on curved walls, sketches with many lines, and sketches on finely faceted faces are prepared faster. The geometry is unchanged.
 
 ## 0.9.9.80.291 - 2026-12-23
 

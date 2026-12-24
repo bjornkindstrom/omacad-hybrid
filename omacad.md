@@ -99,6 +99,14 @@ Kör aldrig tester på den riktiga skärmen (Björns regel, `~/.claude/CLAUDE.md
 
 # Dagbok (senaste först)
 
+## Snabbare ångra/gör om, SVD och skissprofiler — 2026-12-24 (0.9.9.80.292, Björn)
+
+- **Orsak**: ångra/gör om gick genom `Exporter.apply_dict`, som tömde alla checkpoints och byggde om hela historiken.
+- **Lösning**: `Document._unchanged_steps(nu, då)` räknar hur många första steg som är lika (steg, ägare, beroenden; 0 om parametrar, plan, markörer eller kurvkvalitet ändrats eller en skiss är aktiv). `Timeline.keep_steps`/`take_back` behåller de stegens objekt och checkpoints. Bara `_swap_state` använder det; `restore` efter ett fel bygger fortfarande om allt.
+- `_normal_axis` (`curved_surface.py`): `full_matrices=False` (byggde en N×N-matris). `solve_profiles` och `_coplanar_face_outlines` skapar shapely-objekt i ett anrop.
+- **Provat och bortvalt**: disk-cache för `ShellFeature._trimmed` (öppning 17 → 5 s för `sphere.omacad`). Ett inläst nät ger inte exakt samma senare booleans (≤ 5e-5 mm³, ±2 trianglar), troligen för att Manifolds interna epsilon inte kan sparas.
+- Kontroll: golden utan skillnader. Test: `tests/test_undo_keeps_steps.py`. `test_preview_over_section_cap` faller headless även utan ändringen.
+
 ## Servettring med namnspår: slutna fickor, fingerhål och symmetriska lister — 2026-12-23 (Björn, efter provutskrift)
 
 - Användarskriptet `servettring_namnspar.py` (backup `.bak-ficka`, `.bak-klack`) och SCAD-mallen, ingen appkod.

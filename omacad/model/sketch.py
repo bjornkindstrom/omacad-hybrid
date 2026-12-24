@@ -10,7 +10,7 @@ import numpy as np
 from omacad import applog
 from omacad.model import quality
 import shapely
-from shapely.geometry import LineString, MultiLineString, Polygon, Point, MultiPoint
+from shapely.geometry import MultiLineString, Polygon, Point, MultiPoint
 from shapely.geometry.polygon import orient
 from shapely.ops import polygonize, unary_union, snap
 from omacad.model.sketch_types import SketchProfile, SketchConstraint, SketchDimension, EDGE_PTS, SOLVER_DIM_TYPES, REF_PREFIX
@@ -30,6 +30,11 @@ SOLVER_DIM_TYPES = ("ANGLE", "DISTANCE", "HORIZ_DIST", "VERT_DIST", "PT_LINE_DIS
 REF_PREFIX = "ref:"
 
 
+
+
+def _segments(pairs):
+    """One shapely line per (start, end) pair, made in one call."""
+    return shapely.linestrings(np.array([(a[:2], b[:2]) for a, b in pairs], dtype=np.float64))
 
 
 def _chain_endpoints(ent: SketchEntity) -> List[Tuple[float, float]]:
@@ -401,8 +406,8 @@ class Sketch(SketchEditingMixin):
                     on = [q for q in ends if abs(math.hypot(q[0] - cx, q[1] - cy) - r) < 1e-3 * max(1.0, r)]
                     for q in on:
                         for i, (a, b) in enumerate(segs):
-                            d = LineString([a, b]).distance(Point(q))
-                            if d < 2e-2 * r and Point(a).distance(Point(q)) > 1e-6 and Point(b).distance(Point(q)) > 1e-6:
+                            if (_dist_point_segment(q, a, b) < 2e-2 * r and math.dist(a, q) > 1e-6
+                                    and math.dist(b, q) > 1e-6):
                                 ab = (b[0] - a[0], b[1] - a[1])
                                 t = ((q[0] - a[0]) * ab[0] + (q[1] - a[1]) * ab[1]) / max(ab[0] ** 2 + ab[1] ** 2, 1e-18)
                                 if 0.0 <= t <= 1.0:
@@ -410,18 +415,14 @@ class Sketch(SketchEditingMixin):
                                     break
                 all_lines.extend(segs)
 
-        shapely_lines = []
-        for p1, p2 in all_lines:
-            # Avoid zero length lines
-            if abs(p1[0] - p2[0]) > 1e-6 or abs(p1[1] - p2[1]) > 1e-6:
-                shapely_lines.append(LineString([p1, p2]))
-
-        if not shapely_lines:
+        # Avoid zero length lines
+        kept = [(p1, p2) for p1, p2 in all_lines if abs(p1[0] - p2[0]) > 1e-6 or abs(p1[1] - p2[1]) > 1e-6]
+        if not kept:
             self.profiles = []
             return self.profiles
 
         try:
-            sketch_union = unary_union(shapely.set_precision(shapely_lines, 1e-4))
+            sketch_union = unary_union(shapely.set_precision(_segments(kept), 1e-4))
             refs = [(a, b) for a, b in self.reference_segments if abs(a[0] - b[0]) > 1e-9 or abs(a[1] - b[1]) > 1e-9]
             projected = [seg for ent in self.entities if getattr(ent, "projected", False) and not ent.is_construction
                          for seg in ent.to_lines()]
@@ -432,7 +433,7 @@ class Sketch(SketchEditingMixin):
                 near = shapely.distance(mids, MultiLineString(projected)) < 2e-2
                 refs = [ab for ab, drop in zip(refs, near) if not drop]
             if refs:
-                ref_union = unary_union([LineString([a, b]) for a, b in refs])
+                ref_union = unary_union(_segments(refs))
                 # Sketch end points that sit on a face edge are inserted into that edge (a tiny float
                 # gap would otherwise leave the loop open), so the regions close.
                 sketch_points = MultiPoint([c for g in getattr(sketch_union, "geoms", [sketch_union])

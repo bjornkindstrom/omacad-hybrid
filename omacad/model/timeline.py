@@ -72,6 +72,28 @@ class Timeline:
         self._step_feature_ids = []
         self._output_cache.clear()
 
+    def keep_steps(self, count: int):
+        """Empties the timeline but for the results of its first `count` steps, as far as each checkpoint still fits
+        its step. Returns (those steps, their checkpoints, their cached outputs), for `take_back`."""
+        kept, states = [], {}
+        for i, feat in enumerate(self.features[:count]):
+            state = self._state_cache.get(i)
+            if state is None or not state["hash"].startswith(self._feature_fingerprint(feat)):
+                break
+            kept.append(feat)
+            states[i] = state
+        ids = {f.feature_id for f in kept}
+        outputs = {fid: v for fid, v in self._output_cache.items() if fid in ids}
+        self.features.clear()
+        self.clear_cache()
+        self.marker_index = 0
+        return kept, states, outputs
+
+    def take_back(self, states: dict, outputs: dict) -> None:
+        """Puts back what `keep_steps` saved, once the same steps are first in the timeline again."""
+        self._state_cache.update(states)
+        self._output_cache.update(outputs)
+
     def add_feature(self, feature: Feature) -> None:
         # Insert at the marker (like Fusion 360): rolled-back later steps stay, they come back when rolled forward
         idx = max(0, min(self.marker_index, len(self.features)))

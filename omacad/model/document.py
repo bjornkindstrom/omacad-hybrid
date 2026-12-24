@@ -270,8 +270,26 @@ class Document(SketchReferenceMixin):
                     memo[id(f[key])] = f[key]
         return copy.deepcopy(data, memo)
 
-    def restore(self, snapshot: dict) -> None:
-        """Puts the document back to a snapshot, in place (same object, same listeners), and rebuilds all bodies."""
+    @staticmethod
+    def _unchanged_steps(now: dict, then: dict) -> int:
+        """How many steps from the start are the same in two snapshots, with everything they read besides the
+        timeline: undo and redo keep those steps and their checkpoints instead of building them again."""
+        shared = ("construction_planes", "parameters", "units", "curve_segments", "active_sketch")
+        a, b = now.get("object_history", {}), then.get("object_history", {})
+        if (any(now.get(k) != then.get(k) for k in shared) or now.get("active_sketch") is not None
+                or a.get("markers") != b.get("markers")):
+            return 0
+        count = 0
+        for old, new in zip(now["timeline"], then["timeline"]):
+            fid = new.get("feature_id")
+            if old != new or any(a.get(k, {}).get(fid) != b.get(k, {}).get(fid) for k in ("owners", "dependencies")):
+                break
+            count += 1
+        return count
+
+    def restore(self, snapshot: dict, keep_steps: int = 0) -> None:
+        """Puts the document back to a snapshot, in place (same object, same listeners), and rebuilds the bodies.
+        `keep_steps`: that many first steps are the same now (`_unchanged_steps`) and are not built again."""
         from omacad.io.exporter import Exporter
         memo = {}
         for f in snapshot.get("timeline", []):
@@ -281,7 +299,7 @@ class Document(SketchReferenceMixin):
         data = copy.deepcopy(snapshot, memo)
         self._restoring = True
         try:
-            Exporter.apply_dict(self, data)
+            Exporter.apply_dict(self, data, keep_steps)
         finally:
             self._restoring = False
 
@@ -318,8 +336,9 @@ class Document(SketchReferenceMixin):
             entry = source.pop()
             if entry[0] == "doc":
                 _, label, snap = entry
-                target.append(("doc", label, self.snapshot()))
-                self.restore(snap)
+                now = self.snapshot()
+                target.append(("doc", label, now))
+                self.restore(snap, self._unchanged_steps(now, snap))
                 return label
             _, sketch_id, snap = entry
             sketch = self.sketches.get(sketch_id)

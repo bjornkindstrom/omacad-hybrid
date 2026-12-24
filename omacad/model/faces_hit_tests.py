@@ -98,7 +98,7 @@ def _coplanar_face_outlines(body, o, n, ua, va, tol) -> list:
     """The outlines of the body's flat faces in the plane, read from their triangles. The sharp lines of the render
     mesh can miss short pieces where two tessellations meet (0.1-0.3 mm gaps), so a face's inner outline and holes
     never closed and Project dropped them (Björn #103); the union of the face's triangles is always closed."""
-    from shapely.geometry import Polygon
+    import shapely
     from shapely.ops import unary_union
     out = []
     for face in getattr(body, "faces", ()):
@@ -107,8 +107,8 @@ def _coplanar_face_outlines(body, o, n, ua, va, tol) -> list:
             continue
         tris = np.asarray(face.tris, dtype=np.float64) - o
         uv = np.stack([tris @ ua, tris @ va], axis=-1)
-        polys = [Polygon(t) for t in uv]
-        region = unary_union([p for p in polys if p.area > 1e-12])
+        polys = shapely.polygons(uv)
+        region = unary_union(polys[shapely.area(polys) > 1e-12])
         for poly in getattr(region, "geoms", [region]):
             if poly.is_empty or poly.geom_type != "Polygon":
                 continue

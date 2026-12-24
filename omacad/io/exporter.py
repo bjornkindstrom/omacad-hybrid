@@ -700,9 +700,10 @@ class Exporter:
         return doc
 
     @staticmethod
-    def apply_dict(doc: Document, data: dict) -> None:
+    def apply_dict(doc: Document, data: dict, keep_steps: int = 0) -> None:
         """Replaces the content of `doc` with `data` (a project file or a snapshot), keeping the Document object and its
-        listeners, then rebuilds every body."""
+        listeners, then rebuilds the bodies. The first `keep_steps` steps are known to be the same in `doc` (undo):
+        they stay the same objects, with their checkpoints. All others are new objects and are built again."""
         if data.get("format_version", 1) > 2:
             raise ValueError("This project requires a newer version of Omacad")
         positions = {f.get("feature_id"): i for i, f in enumerate(data.get("timeline", []))}
@@ -713,9 +714,7 @@ class Exporter:
                 if fid not in positions or dependency not in positions or positions[dependency] >= positions[fid]:
                     raise ValueError("Invalid or circular object history dependency")
         doc.object_history.load(data.get("object_history", {}))
-        doc.timeline.features.clear()
-        doc.timeline.clear_cache()      # new step objects: results a step stores while it runs must be computed again
-        doc.timeline.marker_index = 0
+        kept, states, outputs = doc.timeline.keep_steps(keep_steps)
         doc.sketches.clear()
         doc.bodies.clear()
         doc.active_sketch = None
@@ -753,12 +752,18 @@ class Exporter:
         doc.print_parts = {str(k): str(v) for k, v in data.get("print_parts", {}).items()}
 
         # Load sketches
+        same = {f.sketch.sketch_id: (f.sketch, f_data["sketch"]) for f, f_data in zip(kept, data.get("timeline", []))
+                if f.feature_type == "sketch"}
         for s_data in data.get("sketches", []):
-            sketch = Sketch.from_dict(s_data)
+            sketch, kept_data = same.get(s_data["sketch_id"], (None, None))
+            if sketch is None or kept_data != s_data:
+                sketch = Sketch.from_dict(s_data)
             doc.sketches[sketch.sketch_id] = sketch
 
         # Load timeline features
-        for f_data in data.get("timeline", []):
+        for feat in kept:
+            doc.timeline.add_feature(feat)
+        for f_data in data.get("timeline", [])[len(kept):]:
             ft = f_data.get("feature_type")
             fid = f_data.get("feature_id")
             fname = f_data.get("name")
@@ -1054,6 +1059,7 @@ class Exporter:
             if f_data.get("target_body_ids") is not None:
                 feat.target_body_ids = list(f_data["target_body_ids"])
 
+        doc.timeline.take_back(states, outputs)
         Exporter._seed_profile_refs(doc, int(data.get("curve_segments", 48)))   # files from before this was saved used 48
         if "marker_index" in data:
             doc.timeline.marker_index = max(0, min(int(data["marker_index"]), len(doc.timeline.features)))
