@@ -1,7 +1,7 @@
 """A script's settings beside its live preview: the bar (QUICK) and the sizes drawn on the model (ctx.dimension)."""
 import numpy as np
 import pytest
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QPoint, Qt
 from PySide6.QtGui import QImage, QPainter
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
@@ -26,6 +26,8 @@ def run(ctx, params):
     h, x = params["height"], 20.0 * params["active"]
     ctx.box(10, 10, h, at=(x, 0, 0))
     ctx.dimension("height", (x - 5, -5, 0), (x - 5, -5, h))
+    ctx.spot("Roof", (x, 0, h), ["roof", "height", "secret"], normal=(0, 0, 1))
+    ctx.spot("Door", (x, 0, 0), "door", normal=(0, 0, -1))
     if params["secret"] > 5:
         ctx.toolbar(["height"], at=(x, 0, h))
 '''
@@ -137,15 +139,15 @@ def test_a_number_is_set_in_the_popup_and_enter_closes_it(panel):
     bar.buttons()["height"].click()
     popup = bar.popup
     place = bar.pos()
-    popup.field.setValue(52)
+    popup.fields["height"].setValue(52)
     assert dlg.values()["height"] == 52 and "Height 52 ▾" in texts(bar)
     QTest.qWait(400)
     paint(win.viewport)
     assert bar.popup is popup and bar.pos() == place          # stays put while the model grows
     assert win.viewport.preview_mesh.bounds_max[2] == pytest.approx(52)
     dlg.fields["height"][1].setValue(40)                      # the panel is followed too
-    assert popup.field.value() == 40
-    QTest.keyClick(popup.field, Qt.Key.Key_Return)
+    assert popup.fields["height"].value() == 40
+    QTest.keyClick(popup.fields["height"], Qt.Key.Key_Return)
     assert bar.popup is None
     assert win.inspector.current_tool_dlg is dlg
 
@@ -154,8 +156,8 @@ def test_escape_closes_only_the_popup(panel):
     win, dlg, bar = panel
     paint(win.viewport)
     bar.buttons()["sign"].click()
-    bar.popup.field.setText("Pub")
-    QTest.keyClick(bar.popup.field, Qt.Key.Key_Escape)
+    bar.popup.fields["sign"].setText("Pub")
+    QTest.keyClick(bar.popup.fields["sign"], Qt.Key.Key_Escape)
     assert bar.popup is None and dlg.values()["sign"] == "Pub"
     assert win.inspector.current_tool_dlg is dlg
 
@@ -203,3 +205,51 @@ def test_a_failing_run_keeps_the_bar_but_no_sizes(panel, script):
     QTest.qWait(400)
     assert paint(win.viewport) == {}
     assert bar.isVisible() and "Height 33 ▾" in texts(bar)
+
+
+def click_spot(vp, label):
+    paint(vp)
+    x, y = next((x, y) for x, y, i in vp.script_overlay.spot_places if vp.script_overlay._spots[i].label == label)
+    assert vp.model_dimension_at(x + 5, y)[0] == "spot"
+    QTest.mouseClick(vp, Qt.MouseButton.LeftButton, pos=QPoint(round(x), round(y)))
+
+
+def test_a_point_opens_the_settings_of_its_part(panel):
+    win, dlg, bar = panel
+    vp = win.viewport
+    paint(vp)
+    assert [bar._spots[i].label for _, _, i in bar.spot_places] == ["Roof"]       # the door faces down, away from the viewer
+    click_spot(vp, "Roof")
+    popup = bar.popup
+    assert list(popup.fields) == ["roof", "height", "secret"]
+    assert popup.geometry().right() < win.inspector.x() and vp.rect().contains(popup.geometry())
+    popup.fields["roof"].setCurrentIndex(1)
+    popup.fields["height"].setValue(48)
+    assert (dlg.values()["roof"], dlg.values()["height"]) == ("Gable", 48)
+    QTest.qWait(400)
+    assert bar.popup is popup and vp.preview_mesh.bounds_max[2] == pytest.approx(48)      # stays open for the next change
+    dlg.edit_value("secret", 9.0)                 # the bar gets other buttons
+    QTest.qWait(400)
+    assert bar.popup is popup and popup.value("secret") == 9.0
+    QTest.keyClick(popup.fields["height"], Qt.Key.Key_Escape)
+    assert bar.popup is None and win.inspector.current_tool_dlg is dlg
+
+
+def test_a_second_click_on_the_point_closes_it_and_hidden_settings_are_left_out(panel):
+    win, dlg, bar = panel
+    vp = win.viewport
+    click_spot(vp, "Roof")
+    assert bar.popup is not None
+    click_spot(vp, "Roof")
+    assert bar.popup is None
+    dlg.layout_data = dict(dlg.layout_data, hidden=["roof", "secret"])
+    dlg.edit_value("height", 31.0)
+    QTest.qWait(400)
+    click_spot(vp, "Roof")
+    assert list(bar.popup.fields) == ["height"]
+
+
+def test_a_point_needs_settings_that_exist(script):
+    script.write_text(SCRIPT.replace('"door", normal', '"doors", normal'))
+    with pytest.raises(ScriptRunError, match="doors"):
+        preview_run(script)

@@ -79,3 +79,20 @@ def test_random_villages_vary_width_and_depth_within_the_theme(theme):
         assert max(widths) / min(widths) > 1.1
         key = script._style_key(theme)
         assert key == "mixed" or {s["house_style"] for s in specs} == {key}
+
+
+STEP = {"build_mode": "Ett hus i taget (steg för steg)", "step_preview": "Husen hittills (1..aktuellt hus)"}
+
+
+@pytest.mark.parametrize("arc, house, there", [(360.0, 3, False), (360.0, 1, False), (225.0, 3, False), (225.0, 1, True)])
+def test_side_windows_are_only_where_the_finished_lantern_has_a_free_gable(arc, house, there):
+    """Report 20261225-101430: the step preview cut windows in a gable that the next house then covers."""
+    values = {**STEP, "arc_angle": arc, "active_house": house}
+    _, res = preview_run(SCRIPT, values)
+    assert ("Sidofönster" in [s.label for s in res.spots]) == there
+    loaded = {**values, **res.adjusted}
+    shown = preview_run(SCRIPT, loaded, changed="cur_side_win")[0].volume()
+    without, res = preview_run(SCRIPT, {**loaded, "cur_side_win": False}, changed="cur_side_win")
+    assert (without.volume() > shown + 1.0) if there else without.volume() == pytest.approx(shown)
+    kept = preview_run(SCRIPT, {**loaded, "cur_side_win": False, **res.adjusted})[1].values
+    assert kept["cur_side_win"] is False                 # saved with the house

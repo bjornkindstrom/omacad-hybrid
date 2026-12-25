@@ -1,4 +1,9 @@
-# Hybrid-experiment — 0.9.9.80.314
+# Hybrid-experiment — 0.9.9.80.315
+
+## 0.9.9.80.315 - 2026-12-25
+
+### Added
+- **Points on a script's model.** With `ctx.spot` a script puts a point on each part of its live preview; a click opens that part's settings right beside it, and they stay open while several are changed. Points on a side that is turned away are hidden.
 
 ## 0.9.9.80.314 - 2026-12-25
 

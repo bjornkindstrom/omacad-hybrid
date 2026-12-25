@@ -6,6 +6,7 @@ Units are millimetres and degrees. World axes: X right, Y back, Z up. Sketch coo
 plane: XY -> (x, y), XZ -> (x, z), YZ -> (y, z)."""
 import math
 from pathlib import Path
+from dataclasses import dataclass
 from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Tuple, Union
 
 import numpy as np
@@ -260,6 +261,15 @@ class Sketch:
 ProfileChoice = Union[None, int, str, Tuple[float, float], Sequence[int]]
 
 
+@dataclass
+class Spot:
+    """A point on the live preview that opens the settings of the part it sits on (`ctx.spot`)."""
+    label: str
+    at: np.ndarray
+    names: List[str]
+    normal: Optional[np.ndarray] = None      # which way the part faces: hidden while it is turned away
+
+
 class ScriptContext:
     """`ctx` in `run(ctx, params)`."""
 
@@ -282,6 +292,7 @@ class ScriptContext:
         self.adjusted: Dict[str, Any] = {}   # values the script changed itself with adjust()
         self.notes: List[str] = []    # why it changed them, for the person
         self._sizes: Dict[str, Any] = {}     # dimension(): {parameter: (places, centre, label)}
+        self.spots: List[Spot] = []
         self.toolbar_names: Optional[List[str]] = None
         self.toolbar_point: Optional[Point3] = None
         self._log_fn = log
@@ -345,6 +356,16 @@ class ScriptContext:
         return [ModelDimension("script", name, label, float(values[name]), None, np.asarray(places, dtype=float),
                                None if centre is None else np.asarray(centre, dtype=float))
                 for name, (places, centre, label) in self._sizes.items()]
+
+    def spot(self, label: str, at, names: Sequence[str], normal=None) -> None:
+        """A point at `at` (x, y, z) on the live preview; a click on it shows the parameters `names` right there. Give
+        each part of the model its own. `normal` is the way that side faces: the point hides when it is turned away."""
+        names = [names] if isinstance(names, str) else [str(n) for n in names]
+        unknown = [n for n in names if n not in (self._params or {})]
+        if unknown or not names:
+            raise ScriptError(f"ctx.spot({str(label)!r}) needs names from PARAMS" + (f", not {unknown}." if unknown else "."))
+        self.spots.append(Spot(str(label), np.asarray(_pt3(at, "at"), dtype=float), names,
+                               None if normal is None else np.asarray(_pt3(normal, "normal"), dtype=float)))
 
     def toolbar(self, names: Optional[Sequence[str]] = None, at=None) -> None:
         """The small bar of settings beside the live preview: show only these of the script's QUICK settings now, and
