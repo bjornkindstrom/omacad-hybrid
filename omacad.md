@@ -103,6 +103,12 @@ Kör aldrig tester på den riktiga skärmen (Björns regel, `~/.claude/CLAUDE.md
 
 # Dagbok (senaste först)
 
+## Punkter i servettringen med namnspår (0.9.9.80.316, 2026-12-25, Björn)
+
+- `servettring_namnspar.py` (backup `.bak-punkter`): punkter för namn och text, motiv, remsan, ram och spår, lister och kanter samt ringen. De sitter på den monterade ringen, i *Bara ringen* på ringen och i *Bara remsor* på remsan med texten uppåt. Bara i förhandsvisningen, så SCAD-filen berörs inte.
+- **Appen**: rutan som en punkt öppnar läggs utanför alla synliga punkter (`BESIDE_PX`). Förut låg den tätt intill punkten och täckte namnet medan man skrev.
+- Kontroll: samma delar och volymer som förut i fem lägen. Test: `tests/test_napkin_ring_script.py` (punkterna ligger på ytan), `tests/test_script_overlay_ui.py`.
+
 ## Punkter på skriptets modell, och sidofönster som inte fanns (0.9.9.80.315, 2026-12-25, Björn)
 
 - `ctx.spot(namn, punkt, parametrar, normal=)` (variant C ur rapport 20261225-101430): en punkt på varje del öppnar just den delens inställningar. `ScriptOverlay.draw_spots` ritar dem, och en punkt vars `normal` pekar bort från kameran visas inte. `ValuePopup` tar nu flera fält och ligger kvar medan man ändrar.
