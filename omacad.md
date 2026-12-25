@@ -103,6 +103,14 @@ Kör aldrig tester på den riktiga skärmen (Björns regel, `~/.claude/CLAUDE.md
 
 # Dagbok (senaste först)
 
+## Knappar som inte gjorde något (0.9.9.80.318, 2026-12-25, Björn)
+
+- **Orsak**: varje hus visade alla knappar. En stadsport har ingen dörr eller skylt, ett landmärke har eget tak och torn, tornets trappa kräver ett torn, och *Bred butiksruta* får inte plats bredvid en dörr.
+- **Lösning**: `ctx.part(namn, parametrar, without={parameter: [val]})`. Skriptet skickar bara det som gör skillnad nu; valet som är gjort visas alltid. Ändras det medan rutan är öppen byggs den om på samma plats (`ScriptOverlay._refill_part`).
+- `by_ljuslykta_hus.py` (backup `.bak-verkan`): `_parts_that_matter` håller reglerna. Ny knapp *Typ* (specialroll och stil). Servettringen: textrader, motivets plats, motivfärger och kanternas höjd visas bara när de används.
+- **Rättat på köpet**: första ändringen på ett hus avrundade bredden till hela procent, så alla hus flyttades lite, och krönhus bytte höjd.
+- **Så hittas döda knappar**: jämför volymen för varje val mot huset *sparat utan ändring*, inte mot byns förslag; annars döljer sparandets egna ändringar dem. Test: `test_every_button_shown_for_a_house_changes_it`.
+
 ## Bildknappar för skriptens delar och val (0.9.9.80.317, 2026-12-25, Björn)
 
 - **Önskemål**: enklare knappar med bilder i stället för punkterna på modellen. `ctx.spot` är borttagen och ersatt av `ctx.part(namn, parametrar)`: en bildknapp per del i raden ovanför förhandsvisningen.
