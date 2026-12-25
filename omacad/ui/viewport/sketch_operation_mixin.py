@@ -460,13 +460,13 @@ class SketchOperationMixin:
         self._crossings_cache = (sk, sk.profiles, len(sk.entities), found)
         return found
 
-    def _fillet_quadrant(self, pt, la, lb, uv, pixels: float):
+    def _fillet_quadrant(self, pt, la, lb, uv):
         """The quadrant of a crossing a click at uv means: the one it lies in. Where a line meets a circle or ellipse
-        a click on the point itself (`pixels` away) means the notch outside the shapes, if there is one."""
+        and only one side is a notch outside the shapes, that is always the one meant."""
         from omacad.model.sketch_extend import crossing_signs
         from omacad.model.sketch_fillet_round import is_round, open_side
         signs = crossing_signs(la, lb, pt, uv)
-        if is_round(lb) and pixels < 6.0:
+        if is_round(lb):
             signs = (signs[0], open_side(self.doc.active_sketch, la, signs[0], lb, pt) or signs[1])
         return signs
 
@@ -478,7 +478,7 @@ class SketchOperationMixin:
             self.status_message.emit("Fillet: a circle or ellipse can be rounded where a line meets it; these do not meet.")
             return
         pt, line, curve = min(found, key=lambda c: math.dist(c[0], uv))
-        self._fillet_toggle_corner(pt, line.entity_id, curve.entity_id, self._fillet_quadrant(pt, line, curve, uv, 0.0))
+        self._fillet_toggle_corner(pt, line.entity_id, curve.entity_id, self._fillet_quadrant(pt, line, curve, uv))
 
     def _fillet_toggle_corner(self, pt, id_a: str, id_b: str, signs=None) -> None:
         """Adds a corner to the fillet being made, or drops it if it is already in; opens the radius box at the first.

@@ -1,4 +1,10 @@
-# Hybrid-experiment — 0.9.9.80.310
+# Hybrid-experiment — 0.9.9.80.311
+
+## 0.9.9.80.311 - 2026-12-25
+
+### Fixed
+- Sketch Fillet where a line meets a circle or an ellipse always rounds the notch outside the shapes when there is one. A click a few pixels beside the point could round the filled side instead.
+- Where slanting lines cross, the fillet goes in the corner the pointer is in; near one of the lines it could pick the neighbouring corner.
 
 ## 0.9.9.80.310 - 2026-12-25
 

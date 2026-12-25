@@ -733,7 +733,7 @@ class PointerMixin:
                         d = math.hypot(x - scr[0], y - scr[1])
                         if d < best_d:
                             best_d, best_c = d, (pt, la, lb)
-                            signs = self._fillet_quadrant(pt, la, lb, uv_now, d)
+                            signs = self._fillet_quadrant(pt, la, lb, uv_now)
             if best_c != self.fillet_hover_corner or signs != self.fillet_hover_signs:
                 self.fillet_hover_corner = best_c
                 self.fillet_hover_signs = signs

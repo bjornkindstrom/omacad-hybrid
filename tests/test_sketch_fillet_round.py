@@ -137,8 +137,8 @@ def test_clicking_the_point_or_the_line_and_the_ellipse_rounds_the_notch(monkeyp
     try:
         vp.set_sketch_tool("FILLET")
         pt, line, curve = next(c for c in vp._sketch_crossings(sk) if c[0][1] > 0)
-        below = (pt[0] + 0.1, pt[1] - 0.1)                  # a hair inside the shapes still means the notch
-        vp._fillet_toggle_corner(pt, line.entity_id, curve.entity_id, vp._fillet_quadrant(pt, line, curve, below, 2.0))
+        below = (pt[0] + 1.0, pt[1] - 1.0)                  # inside the shapes still means the notch
+        vp._fillet_toggle_corner(pt, line.entity_id, curve.entity_id, vp._fillet_quadrant(pt, line, curve, below))
         arc = next(e for e in doc.active_sketch.entities if e.entity_type == "arc")
         assert arc.p_end[0] < pt[0] and arc.p_end[1] > pt[1]
         vp._fillet_line_and_curve(sk.get_entity("ellipse_1"), sk.get_entity("line_4"), (20.0, -38.0))
@@ -148,6 +148,42 @@ def test_clicking_the_point_or_the_line_and_the_ellipse_rounds_the_notch(monkeyp
         assert len([e for e in doc.active_sketch.entities if e.entity_type == "arc"]) == 1
     finally:
         vp.deleteLater()
+
+
+def test_hovering_anywhere_around_the_point_means_the_notch():
+    """Report 20261225-093400: a click a few pixels below the line rounded the filled side instead of the notch."""
+    from PySide6.QtCore import QEvent, QPointF, Qt
+    from PySide6.QtGui import QMouseEvent
+    from PySide6.QtWidgets import QApplication
+    QApplication.instance() or QApplication([])
+    from omacad.ui.viewport.viewport import Viewport3D
+    doc = _report()
+    sk = doc.active_sketch
+    vp = Viewport3D(doc)
+    try:
+        vp.resize(1600, 900)
+        vp.align_to_plane(sk.plane)
+        vp.set_sketch_tool("FILLET")
+        for pt, _line, _curve in vp._sketch_crossings(sk):
+            sx, sy = vp.world_to_screen(sk.plane.uv_to_world(*pt))[:2]
+            for r in (3.0, 8.0, 14.0):
+                for k in range(12):
+                    p = QPointF(sx + r * math.cos(k * math.pi / 6), sy + r * math.sin(k * math.pi / 6))
+                    vp.mouseMoveEvent(QMouseEvent(QEvent.Type.MouseMove, p, p, Qt.MouseButton.NoButton,
+                                                  Qt.MouseButton.NoButton, Qt.KeyboardModifier.NoModifier))
+                    assert vp.fillet_hover_signs == (1, 1 if pt[1] > 0 else -1), (pt, r, k)
+    finally:
+        vp.deleteLater()
+
+
+def test_the_side_of_a_slanting_line_decides_the_quadrant():
+    sk = Document().start_sketch("XY")
+    flat = sk.add_line((-20.0, 0.0), (20.0, 0.0))
+    steep = sk.add_line((-20.0, -20.0), (20.0, 20.0))
+    # the narrow quadrant between 0 and 45 degrees, and the wide one between 45 and 180
+    assert crossing_signs(flat, steep, (0.0, 0.0), (9.0, 2.0)) == (1, 1)
+    assert crossing_signs(flat, steep, (0.0, 0.0), (2.0, 9.0)) == (-1, 1)
+    assert crossing_signs(flat, steep, (0.0, 0.0), (2.0, -9.0)) == (1, -1)
 
 
 def test_a_line_end_kept_on_the_circle_stays_solved_as_the_sharp_corner():

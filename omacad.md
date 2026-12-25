@@ -108,7 +108,8 @@ Kör aldrig tester på den riktiga skärmen (Björns regel, `~/.claude/CLAUDE.md
 - **Orsak**: Fillet kände bara till hörn mellan ändar på linjer och bågar samt korsningar mellan två linjer. Där en linje möter en ellips eller cirkel fanns inget att klicka på.
 - **Lösning**: `model/sketch_fillet_round.py`. Kurvan delas aldrig, bara linjen kortas. Bågens mittpunkt söks längs kurvan, eftersom en ellips inte har någon enkel parallellkurva. `line_crossings` ger även (punkt, linje, kurva), och `turn` i `fillet_info` (+1 moturs, −1 medurs) säger åt vilket håll bågen går; `end_b` är då `None`.
 - Lösaren räknar med det skarpa hörnet precis som för två linjer (`_sharp_corners` med `line_b` `None`), så relationen "på cirkeln" kan ligga kvar.
-- Klick på själva punkten (under 6 px) väljer hacket utanför formerna (`open_side`), annars gäller sidan där musen är.
+- Finns det ett hack utanför formerna på bara ena sidan (`open_side`) gäller alltid det. Annars gäller sidan där musen är.
+- **Rättat i 0.9.9.80.311 (rapport 20261225-093400)**: hacket gällde förut bara inom 6 px från punkten, så ett klick strax under linjen rundade den fyllda sidan. `crossing_signs` jämförde dessutom vinklar; nu delas musens läge upp längs de två riktningarna, vilket stämmer även för sneda korsningar.
 - **Fälla**: `solve_profiles` lägger in linjeändar i kurvans kordor. För en fillet-båge får bara ändpunkterna läggas in, annars blir det flisor vid tangentpunkten. `open_ends` mäter nu också mot den verkliga kurvan.
 - De orange punkterna i skissen är draghandtag för lösa ändar (`_free_endpoints`), inte gapmarkeringar. En fillet-båge får inga (0.9.9.80.310).
 - Cirkel mot cirkel, och en linje mitt på en båge, stöds inte. Test: `tests/test_sketch_fillet_round.py`.

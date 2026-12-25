@@ -226,25 +226,20 @@ def direction(ent, pt):
 
 
 def crossing_signs(la: SketchLine, lb, pt, toward) -> Tuple[int, int]:
-    """Which arm of each line bounds the quadrant facing `toward` (+1 = towards the line's p2, -1 = towards p1).
+    """Which arm of each line bounds the quadrant that holds `toward` (+1 = towards the line's p2, -1 = towards p1).
     A line that ends at the crossing has only one arm. A circle or ellipse: +1 = counter-clockwise from pt."""
+    da, db = direction(la, pt), direction(lb, pt)
+    w = (toward[0] - pt[0], toward[1] - pt[1])
+    cross = da[0] * db[1] - da[1] * db[0]                          # w = a * da + b * db; the signs of a and b
+    a = 1 if (w[0] * db[1] - w[1] * db[0]) * cross >= 0 else -1
+    b = 1 if (da[0] * w[1] - da[1] * w[0]) * cross >= 0 else -1
     if not isinstance(lb, SketchLine):
-        def facing(ent):
-            d = direction(ent, pt)
-            return 1 if (toward[0] - pt[0]) * d[0] + (toward[1] - pt[1]) * d[1] >= 0 else -1
-        end = fillet_round.end_at(la, pt)
-        return {"p1": 1, "p2": -1}.get(end) or facing(la), facing(lb)
-    signs = []
-    for line in (la, lb):
-        t, L = _along(line, pt), math.dist(line.p1, line.p2)
-        if t <= 1e-4:
-            signs.append(1)
-        elif t >= L - 1e-4:
-            signs.append(-1)
-        else:
-            d = _unit(line.p1, line.p2)
-            signs.append(1 if (toward[0] - pt[0]) * d[0] + (toward[1] - pt[1]) * d[1] >= 0 else -1)
-    return signs[0], signs[1]
+        return {"p1": 1, "p2": -1}.get(fillet_round.end_at(la, pt), a), b
+
+    def arm(line, sign):
+        t = _along(line, pt)
+        return 1 if t <= 1e-4 else -1 if t >= math.dist(line.p1, line.p2) - 1e-4 else sign
+    return arm(la, a), arm(lb, b)
 
 
 def _line_through(sketch, line_id: str, direction, pt) -> Optional[SketchLine]:
