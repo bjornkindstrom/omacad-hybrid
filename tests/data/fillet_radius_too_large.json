@@ -1,0 +1,337 @@
+{
+ "format_version": 2,
+ "object_history": {
+  "owners": {},
+  "names": {},
+  "outputs": {},
+  "dependencies": {},
+  "markers": {},
+  "active_id": null
+ },
+ "name": "Omacad - Untitled",
+ "units": "mm",
+ "parameters": [],
+ "timeline": [],
+ "marker_index": 0,
+ "sketches": [
+  {
+   "sketch_id": "sketch_1",
+   "name": "Sketch 1",
+   "plane": {
+    "name": "XY",
+    "origin": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "u_axis": [
+     1.0,
+     0.0,
+     0.0
+    ],
+    "v_axis": [
+     0.0,
+     1.0,
+     0.0
+    ],
+    "normal": [
+     0.0,
+     0.0,
+     1.0
+    ]
+   },
+   "entities": [
+    {
+     "entity_id": "ellipse_1",
+     "entity_type": "ellipse",
+     "center": [
+      0.0,
+      0.0
+     ],
+     "major_end": [
+      3.980988777688791e-15,
+      65.01448059082031
+     ],
+     "minor": 40.267578125,
+     "is_construction": false
+    },
+    {
+     "entity_id": "line_2",
+     "entity_type": "line",
+     "p1": [
+      36.578206694273156,
+      55.19066647056979
+     ],
+     "p2": [
+      110.10594177246094,
+      65.01448059082031
+     ],
+     "is_construction": false
+    },
+    {
+     "entity_id": "line_3",
+     "entity_type": "line",
+     "p1": [
+      110.10594177246094,
+      65.01448059082031
+     ],
+     "p2": [
+      141.72802734375,
+      0.0
+     ],
+     "is_construction": false
+    },
+    {
+     "entity_id": "line_4",
+     "entity_type": "line",
+     "p1": [
+      141.72802734375,
+      0.0
+     ],
+     "p2": [
+      110.10594177246092,
+      -54.688976287841776
+     ],
+     "is_construction": false
+    },
+    {
+     "entity_id": "line_5",
+     "entity_type": "line",
+     "p1": [
+      110.10594177246092,
+      -54.688976287841776
+     ],
+     "p2": [
+      29.613470077514652,
+      -85.00179290771484
+     ],
+     "is_construction": false
+    },
+    {
+     "entity_id": "line_6",
+     "entity_type": "line",
+     "p1": [
+      29.613470077514652,
+      -85.00179290771484
+     ],
+     "p2": [
+      20.58598046352563,
+      -55.83907265745614
+     ],
+     "is_construction": false
+    },
+    {
+     "entity_id": "arc_7",
+     "entity_type": "arc",
+     "p_start": [
+      36.578206694273156,
+      55.19066647056979
+     ],
+     "p_mid": [
+      25.52032791026704,
+      55.71389531541327
+     ],
+     "p_end": [
+      15.356512180401193,
+      60.10106996832833
+     ],
+     "is_construction": false,
+     "fillet_info": {
+      "line_a": "line_2",
+      "line_b": "ellipse_1",
+      "corner": [
+       22.99126011898776,
+       53.37535640457302
+      ],
+      "end_a": "p1",
+      "end_b": null,
+      "turn": 1
+     }
+    }
+   ],
+   "dimensions": [
+    {
+     "dim_id": "d1",
+     "name": "Length",
+     "dim_type": "LENGTH",
+     "target_entity_id": "line_2",
+     "value": 74.18109698297404,
+     "offset_distance": 12.0,
+     "refs": [],
+     "pts": [],
+     "expr": null,
+     "moving_entity_id": null
+    },
+    {
+     "dim_id": "d2",
+     "name": "Length",
+     "dim_type": "LENGTH",
+     "target_entity_id": "line_3",
+     "value": 72.29688086198519,
+     "offset_distance": 12.0,
+     "refs": [],
+     "pts": [],
+     "expr": null,
+     "moving_entity_id": null
+    },
+    {
+     "dim_id": "d3",
+     "name": "Length",
+     "dim_type": "LENGTH",
+     "target_entity_id": "line_4",
+     "value": 63.17309888940109,
+     "offset_distance": 12.0,
+     "refs": [],
+     "pts": [],
+     "expr": null,
+     "moving_entity_id": null
+    },
+    {
+     "dim_id": "d4",
+     "name": "Length",
+     "dim_type": "LENGTH",
+     "target_entity_id": "line_5",
+     "value": 86.01107400208289,
+     "offset_distance": 12.0,
+     "refs": [],
+     "pts": [],
+     "expr": null,
+     "moving_entity_id": null
+    },
+    {
+     "dim_id": "d5",
+     "name": "Length",
+     "dim_type": "LENGTH",
+     "target_entity_id": "line_6",
+     "value": 30.528016986458987,
+     "offset_distance": 12.0,
+     "refs": [],
+     "pts": [],
+     "expr": null,
+     "moving_entity_id": null
+    },
+    {
+     "dim_id": "d6",
+     "name": "Fillet",
+     "dim_type": "RADIUS",
+     "target_entity_id": "arc_7",
+     "value": 30.9,
+     "offset_distance": 12.0,
+     "refs": [],
+     "pts": [],
+     "expr": null,
+     "moving_entity_id": null
+    }
+   ],
+   "constraints": [
+    {
+     "cid": "c1",
+     "ctype": "ORIGIN",
+     "refs": [
+      "ellipse_1"
+     ],
+     "pts": [
+      "center"
+     ]
+    },
+    {
+     "cid": "c2",
+     "ctype": "COINCIDENT",
+     "refs": [
+      "line_3",
+      "line_2"
+     ],
+     "pts": [
+      "p1",
+      "p2"
+     ]
+    },
+    {
+     "cid": "c3",
+     "ctype": "ON_U_AXIS",
+     "refs": [
+      "line_3"
+     ],
+     "pts": [
+      "p2"
+     ]
+    },
+    {
+     "cid": "c4",
+     "ctype": "COINCIDENT",
+     "refs": [
+      "line_4",
+      "line_3"
+     ],
+     "pts": [
+      "p1",
+      "p2"
+     ]
+    },
+    {
+     "cid": "c5",
+     "ctype": "COINCIDENT",
+     "refs": [
+      "line_5",
+      "line_4"
+     ],
+     "pts": [
+      "p1",
+      "p2"
+     ]
+    },
+    {
+     "cid": "c6",
+     "ctype": "COINCIDENT",
+     "refs": [
+      "line_6",
+      "line_5"
+     ],
+     "pts": [
+      "p1",
+      "p2"
+     ]
+    },
+    {
+     "cid": "c7",
+     "ctype": "COINCIDENT",
+     "refs": [
+      "line_2",
+      "arc_7"
+     ],
+     "pts": [
+      "p1",
+      "p_start"
+     ]
+    }
+   ],
+   "face_key": null,
+   "parent_body_id": null,
+   "face_center": null,
+   "visible": true
+  }
+ ],
+ "active_sketch": "sketch_1",
+ "construction_planes": {},
+ "sections": {},
+ "origin_vis": {
+  "all": true,
+  "axes": {
+   "X": true,
+   "Y": true,
+   "Z": true
+  },
+  "planes": {
+   "XY": false,
+   "XZ": false,
+   "YZ": false
+  }
+ },
+ "body_colors": {},
+ "construction_bodies": [],
+ "canvases": {},
+ "favorites": [],
+ "object_groups": [],
+ "lids": [],
+ "curve_segments": 72
+}

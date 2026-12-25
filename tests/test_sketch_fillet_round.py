@@ -200,3 +200,67 @@ def test_a_line_end_kept_on_the_circle_stays_solved_as_the_sharp_corner():
         y, R = top.p2[1], diameter / 2.0
         assert circle.radius == pytest.approx(R) and top.p1[1] == pytest.approx(y, abs=1e-6)
         assert _touches(sk, arc, top, 3.0) == pytest.approx((math.sqrt((R + 3.0) ** 2 - (y + 3.0) ** 2), y + 3.0), abs=1e-5)
+
+
+def test_a_remembered_radius_that_is_too_large_starts_at_the_largest_that_fits(monkeypatch):
+    """Report 20261225-093959: the box opened with the last radius (30.9), the notch takes 28.4, and nothing said so."""
+    import json
+    from PySide6.QtWidgets import QApplication
+    QApplication.instance() or QApplication([])
+    from omacad.ui.settings import get_settings
+    from omacad.ui.viewport.viewport import Viewport3D
+    data = json.loads((REPORT.parent / "fillet_radius_too_large.json").read_text())
+    doc = Document()
+    Exporter.apply_dict(doc, data)
+    doc.active_sketch = doc.active_sketch or Sketch.from_dict(data["sketches"][0])
+    doc.active_sketch.solve_profiles()
+    monkeypatch.setitem(get_settings()._data, "fillet_default_radius", 30.9)
+    monkeypatch.setattr(type(get_settings()), "set", lambda self, *a: None)
+    vp = Viewport3D(doc)
+    said, start = [], []
+    vp.status_message.connect(said.append)
+
+    def click(answer):
+        def box(self, title, label, value, on_change=None, **kw):
+            start.append(value)
+            on_change(value)
+            assert self.fillet_preview is not None          # the arc is shown at once
+            on_change(answer or value)
+            return answer or value, None
+        monkeypatch.setattr(type(vp), "prompt_dimension_value", box)
+        sk = doc.active_sketch
+        pt, line, curve = next(c for c in vp._sketch_crossings(sk) if c[1].entity_id == "line_6")
+        vp._fillet_toggle_corner(pt, "line_6", "ellipse_1", vp._fillet_quadrant(pt, line, curve, pt))
+        return [e for e in doc.active_sketch.entities if e.entity_type == "arc"]
+
+    try:
+        assert len(click(46.5)) == 1                        # only the fillet that was there before
+        most = start[0]
+        assert 28.0 < most < 30.0
+        assert f"46.5 mm is too large, at most {most:g} mm fits" in said[-2] and f"At most {most:g} mm" in said[-1]
+        arcs = click(None)
+        assert len(arcs) == 2
+        assert arcs[-1].get_circle_params()[1] == pytest.approx(most, abs=1e-6)
+        assert open_ends(doc.active_sketch) == []
+    finally:
+        vp.deleteLater()
+
+
+def test_the_radius_box_names_the_largest_radius_for_two_clicked_lines_too(monkeypatch):
+    from PySide6.QtWidgets import QApplication
+    QApplication.instance() or QApplication([])
+    from omacad.ui.settings import get_settings
+    from omacad.ui.viewport.viewport import Viewport3D
+    doc = Document()
+    sk = doc.start_sketch("XY")
+    a, b = sk.add_line((0.0, 0.0), (20.0, 0.0)), sk.add_line((0.0, 0.0), (0.0, 10.0))
+    monkeypatch.setitem(get_settings()._data, "fillet_default_radius", 50.0)
+    monkeypatch.setattr(type(get_settings()), "set", lambda self, *a: None)
+    vp = Viewport3D(doc)
+    monkeypatch.setattr(type(vp), "prompt_dimension_value", lambda self, t, l, value, **k: (value, None))
+    try:
+        vp.prompt_fillet_radius(a, b)
+        arc = next(e for e in doc.active_sketch.entities if e.entity_type == "arc")
+        assert arc.get_circle_params()[1] == pytest.approx(9.95, abs=0.011)   # 99.5 % of the short line
+    finally:
+        vp.deleteLater()

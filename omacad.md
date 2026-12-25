@@ -103,6 +103,13 @@ Kör aldrig tester på den riktiga skärmen (Björns regel, `~/.claude/CLAUDE.md
 
 # Dagbok (senaste först)
 
+## Skiss-fillet säger vilken radie som ryms (0.9.9.80.313, 2026-12-25, rapport 20261225-093959)
+
+- **Orsak**: radierutan började med den senast använda radien (30,9 mm). I hacket ryms drygt 28 mm, så ingen båge ritades och inget förklarade varför.
+- **Lösning**: `sketch_extend.largest_radius(fits, wanted)` halverar sig fram till största radien, avrundad nedåt till hundradelar. Rutan börjar där, och `limit` i `_fillet_apply_picked` räknar bara när en radie inte ryms (sparas per urval av hörn). Med flera hörn gäller den radie som ryms i alla.
+- `prompt_dimension_value` lägger rutans text i `value_prompt.label`, så att ett verktyg kan ändra den medan rutan är öppen.
+- Test: `tests/test_sketch_fillet_round.py`.
+
 ## Scale för kroppar (0.9.9.80.312, 2026-12-25)
 
 - `ScaleFeature` (`features/transform.py`), `Document.scale_body`, `ui/dialogs/scale_dlg.py`. Steget sparar bara faktorer. En faktor som kommer ur ett skrivet mått hålls exakt i dialogen (`_exact`), för fältet visar fyra decimaler.

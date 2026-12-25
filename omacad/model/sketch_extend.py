@@ -267,6 +267,20 @@ def _arm(sketch, line: SketchLine, pt, sign: int) -> SketchLine:
     return line
 
 
+def largest_radius(fits, wanted: float) -> Optional[float]:
+    """`wanted` if fits(wanted), else the largest smaller radius that fits, in whole hundredths of a mm (the radius box
+    shows two decimals); None if not even 0.1 mm does."""
+    if fits(wanted):
+        return wanted
+    lo, hi = 10, math.ceil(wanted * 100.0)
+    if hi <= lo or not fits(lo / 100.0):
+        return None
+    while hi - lo > 1:
+        mid = (lo + hi) // 2
+        lo, hi = (mid, hi) if fits(mid / 100.0) else (lo, mid)
+    return lo / 100.0
+
+
 def fillet_crossing(sketch, pt, id_a: str, dir_a, id_b: str, dir_b, signs, radius: float):
     """Rounds one quadrant of the crossing at pt (see crossing_signs) with an arc of `radius`: (arc, message)."""
     curve = sketch.get_entity(id_b)

@@ -300,12 +300,21 @@ class SketchOperationMixin:
             return
         from omacad.ui.settings import get_settings
         default_r = float(get_settings().get("fillet_default_radius", 2.0))
+        from omacad.model.sketch import Sketch
+        from omacad.model.sketch_extend import largest_radius
+        state = sk.to_dict()
+
+        def fits(radius):
+            tmp = Sketch.from_dict(state)
+            return tmp.fillet_corner(tmp.get_entity(line_a.entity_id), tmp.get_entity(line_b.entity_id), radius,
+                                     corner_pt)[0] is not None
+
+        default_r = largest_radius(fits, default_r) or default_r     # the last radius may be too large here
 
         def preview(radius):
             segs = []
             if radius > 0.05:
-                from omacad.model.sketch import Sketch
-                tmp = Sketch.from_dict(sk.to_dict())
+                tmp = Sketch.from_dict(state)
                 la = tmp.get_entity(line_a.entity_id)
                 lb = tmp.get_entity(line_b.entity_id)
                 if la and lb:
@@ -336,7 +345,8 @@ class SketchOperationMixin:
         before = sk.to_dict()
         arc, msg = sk.fillet_corner(line_a, line_b, radius, corner_pt)
         if not arc:
-            self.status_message.emit(f"Fillet: {msg}")
+            most = largest_radius(fits, radius)
+            self.status_message.emit(f"Fillet: {msg}" + (f" At most {most:g} mm fits." if most else ""))
             return
 
         get_settings().set("fillet_default_radius", radius)
@@ -516,7 +526,7 @@ class SketchOperationMixin:
         from omacad.ui.settings import get_settings
         default_r = float(get_settings().get("fillet_default_radius", 2.0))
 
-        from omacad.model.sketch_extend import fillet_crossing
+        from omacad.model.sketch_extend import fillet_crossing, largest_radius
 
         def run(target, radius, picks):
             arcs = []
@@ -536,6 +546,21 @@ class SketchOperationMixin:
                     arcs.append(arc)
             return arcs
 
+        state, limits = sk.to_dict(), {}
+
+        def limit(radius):
+            """The largest radius that fits every picked corner; None while nothing says `radius` is too large."""
+            picks = list(self.fillet_picked)
+            key = tuple(picks)
+
+            def fits(r):
+                return len(run(Sketch.from_dict(state), r, picks)) == len(picks)
+            if key not in limits and picks and not fits(radius):
+                limits[key] = largest_radius(fits, radius)
+            return limits.get(key)
+
+        label = "Radius (click more corners to add them):"
+        default_r = limit(default_r) or default_r        # the last radius may be too large here
         radius_now = [default_r]
 
         def preview(radius=None):
@@ -543,19 +568,23 @@ class SketchOperationMixin:
                 radius_now[0] = radius
             segs = []
             if radius_now[0] > 0.05 and self.fillet_picked:
-                tmp = Sketch.from_dict(sk.to_dict())
+                tmp = Sketch.from_dict(state)
                 for arc in run(tmp, radius_now[0], list(self.fillet_picked)):
                     for a, b in arc.to_lines(24):
                         segs += [*sk.plane.uv_to_world(*a), *sk.plane.uv_to_world(*b)]
             self.fillet_preview = np.array(segs, dtype=np.float32) if segs else None
-            n = len(self.fillet_picked)
-            self.status_message.emit(f"Fillet: {n} corner(s), radius {radius_now[0]:g} mm. Click more corners to add or "
+            n, most = len(self.fillet_picked), limit(radius_now[0])
+            box = getattr(self, "value_prompt", None)
+            if box is not None:
+                box.label.setText(f"{label}\nAt most {most:g} mm fits here." if most else label)
+            too_large = f" is too large, at most {most:g} mm fits" if most and radius_now[0] > most else ""
+            self.status_message.emit(f"Fillet: {n} corner(s), radius {radius_now[0]:g} mm{too_large}. Click more corners to add or "
                                      "drop them, Enter to round them all, Esc to cancel.")
             self.update()
 
         self._fillet_session = preview
         try:
-            res = self.prompt_dimension_value("Fillet", "Radius (click more corners to add them):", default_r,
+            res = self.prompt_dimension_value("Fillet", label, default_r,
                                               lo=0.1, hi=2000.0, on_change=preview)
         finally:
             self._fillet_session = None
@@ -567,9 +596,11 @@ class SketchOperationMixin:
             return
         before = sk.to_dict()
         arcs = run(sk, res[0], picks)
+        most = limit(res[0]) if not arcs else None
         self.fillet_picked = []
         if not arcs:
-            self.status_message.emit("Fillet: none of the corners could be rounded with that radius.")
+            self.status_message.emit("Fillet: none of the corners could be rounded with that radius."
+                                     + (f" At most {most:g} mm fits." if most else ""))
             self.update()
             return
         get_settings().set("fillet_default_radius", res[0])

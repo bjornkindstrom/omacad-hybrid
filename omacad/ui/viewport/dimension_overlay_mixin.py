@@ -494,6 +494,7 @@ class DimensionOverlayMixin:
         lbl = QLabel(label)
         lbl.setWordWrap(True)
         lay.addWidget(lbl)
+        dlg.label = lbl             # a tool may add what it finds out while the box is open
         spin = ExprDoubleSpinBox()
         spin.setRange(lo, hi)
         spin.setDecimals(2)

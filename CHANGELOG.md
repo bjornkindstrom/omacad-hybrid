@@ -1,4 +1,9 @@
-# Hybrid-experiment — 0.9.9.80.312
+# Hybrid-experiment — 0.9.9.80.313
+
+## 0.9.9.80.313 - 2026-12-25
+
+### Fixed
+- Sketch Fillet starts at the largest radius that fits when the last used one is too large for the corner, so the arc shows at once. Before, nothing was drawn and nothing said why. When a radius is too large, the box and the status line say how much fits.
 
 ## 0.9.9.80.312 - 2026-12-25
 
