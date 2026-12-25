@@ -103,6 +103,14 @@ Kör aldrig tester på den riktiga skärmen (Björns regel, `~/.claude/CLAUDE.md
 
 # Dagbok (senaste först)
 
+## Bildknapparna tog inte emot riktiga klick (0.9.9.80.320, 2026-12-25, rapport 20261225-130549)
+
+- **Orsak**: en `QToolButton` tar inte fokus vid klick. Fokus gick till 3D-vyn under, `_focus_moved` stängde rutan redan när musknappen trycktes ned, och släppet valde ingenting.
+- **Lösning**: `ValuePopup` stängs av ett musklick utanför sig (händelsefilter på hela appen), inte av att fokus flyttas. Knappen som öppnade rutan undantas, annars öppnas den igen av samma klick. Enter och Esc gäller bara inne i rutan, så en öppen rullista behåller sina tangenter.
+- **Lärdom**: `button.click()` i ett test hoppar över fokus. Klicka via fönstret (`QTest.mousePress(win.windowHandle(), …)`), och vänta tills raden står still: den flyttas strax efter att panelen öppnats.
+- "Attempt to retrieve context when no valid context" under xvfb: kör med `QT_XCB_GL_INTEGRATION=xcb_egl PYOPENGL_PLATFORM=egl`.
+- Test: `tests/test_script_overlay_ui.py`.
+
 ## Vyn vrids till huset man ändrar (0.9.9.80.319, 2026-12-25, Björn)
 
 - **Orsak**: knapparna i by-ljuslyktan verkade fortfarande döda. Kameran stod still medan husen går runt ringen, så från ungefär hus 5 ändrades fasaden på baksidan. Med Björns värden syntes 8 av 15 klick på hus 5 och 3 av 17 på hus 8.
