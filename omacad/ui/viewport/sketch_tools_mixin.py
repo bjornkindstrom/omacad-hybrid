@@ -64,7 +64,8 @@ class SketchToolsMixin:
         return None
 
     def _free_endpoints(self):
-        """Returns list of (entity, point_name, (u, v)) for endpoints of lines and arcs not connected to anything."""
+        """Returns list of (entity, point_name, (u, v)) for endpoints of lines and arcs not connected to anything.
+        A fillet's ends are never loose: one that touches a circle or ellipse meets no other end, but it follows them."""
         if not self.doc.active_sketch:
             return []
         sk = self.doc.active_sketch
@@ -90,7 +91,7 @@ class SketchToolsMixin:
                 if i != j and abs(pt[0] - opt[0]) < tol and abs(pt[1] - opt[1]) < tol:
                     coincident = True
                     break
-            if not coincident:
+            if not coincident and not getattr(e, "fillet_info", None):
                 free.append((e, name, pt))
         return free
 

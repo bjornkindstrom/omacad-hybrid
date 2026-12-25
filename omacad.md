@@ -110,6 +110,7 @@ Kör aldrig tester på den riktiga skärmen (Björns regel, `~/.claude/CLAUDE.md
 - Lösaren räknar med det skarpa hörnet precis som för två linjer (`_sharp_corners` med `line_b` `None`), så relationen "på cirkeln" kan ligga kvar.
 - Klick på själva punkten (under 6 px) väljer hacket utanför formerna (`open_side`), annars gäller sidan där musen är.
 - **Fälla**: `solve_profiles` lägger in linjeändar i kurvans kordor. För en fillet-båge får bara ändpunkterna läggas in, annars blir det flisor vid tangentpunkten. `open_ends` mäter nu också mot den verkliga kurvan.
+- De orange punkterna i skissen är draghandtag för lösa ändar (`_free_endpoints`), inte gapmarkeringar. En fillet-båge får inga (0.9.9.80.310).
 - Cirkel mot cirkel, och en linje mitt på en båge, stöds inte. Test: `tests/test_sketch_fillet_round.py`.
 
 ## Varianter (0.9.9.80.308, 2026-12-25)

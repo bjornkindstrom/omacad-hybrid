@@ -1,4 +1,9 @@
-# Hybrid-experiment — 0.9.9.80.309
+# Hybrid-experiment — 0.9.9.80.310
+
+## 0.9.9.80.310 - 2026-12-25
+
+### Fixed
+- A sketch fillet's end on a circle or ellipse no longer shows the orange dot of a loose end, which could be dragged off the curve.
 
 ## 0.9.9.80.309 - 2026-12-25
 

@@ -143,6 +143,7 @@ def test_clicking_the_point_or_the_line_and_the_ellipse_rounds_the_notch(monkeyp
         assert arc.p_end[0] < pt[0] and arc.p_end[1] > pt[1]
         vp._fillet_line_and_curve(sk.get_entity("ellipse_1"), sk.get_entity("line_4"), (20.0, -38.0))
         assert len([e for e in doc.active_sketch.entities if e.entity_type == "arc"]) == 2
+        assert vp._free_endpoints() == []                   # no drag dot that would tear a fillet off the ellipse
         doc.undo()
         assert len([e for e in doc.active_sketch.entities if e.entity_type == "arc"]) == 1
     finally:
