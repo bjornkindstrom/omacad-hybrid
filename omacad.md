@@ -103,6 +103,15 @@ Kör aldrig tester på den riktiga skärmen (Björns regel, `~/.claude/CLAUDE.md
 
 # Dagbok (senaste först)
 
+## Skiss-fillet mellan linje och cirkel/ellips (0.9.9.80.309, 2026-12-25, rapport 20261225-090903)
+
+- **Orsak**: Fillet kände bara till hörn mellan ändar på linjer och bågar samt korsningar mellan två linjer. Där en linje möter en ellips eller cirkel fanns inget att klicka på.
+- **Lösning**: `model/sketch_fillet_round.py`. Kurvan delas aldrig, bara linjen kortas. Bågens mittpunkt söks längs kurvan, eftersom en ellips inte har någon enkel parallellkurva. `line_crossings` ger även (punkt, linje, kurva), och `turn` i `fillet_info` (+1 moturs, −1 medurs) säger åt vilket håll bågen går; `end_b` är då `None`.
+- Lösaren räknar med det skarpa hörnet precis som för två linjer (`_sharp_corners` med `line_b` `None`), så relationen "på cirkeln" kan ligga kvar.
+- Klick på själva punkten (under 6 px) väljer hacket utanför formerna (`open_side`), annars gäller sidan där musen är.
+- **Fälla**: `solve_profiles` lägger in linjeändar i kurvans kordor. För en fillet-båge får bara ändpunkterna läggas in, annars blir det flisor vid tangentpunkten. `open_ends` mäter nu också mot den verkliga kurvan.
+- Cirkel mot cirkel, och en linje mitt på en båge, stöds inte. Test: `tests/test_sketch_fillet_round.py`.
+
 ## Varianter (0.9.9.80.308, 2026-12-25)
 
 - `model/variants.py`: varje rad har värden för samma parametrar. Vilken variant som är aktiv sparas inte, utan syns på parametrarnas värden (`active_variant`). Annars kunde namnet och modellen säga olika saker.

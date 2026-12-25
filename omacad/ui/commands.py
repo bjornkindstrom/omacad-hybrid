@@ -174,7 +174,7 @@ _ALL = [
     _c("dimension", "Dimension", "dimension", "Click a line, circle or two elements and type the size", "D",
        "sketch_tool_selected", "DIMENSION", ("sketch",)),
     # --- SKETCH: MODIFY ------------------------------------------------------------------------------------------
-    _c("fillet_sketch", "Fillet", "╭", "Round the corner between two lines or a line and an arc", "F", "sketch_tool_selected", "FILLET",
+    _c("fillet_sketch", "Fillet", "╭", "Round the corner between two lines or arcs, or where a line meets a circle or ellipse", "F", "sketch_tool_selected", "FILLET",
        ("sketch",)),
     _c("chamfer_sketch", "Chamfer", "◺", "Cut the corner of two lines off straight, the same distance along each", "",
        "sketch_tool_selected", "CHAMFER", ("sketch",)),

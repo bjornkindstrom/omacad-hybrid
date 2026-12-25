@@ -1,5 +1,7 @@
 # Omacad Hybrid — Python/Qt + Rust i viewporten
 
+**Runda där en linje möter en ellips eller cirkel** (0.9.9.80.309): skissens *Fillet* tar även punkten där en linje slutar på eller korsar en cirkel eller ellips. Kurvan förblir hel.
+
 **Varianter** (0.9.9.80.308): *Modify > Variants* håller till exempel S, M och L av samma modell i en tabell. Byt variant i högerpanelen, eller exportera alla på en gång som 3MF, STL eller STEP.
 
 **Mått direkt på modellen** (0.9.9.80.307): markera en kropp, ett hål eller en yta, klicka på måttet i vyn och skriv ett nytt värde, en formel eller ett parameternamn. Går att stänga av i *View > Model Dimensions*.

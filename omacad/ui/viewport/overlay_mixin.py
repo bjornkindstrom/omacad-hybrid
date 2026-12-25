@@ -225,9 +225,8 @@ class OverlayMixin:
 
                     signs = getattr(self, "fillet_hover_signs", None)
                     if signs:                       # a crossing: the arms of the quadrant under the mouse
-                        unit = lambda e: np.array(e.p2) - np.array(e.p1)
-                        da, db = (signs[0] * unit(la), signs[1] * unit(lb))
-                        da, db = da / np.linalg.norm(da), db / np.linalg.norm(db)
+                        from omacad.model.sketch_extend import direction
+                        da, db = signs[0] * np.array(direction(la, pt)), signs[1] * np.array(direction(lb, pt))
                     else:
                         da = line_dir(la)
                         db = line_dir(lb)

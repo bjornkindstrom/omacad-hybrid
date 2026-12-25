@@ -13,6 +13,7 @@ from omacad.model.sketch_entities import (
 from omacad.model.sketch_types import SketchConstraint
 from omacad.model.sketch_fillet_curves import corner_point, end_tangent, fillet_points, trim_end
 from omacad.model.sketch_fillet_curves import ends as fillet_ends
+from omacad.model import sketch_fillet_round as fillet_round
 
 
 def _snap_ends(segs, tol: float):
@@ -793,6 +794,13 @@ class SketchEditingMixin:
         V = info.get("corner")
         end_a = info.get("end_a")
         end_b = info.get("end_b")
+        if info.get("turn") and isinstance(line_a, SketchLine) and line_b is not None and V:
+            pts, _msg = fillet_round.fillet_points(line_a, end_a, line_b, info["turn"], V, new_radius)
+            if pts is None:
+                return False
+            self._trim_to_fillet(line_a, end_a, line_b, None, pts)
+            arc.p_start, arc.p_mid, arc.p_end = pts
+            return True
         if not (line_a is not None and line_b is not None and V and end_a and end_b):
             return False
         if not (isinstance(line_a, SketchLine) and isinstance(line_b, SketchLine)):
@@ -857,9 +865,11 @@ class SketchEditingMixin:
         return True
 
     def _trim_to_fillet(self, ent_a, end_a, ent_b, end_b, pts) -> None:
-        """Trims both sides to the fillet (Ta, M, Tb) and keeps their length dimensions true."""
+        """Trims both sides to the fillet (Ta, M, Tb) and keeps their length dimensions true. A circle or ellipse
+        has no end (end_b None) and stays whole."""
         trim_end(ent_a, end_a, pts[0])
-        trim_end(ent_b, end_b, pts[2])
+        if end_b is not None:
+            trim_end(ent_b, end_b, pts[2])
         for line in (ent_a, ent_b):
             if isinstance(line, SketchLine):
                 new_len = math.hypot(line.p2[0] - line.p1[0], line.p2[1] - line.p1[1])
@@ -927,11 +937,14 @@ class SketchEditingMixin:
             self._refitting_offsets = False
 
     def sharp_corner(self, arc) -> Optional[Tuple[float, float]]:
-        """The sharp corner a fillet arc rounds: where its two lines meet when carried on (None if it is no fillet)."""
+        """The sharp corner a fillet arc rounds: where its two lines (or its line and circle or ellipse) meet when
+        carried on (None if it is no fillet)."""
         info = getattr(arc, "fillet_info", None)
         if not (isinstance(arc, SketchArc) and info):
             return None
         la, lb = self.get_entity(info.get("line_a")), self.get_entity(info.get("line_b"))
+        if info.get("turn") and isinstance(la, SketchLine) and lb is not None:
+            return fillet_round.corner(la, lb, info["corner"])
         if not (isinstance(la, SketchLine) and isinstance(lb, SketchLine)):
             return None
         da = (la.p2[0] - la.p1[0], la.p2[1] - la.p1[1])
@@ -1097,16 +1110,29 @@ class SketchEditingMixin:
         M = tuple(C - radius * b)
         return self._add_fillet_arc(line_a, end_a, line_b, end_b, V, (Ta, M, Tb), radius), "OK"
 
-    def _add_fillet_arc(self, line_a, end_a, line_b, end_b, V, pts, radius: float) -> SketchArc:
-        """Trims both sides to the fillet (Ta, M, Tb) and adds the arc, tied to them, with its radius dimension."""
+    def fillet_round_corner(self, line: SketchLine, end: str, curve, turn: int, V,
+                            radius: float) -> Tuple[Optional[SketchArc], str]:
+        """Rounds the corner at V where `end` of the line stops on a circle or ellipse, on the side `turn` (+1 counter-
+        clockwise along the curve, -1 clockwise). The curve stays whole."""
+        if radius <= 0.001:
+            return None, "The radius must be larger than 0."
+        pts, msg = fillet_round.fillet_points(line, end, curve, turn, V, radius)
+        if pts is None:
+            return None, msg
+        return self._add_fillet_arc(line, end, curve, None, V, pts, radius, turn), "OK"
+
+    def _add_fillet_arc(self, line_a, end_a, line_b, end_b, V, pts, radius: float, turn: int = 0) -> SketchArc:
+        """Trims both sides to the fillet (Ta, M, Tb) and adds the arc, tied to them, with its radius dimension.
+        With `turn` line_b is a whole circle or ellipse, which has no end."""
         Ta, M, Tb = pts
         self._trim_to_fillet(line_a, end_a, line_b, end_b, pts)
 
         # Remove coincident constraint between line_a and line_b at this corner
-        self.constraints = [
-            c for c in self.constraints
-            if not (c.ctype == "COINCIDENT" and set(c.refs) == {line_a.entity_id, line_b.entity_id})
-        ]
+        if not turn:           # on a circle or ellipse the sharp corner keeps its relations (it is what is solved)
+            self.constraints = [
+                c for c in self.constraints
+                if not (c.ctype == "COINCIDENT" and set(c.refs) == {line_a.entity_id, line_b.entity_id})
+            ]
 
         # Create fillet arc
         arc_id = self._new_entity_id("arc")
@@ -1118,11 +1144,14 @@ class SketchEditingMixin:
             "end_a": end_a,
             "end_b": end_b,
         }
+        if turn:
+            arc.fillet_info["turn"] = int(turn)
         self.entities.append(arc)
 
         # Add coincident constraints to connect lines with arc endpoints
         self.constraints.append(SketchConstraint(self.new_constraint_id(), "COINCIDENT", [line_a.entity_id, arc.entity_id], [end_a, "p_start"]))
-        self.constraints.append(SketchConstraint(self.new_constraint_id(), "COINCIDENT", [line_b.entity_id, arc.entity_id], [end_b, "p_end"]))
+        if not turn:
+            self.constraints.append(SketchConstraint(self.new_constraint_id(), "COINCIDENT", [line_b.entity_id, arc.entity_id], [end_b, "p_end"]))
 
         # Add dimension for fillet radius
         self.add_dimension("RADIUS", arc_id, radius, offset_distance=12.0, name="Fillet")

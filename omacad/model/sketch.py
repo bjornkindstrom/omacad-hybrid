@@ -13,6 +13,7 @@ from shapely.geometry.polygon import orient
 from shapely.ops import polygonize, unary_union, snap
 from omacad.model.sketch_types import SketchProfile, SketchConstraint, SketchDimension, EDGE_PTS, SOLVER_DIM_TYPES
 from omacad.model.sketch_editing import SketchEditingMixin
+from omacad.model.sketch_fillet_round import is_round, on_curve_tolerance, points_on
 
 from omacad.model.sketch_entities import (
     _dist_point_segment, SketchPlane, SketchEntity, SketchLine, SketchRect, SketchCenterRect, SketchCircle,
@@ -379,30 +380,27 @@ class Sketch(SketchEditingMixin):
         except Exception:
             cache_key = None
 
-        # A line that ends on a circle or arc ends on the true curve, just outside its chords: that end
+        # A line that ends on a circle, ellipse or arc ends on the true curve, just outside its chords: that end
         # becomes a corner of the drawn curve, so the line meets it and the region between them closes (Björn #93)
-        rounds = [ent for ent in self.entities if not ent.is_construction and getattr(ent, "radius", 0) > 1e-4
-                  and getattr(ent, "center", None) is not None]
+        rounds = [ent for ent in self.entities if not ent.is_construction and is_round(ent)]
         if rounds:
             ends = [q for ent in self.entities if not ent.is_construction and ent not in rounds
-                    for seg in ent.to_lines() for q in seg]
+                    # a fillet touches the curve in its end only: its next points lie close by, but off it
+                    for seg in ([(ent.p_start, ent.p_end)] if getattr(ent, "fillet_info", None) else ent.to_lines())
+                    for q in seg]
             all_lines = []
             for ent in self.entities:
                 if ent.is_construction:
                     continue
                 segs = ent.to_lines()
                 if ent in rounds:
-                    (cx, cy), r = ent.center, ent.radius
-                    on = [q for q in ends if abs(math.hypot(q[0] - cx, q[1] - cy) - r) < 1e-3 * max(1.0, r)]
-                    for q in on:
-                        for i, (a, b) in enumerate(segs):
-                            if (_dist_point_segment(q, a, b) < 2e-2 * r and math.dist(a, q) > 1e-6
-                                    and math.dist(b, q) > 1e-6):
-                                ab = (b[0] - a[0], b[1] - a[1])
-                                t = ((q[0] - a[0]) * ab[0] + (q[1] - a[1]) * ab[1]) / max(ab[0] ** 2 + ab[1] ** 2, 1e-18)
-                                if 0.0 <= t <= 1.0:
-                                    segs[i:i + 1] = [(a, tuple(q)), (tuple(q), b)]
-                                    break
+                    r = ent.radius if isinstance(ent, SketchCircle) else ent.major
+                    for q in points_on(ent, ends, on_curve_tolerance(ent)):
+                        # the nearest chord: a slim ellipse has its other side close by
+                        i = min(range(len(segs)), key=lambda k: _dist_point_segment(q, *segs[k]))
+                        a, b = segs[i]
+                        if _dist_point_segment(q, a, b) < 2e-2 * r and math.dist(a, q) > 1e-6 and math.dist(b, q) > 1e-6:
+                            segs[i:i + 1] = [(a, tuple(q)), (tuple(q), b)]
                 all_lines.extend(segs)
 
         # Avoid zero length lines

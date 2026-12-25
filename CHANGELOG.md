@@ -1,4 +1,12 @@
-# Hybrid-experiment — 0.9.9.80.308
+# Hybrid-experiment — 0.9.9.80.309
+
+## 0.9.9.80.309 - 2026-12-25
+
+### Added
+- **Sketch Fillet where a line meets a circle or an ellipse**: click the point where they meet, or the line and then the curve. The curve stays whole and only the line is trimmed. A click on the point rounds the notch outside the shapes; hold the pointer on the other side of the line to round that side instead. The arc follows when its radius or the curve's size changes.
+
+### Fixed
+- A line or arc that ends on an ellipse closes the outline, and is no longer marked as an open end.
 
 ## 0.9.9.80.308 - 2026-12-25
 

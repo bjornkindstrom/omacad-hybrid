@@ -226,7 +226,8 @@ def _measure_from_walls(sketch) -> None:
 
 
 def _sharp_corners(sketch, ents) -> list:
-    """(line_a, end_a, line_b, end_b, corner, trim_a, trim_b) for every fillet between two solver lines. The arc is
+    """(line_a, end_a, line_b, end_b, corner, trim_a, trim_b) for every fillet between two solver lines (line_b and
+    end_b None where the line meets a whole circle or ellipse: only the line has an end there). The arc is
     not in the solver, so lengthening one side left its neighbour where it was and the refit pulled the side back;
     solved as the sharp corner, the neighbour follows, and a length dimension (which measures the flat) becomes
     flat + the trims at its ends."""
@@ -235,6 +236,13 @@ def _sharp_corners(sketch, ents) -> list:
         corner = sketch.sharp_corner(arc)
         info = getattr(arc, "fillet_info", None)
         if corner is None or info["line_a"] not in ents or info["line_b"] not in ents:
+            continue
+        if info.get("turn"):
+            line = ents[info["line_a"]]
+            far = line.p2 if info["end_a"] == "p1" else line.p1
+            # signed: a curve just made larger may already reach past the arc's start
+            corners.append((info["line_a"], info["end_a"], None, None, corner,
+                            math.dist(corner, far) - math.dist(arc.p_start, far), 0.0))
             continue
         trims = [math.hypot(p[0] - corner[0], p[1] - corner[1]) for p in (arc.p_start, arc.p_end)]
         corners.append((info["line_a"], info["end_a"], info["line_b"], info["end_b"], corner, *trims))
@@ -619,7 +627,7 @@ def _attempt(sketch, ents, fixed, use_dims, pinned=(), corners=(), skip_dims=())
 
     for la, ea, lb, eb, _, _, _ in corners:
         # a fixed side already holds the corner: joining to it would make e.g. the opposite size dimension redundant
-        if la not in fixed and lb not in fixed:
+        if lb is not None and la not in fixed and lb not in fixed:
             sys_.coincident(pts[(la, ea)], pts[(lb, eb)], wp)
 
     ref_lines: Dict[str, object] = {}  # fixed face edges used by dimensions, created on demand
@@ -728,7 +736,7 @@ def entity_defined(sketch, ent) -> bool:
     info = getattr(ent, "fillet_info", None)
     if isinstance(info, dict) and info.get("line_a") and info.get("line_b"):   # a rounded corner follows its lines
         lines = [sketch.get_entity(info["line_a"]), sketch.get_entity(info["line_b"])]
-        return all(isinstance(l, SketchLine) and l.entity_id not in free for l in lines)
+        return all(isinstance(l, SUPPORTED) and l.entity_id not in free for l in lines)
     return False
 
 

@@ -8,6 +8,8 @@ from __future__ import annotations
 import math
 from typing import List, Sequence, Tuple
 
+from omacad.model.sketch_fillet_round import is_round, on_curve_tolerance, points_on
+
 UV = Tuple[float, float]
 
 
@@ -42,7 +44,12 @@ def open_ends(sketch, tol: float = 1e-4) -> List[UV]:
     segments = [(i, a, b) for i, (_, _, segs) in enumerate(curves) for a, b in segs]
     tree = STRtree([LineString([a, b]) for _, a, b in segments])
 
+    # an end on the true circle or ellipse lies just off its drawn chords, but the outline closes there
+    rounds = [e for e in sketch.entities if not getattr(e, "is_construction", False) and is_round(e)]
+
     def touches(p: UV, own: int) -> bool:
+        if any(points_on(e, [p], on_curve_tolerance(e)) for e in rounds):
+            return True
         for index in tree.query(box(p[0] - tol, p[1] - tol, p[0] + tol, p[1] + tol)):
             j, a, b = segments[int(index)]
             if j != own and _point_segment_distance(p, a, b) <= tol:

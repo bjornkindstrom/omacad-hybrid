@@ -9,6 +9,7 @@ from __future__ import annotations
 import math
 from typing import Optional, Tuple
 
+from omacad.model import sketch_fillet_round as fillet_round
 from omacad.model.sketch_entities import SketchArc, SketchCircle, SketchLine
 from omacad.model.sketch_trim import _line_hits
 
@@ -178,7 +179,8 @@ def apply_chamfer(sketch, plan) -> SketchLine:
 # Two overlapping rectangles meet in crossings, not at line ends, so their inner corners are no corners to the plain
 # fillet. A crossing has four quadrants; the one that faces the mouse is rounded: both lines are broken at the
 # crossing and the two arms bounding that quadrant get the arc. The arms on the far side stay, so the shapes keep
-# their closed profiles (the overlap and the rest).
+# their closed profiles (the overlap and the rest). A line that crosses a circle or an ellipse, or ends on it, is
+# such a crossing too, but the curve is never broken (sketch_fillet_round).
 
 def _unit(a, b):
     L = math.dist(a, b)
@@ -192,7 +194,7 @@ def _along(line: SketchLine, pt) -> float:
 
 def line_crossings(sketch, tol: float = 1e-4):
     """(point, line a, line b) where two drawn lines cross inside at least one of them (an X or a T); where both
-    end at the point it is an ordinary corner and left out."""
+    end at the point it is an ordinary corner and left out. Also (point, line, circle or ellipse)."""
     lines = [e for e in sketch.entities if isinstance(e, SketchLine) and not e.is_construction
              and math.dist(e.p1, e.p2) > EPS]
     out = []
@@ -213,12 +215,25 @@ def line_crossings(sketch, tol: float = 1e-4):
             inside_a, inside_b = tol < ta < La - tol, tol < tb < Lb - tol
             if inside_a or inside_b:
                 out.append(((la.p1[0] + da[0] * ta, la.p1[1] + da[1] * ta), la, lb))
+    curves = [e for e in sketch.entities if not e.is_construction and fillet_round.is_round(e)]
+    out += [(pt, line, curve) for line in lines for curve in curves for pt in fillet_round.crossings(line, curve)]
     return out
 
 
-def crossing_signs(la: SketchLine, lb: SketchLine, pt, toward) -> Tuple[int, int]:
+def direction(ent, pt):
+    """Unit direction of a line, or of a circle or ellipse at pt (counter-clockwise): the way of sign +1."""
+    return _unit(ent.p1, ent.p2) if isinstance(ent, SketchLine) else tuple(float(x) for x in fillet_round.tangent(ent, pt))
+
+
+def crossing_signs(la: SketchLine, lb, pt, toward) -> Tuple[int, int]:
     """Which arm of each line bounds the quadrant facing `toward` (+1 = towards the line's p2, -1 = towards p1).
-    A line that ends at the crossing has only one arm."""
+    A line that ends at the crossing has only one arm. A circle or ellipse: +1 = counter-clockwise from pt."""
+    if not isinstance(lb, SketchLine):
+        def facing(ent):
+            d = direction(ent, pt)
+            return 1 if (toward[0] - pt[0]) * d[0] + (toward[1] - pt[1]) * d[1] >= 0 else -1
+        end = fillet_round.end_at(la, pt)
+        return {"p1": 1, "p2": -1}.get(end) or facing(la), facing(lb)
     signs = []
     for line in (la, lb):
         t, L = _along(line, pt), math.dist(line.p1, line.p2)
@@ -259,6 +274,22 @@ def _arm(sketch, line: SketchLine, pt, sign: int) -> SketchLine:
 
 def fillet_crossing(sketch, pt, id_a: str, dir_a, id_b: str, dir_b, signs, radius: float):
     """Rounds one quadrant of the crossing at pt (see crossing_signs) with an arc of `radius`: (arc, message)."""
+    curve = sketch.get_entity(id_b)
+    if curve is not None and fillet_round.is_round(curve):
+        line = sketch.get_entity(id_a)
+        if not (isinstance(line, SketchLine) and fillet_round.end_at(line, pt)):
+            line = _line_through(sketch, id_a, dir_a, pt)
+        if line is None:
+            return None, "The line no longer meets the curve there."
+        end = fillet_round.end_at(line, pt)
+        if end is None:                                            # the line runs on: break it, if the arc has room
+            end = "p1" if signs[0] > 0 else "p2"
+            trial = SketchLine("", pt, line.p2) if signs[0] > 0 else SketchLine("", line.p1, pt)
+            pts, msg = fillet_round.fillet_points(trial, end, curve, signs[1], pt, radius)
+            if pts is None:
+                return None, msg
+            line = _arm(sketch, line, pt, signs[0])
+        return sketch.fillet_round_corner(line, end, curve, signs[1], pt, radius)
     la, lb = _line_through(sketch, id_a, dir_a, pt), _line_through(sketch, id_b, dir_b, pt)
     if la is None or lb is None:
         return None, "The lines no longer cross there."

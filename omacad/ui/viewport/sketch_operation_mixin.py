@@ -450,7 +450,7 @@ class SketchOperationMixin:
         return bool(self._drag and self._drag.get("moved"))
 
     def _sketch_crossings(self, sk):
-        """Crossings of the active sketch's lines (sketch_extend.line_crossings), kept while its profiles are the same
+        """Crossings of the active sketch's lines, circles and ellipses (sketch_extend.line_crossings), kept while its profiles are the same
         objects (a new list whenever the geometry changes)."""
         from omacad.model.sketch_extend import line_crossings
         cached = getattr(self, "_crossings_cache", None)
@@ -459,6 +459,26 @@ class SketchOperationMixin:
         found = line_crossings(sk) if len(sk.entities) <= 400 else []
         self._crossings_cache = (sk, sk.profiles, len(sk.entities), found)
         return found
+
+    def _fillet_quadrant(self, pt, la, lb, uv, pixels: float):
+        """The quadrant of a crossing a click at uv means: the one it lies in. Where a line meets a circle or ellipse
+        a click on the point itself (`pixels` away) means the notch outside the shapes, if there is one."""
+        from omacad.model.sketch_extend import crossing_signs
+        from omacad.model.sketch_fillet_round import is_round, open_side
+        signs = crossing_signs(la, lb, pt, uv)
+        if is_round(lb) and pixels < 6.0:
+            signs = (signs[0], open_side(self.doc.active_sketch, la, signs[0], lb, pt) or signs[1])
+        return signs
+
+    def _fillet_line_and_curve(self, first, second, uv):
+        """Two clicks, one of them on a circle or ellipse: the place nearest the second click where the two meet."""
+        ids = {first.entity_id, second.entity_id}
+        found = [c for c in self._sketch_crossings(self.doc.active_sketch) if {c[1].entity_id, c[2].entity_id} == ids]
+        if not found or uv is None:
+            self.status_message.emit("Fillet: a circle or ellipse can be rounded where a line meets it; these do not meet.")
+            return
+        pt, line, curve = min(found, key=lambda c: math.dist(c[0], uv))
+        self._fillet_toggle_corner(pt, line.entity_id, curve.entity_id, self._fillet_quadrant(pt, line, curve, uv, 0.0))
 
     def _fillet_toggle_corner(self, pt, id_a: str, id_b: str, signs=None) -> None:
         """Adds a corner to the fillet being made, or drops it if it is already in; opens the radius box at the first.
@@ -472,9 +492,9 @@ class SketchOperationMixin:
             self.fillet_picked.append((pt, id_a, id_b))
         else:
             sk = self.doc.active_sketch
-            from omacad.model.sketch_extend import _unit
+            from omacad.model.sketch_extend import direction
             la, lb = sk.get_entity(id_a), sk.get_entity(id_b)
-            self.fillet_picked.append((pt, id_a, id_b, signs, _unit(la.p1, la.p2), _unit(lb.p1, lb.p2)))
+            self.fillet_picked.append((pt, id_a, id_b, signs, direction(la, pt), direction(lb, pt)))
         if getattr(self, "_fillet_session", None) is not None:
             self._fillet_session()                     # the open radius box shows the new set at once
         elif self.fillet_picked:

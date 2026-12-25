@@ -335,17 +335,20 @@ class PointerMixin:
                     return
                 ent = self._pick_entity(x, y)
                 from omacad.model.sketch import SketchArc, SketchLine
-                if ent and isinstance(ent, (SketchLine, SketchArc)):
+                from omacad.model.sketch_fillet_round import is_round
+                if ent and (isinstance(ent, (SketchLine, SketchArc)) or is_round(ent)):
                     if self.fillet_first_line is None:
                         self.fillet_first_line = ent
                         self.status_message.emit("Fillet: now click the second line or arc to round the corner between them.")
                     else:
                         first = self.fillet_first_line
                         self.fillet_first_line = None
-                        if first.entity_id != ent.entity_id:
-                            self.prompt_fillet_radius(first, ent)
-                        else:
+                        if first.entity_id == ent.entity_id:
                             self.status_message.emit("Fillet: pick two different lines or arcs.")
+                        elif is_round(first) or is_round(ent):
+                            self._fillet_line_and_curve(first, ent, self.get_sketch_plane_uv(x, y))
+                        else:
+                            self.prompt_fillet_radius(first, ent)
                     self.update()
                     return
                 if self._start_rubber(event):
@@ -722,8 +725,7 @@ class PointerMixin:
                         best_d = d
                         best_c = (pt, la, lb)
             signs = None
-            if self.sketch_tool == "FILLET":        # inner corners where two lines cross (overlapping shapes)
-                from omacad.model.sketch_extend import crossing_signs
+            if self.sketch_tool == "FILLET":        # inner corners where lines cross, or meet a circle or ellipse
                 uv_now = self.get_sketch_plane_uv(x, y)
                 for pt, la, lb in self._sketch_crossings(sk):
                     scr = self.world_to_screen(sk.plane.uv_to_world(*pt))
@@ -731,7 +733,7 @@ class PointerMixin:
                         d = math.hypot(x - scr[0], y - scr[1])
                         if d < best_d:
                             best_d, best_c = d, (pt, la, lb)
-                            signs = crossing_signs(la, lb, pt, uv_now)
+                            signs = self._fillet_quadrant(pt, la, lb, uv_now, d)
             if best_c != self.fillet_hover_corner or signs != self.fillet_hover_signs:
                 self.fillet_hover_corner = best_c
                 self.fillet_hover_signs = signs
