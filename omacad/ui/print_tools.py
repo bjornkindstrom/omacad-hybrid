@@ -38,6 +38,7 @@ def run_check(window) -> None:
     def check():
         limits = dlg.values()
         get_settings().set("print_check", limits)
+        viewport.update()                   # the build plate has the same size
         bodies = [window.doc.bodies[bid] for bid in chosen if bid in window.doc.bodies]
         issues = busy.run("Checking for printing…", lambda: print_check.check_bodies(
             bodies, limits["angle"], limits["wall"], limits["bed"]))
@@ -54,6 +55,89 @@ def run_check(window) -> None:
     dlg.finished.connect(finished)
     dlg.show()
     check()
+
+
+def set_printer(window, bed) -> None:
+    """The printer's size, for the build plate and Print Check alike; choosing one shows the plate."""
+    limits = dict(get_settings().get("print_check") or {})
+    get_settings().set("print_check", {**limits, "bed": [float(v) for v in bed]})
+    if not get_settings().get("build_plate", False):
+        window.viewport.toggle_build_plate()
+    window.viewport.update()
+    window.inspector.refresh_selection()
+
+
+def fill_printer_menu(window, menu) -> None:
+    """View > Printer: the known printers, the one in use ticked, and one's own size."""
+    from omacad.model.build_plate import PRINTERS
+    from omacad.ui.viewport.build_plate_mixin import printer_bed
+    menu.clear()
+    now = printer_bed()
+    known = False
+    for name, bed in PRINTERS.items():
+        act = menu.addAction(name)
+        act.setCheckable(True)
+        act.setChecked(list(bed) == now)
+        known = known or list(bed) == now
+        act.triggered.connect(lambda _=False, b=bed: set_printer(window, b))
+    menu.addSeparator()
+    own = menu.addAction("Other size…" if known else f"Other size ({' × '.join(f'{v:g}' for v in now)} mm)…")
+    own.setCheckable(True)
+    own.setChecked(not known)
+    own.triggered.connect(lambda: ask_printer_size(window))
+
+
+def ask_printer_size(window) -> None:
+    from PySide6.QtWidgets import QInputDialog
+    from omacad.ui.viewport.build_plate_mixin import printer_bed
+    text, ok = QInputDialog.getText(window, "Printer size", "Width × depth × height in mm:",
+                                    text=" x ".join(f"{v:g}" for v in printer_bed()))
+    if not ok:
+        return
+    bed = parse_size(text)
+    if bed is None:
+        window.status_label.setText("Printer size: write three sizes from 1 to 5000 mm, for example 256 x 256 x 256.")
+        return
+    set_printer(window, bed)
+
+
+def parse_size(text: str):
+    """[x, y, z] from "256 x 256 x 256" (also × or *, and a decimal comma); None if it is not a size."""
+    import re
+    parts = re.split(r"[x×*]", text.lower().replace("mm", "").replace(",", "."))
+    try:
+        size = [float(p) for p in parts]
+    except ValueError:
+        return None
+    return size if len(size) == 3 and all(1.0 <= v <= 5000.0 for v in size) else None
+
+
+def split_to_fit(window, body_id: str) -> None:
+    """Split Body on a body too large for the printer, with a plane placed where the cut helps the most. Cancel takes
+    the plane away again; with the split it is one undo step."""
+    from omacad.model.build_plate import suggest_cut
+    from omacad.ui.viewport.build_plate_mixin import printer_bed
+    doc = window.doc
+    cut = suggest_cut(doc.bodies[body_id].manifold.bounding_box(), printer_bed())
+    if cut is None:
+        return
+    axis, position = cut
+    base = doc.origin_planes[("YZ", "XZ", "XY")[axis]]
+    if window.inspector.current_tool_dlg is not None:
+        window.inspector.current_tool_dlg.reject()      # may take back a plane of its own first
+    plane_id = doc.add_construction_plane(base, position * float(base.normal[axis]))
+    made = doc.undo_stack[-1]
+    window.prompt_split_body(body_id, plane_id)
+
+    def finished(result):
+        if result:
+            doc.merge_undo(made, "Split Body")
+        elif doc.undo_stack and doc.undo_stack[-1] is made:
+            doc.undo_stack.pop()
+            doc.construction_planes.pop(plane_id, None)
+            doc.notify_changed()
+
+    window.inspector.current_tool_dlg.finished.connect(finished)
 
 
 def _choose_slicer(window, found: dict):

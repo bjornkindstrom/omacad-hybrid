@@ -3,7 +3,8 @@
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QAction, QKeySequence
 from PySide6.QtWidgets import QLabel, QMenu
-from omacad.ui import theme
+from omacad.ui import print_tools, theme
+from omacad.ui.settings import get_settings
 from omacad.ui.theme import style
 
 
@@ -140,6 +141,12 @@ class MenuSetupMixin:
         act_fit.setShortcuts([QKeySequence("F"), QKeySequence("Home")])
         add_entries(menu_view, commands.VIEW_MENU)
         menu_view.addSeparator()
+        plate = self.command_actions["build_plate"]
+        plate.setCheckable(True)
+        menu_view.aboutToShow.connect(lambda: plate.setChecked(bool(get_settings().get("build_plate", False))))
+        menu_printer = menu_view.addMenu("Printer")
+        menu_printer.aboutToShow.connect(lambda: print_tools.fill_printer_menu(self, menu_printer))
+        print_tools.fill_printer_menu(self, menu_printer)
         menu_view.addAction("Toggle Ground Grid", self.toggle_grid)
         menu_view.addAction("Toggle Feature Edges", self.toggle_edges)
         from PySide6.QtGui import QActionGroup

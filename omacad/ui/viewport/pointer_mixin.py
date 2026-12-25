@@ -76,6 +76,10 @@ class PointerMixin:
                 self.let_go_and_move()
             elif self.doc.active_sketch is None and self.ghosted_body_ids:
                 self.toggle_isolate()
+            elif self.doc.active_sketch is None:
+                large = self.bodies_too_large()
+                if large:
+                    self.split_to_fit_requested.emit(large[0])
             elif self.conflict_choices:
                 self.show_conflict_menu(event.globalPosition().toPoint())
             else:

@@ -10,9 +10,10 @@ from typing import List, Optional, Sequence, Tuple
 import manifold3d as m3d
 import numpy as np
 
+from omacad.model.build_plate import BED, placement
+
 OVERHANG_DEG = 45.0          # measured from a vertical wall: 0 = upright, 90 = a flat ceiling
 MIN_WALL = 0.8               # two lines of a 0.4 mm nozzle
-BED = (256.0, 256.0, 256.0)
 BED_CONTACT = 0.05           # faces this close to the lowest point lie on the bed
 MIN_OVERHANG_AREA = 2.0      # mm²: smaller patches print fine
 MIN_THIN_AREA = 0.5
@@ -117,12 +118,6 @@ def _boxes_meet(a: m3d.Manifold, b: m3d.Manifold) -> bool:
     return all(p[i] < q[i + 3] and q[i] < p[i + 3] for i in range(3))
 
 
-def fits(size: Sequence[float], bed: Sequence[float]) -> bool:
-    """Whether a body of this size stands on the bed, turned a quarter if need be."""
-    (x, y, z), (bx, by, bz) = size, bed
-    return z <= bz + 1e-6 and ((x <= bx + 1e-6 and y <= by + 1e-6) or (y <= bx + 1e-6 and x <= by + 1e-6))
-
-
 def check_bodies(bodies, overhang_deg: float = OVERHANG_DEG, min_wall: float = MIN_WALL,
                  bed: Sequence[float] = BED) -> List[Issue]:
     """What to look at before printing `bodies`, the serious things first."""
@@ -136,7 +131,7 @@ def check_bodies(bodies, overhang_deg: float = OVERHANG_DEG, min_wall: float = M
         solids.append((body, solid))
         box = solid.bounding_box()
         size = [box[i + 3] - box[i] for i in range(3)]
-        if not fits(size, bed):
+        if placement(size, bed) is None:
             issues.append(Issue("size", (body.body_id,), f"{body.name}: {size[0]:.0f} × {size[1]:.0f} × {size[2]:.0f} mm "
                                 f"does not fit the printer", value=max(size)))
         pieces = sum(part.volume() > 0 for part in solid.decompose())     # a closed cavity is a part with negative volume

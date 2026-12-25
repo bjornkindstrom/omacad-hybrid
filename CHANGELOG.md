@@ -1,4 +1,13 @@
-# Hybrid-experiment — 0.9.9.80.305
+# Hybrid-experiment — 0.9.9.80.306
+
+## 0.9.9.80.306 - 2026-12-25
+
+### Added
+- **View > Build Plate**: the printer's plate under the model. A body too large for the printer gets a red box, and a click on the red text at the top opens Split Body with the cut already placed. The plane and the split are one undo step; Cancel removes the plane.
+- **View > Printer**: common Bambu Lab, Prusa and Creality sizes, or a size of your own. Print Check uses the same size.
+
+### Changed
+- Print Check no longer reports a long, narrow body as too large when it fits slantwise on the plate.
 
 ## 0.9.9.80.305 - 2026-12-25
 

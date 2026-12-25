@@ -52,11 +52,12 @@ from omacad.ui.viewport.navigation_mixin import NavigationMixin
 from omacad.ui.viewport.solid_selection_mixin import SolidSelectionMixin
 from omacad.ui.viewport.view_tools_mixin import ViewToolsMixin
 from omacad.ui.viewport.box_select_mixin import BoxSelectMixin
+from omacad.ui.viewport.build_plate_mixin import BuildPlateMixin
 from omacad.ui.constraint_help import ConstraintHelp
 from omacad.ui.constraint_help import GUIDE_STEPS
 from omacad.ui import theme
 
-class Viewport3D(NavigationMixin, SolidSelectionMixin, ViewToolsMixin, BoxSelectMixin, DimensionOverlayMixin, ViewportEventsMixin, MeasureMixin, ContextMenuMixin, SketchToolsMixin, PointerMixin, ProfileMixin, SketchMoveMixin, SketchDimensionsMixin, SketchOperationMixin, QOpenGLWidget, RenderGLMixin, GizmoMixin, PickerMixin, OverlayMixin, TextToolMixin, SketchRotateMixin, SketchScaleMixin,
+class Viewport3D(NavigationMixin, SolidSelectionMixin, ViewToolsMixin, BoxSelectMixin, BuildPlateMixin, DimensionOverlayMixin, ViewportEventsMixin, MeasureMixin, ContextMenuMixin, SketchToolsMixin, PointerMixin, ProfileMixin, SketchMoveMixin, SketchDimensionsMixin, SketchOperationMixin, QOpenGLWidget, RenderGLMixin, GizmoMixin, PickerMixin, OverlayMixin, TextToolMixin, SketchRotateMixin, SketchScaleMixin,
                  PointPickMixin, SketchPatternMixin):
     """Modern OpenGL 3D CAD canvas with Fusion 360 look and feel."""
 
@@ -117,6 +118,7 @@ class Viewport3D(NavigationMixin, SolidSelectionMixin, ViewToolsMixin, BoxSelect
     lay_face_requested = Signal(object, str)   # (face, "ground" | "pick"): turn the body so this face rests on a plane
     lay_target_picked = Signal(object)         # the plane a face is to be laid on
     step_point_clicked = Signal(object)        # a point on a body surface clicked while choosing steps (Pattern/Mirror)
+    split_to_fit_requested = Signal(str)       # the body too large for the printer whose chip was clicked
     menu_command = Signal(str)  # right-click menu entries the main window carries out: "undo", "redo", "sketch:XY"...
 
     def __init__(self, document: Document, parent: Optional[QWidget] = None):
@@ -810,9 +812,11 @@ class Viewport3D(NavigationMixin, SolidSelectionMixin, ViewToolsMixin, BoxSelect
 
         self.render_origin_axes(mvp)
         self.render_contact_shadow(mvp)
+        self.render_build_plate(mvp)
 
         # 3. Draw 3D Solid Bodies
         self.render_bodies(mvp)
+        self.render_too_large(mvp)
         # Transparent references blend over face shading, with depth testing against bodies.
         self.render_canvases(mvp)
 

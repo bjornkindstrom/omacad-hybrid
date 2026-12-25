@@ -857,12 +857,15 @@ class OverlayMixin:
         self.status_message.emit(f"Open end {i + 1}/{len(ends)} at ({p[0]:.4g}, {p[1]:.4g}) mm." + distance)
 
     def sketch_status_chip(self):
-        """(text, (r, g, b)) of the chip at the top of the view in sketch mode, or None: fully defined (green), under
+        """(text, (r, g, b)) of the chip at the top of the view, or None: what is isolated or
+        too large for the printer; in a sketch: fully defined (green), under
         defined with its degrees of freedom and free elements (blue), or the elements that just clashed (amber)."""
         sk = self.doc.active_sketch
         if sk is None and getattr(self, "ghosted_body_ids", None):
             return "Isolated · Shift+I shows all", (74, 144, 226)
-        if sk is None or not sk.entities:
+        if sk is None:
+            return self.build_plate_chip()
+        if not sk.entities:
             return None
         if self._loosen_offer is not None:
             n = self._loosen_offer[2]

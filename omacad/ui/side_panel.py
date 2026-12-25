@@ -12,8 +12,11 @@ from PySide6.QtWidgets import (
 from omacad.model.document import Document
 from omacad.ui import theme
 from omacad.ui.theme import style
-from omacad.model import print_estimate
+from omacad.model import build_plate, print_estimate
 from omacad.model.hover_info import describe_edges, describe_faces
+from omacad.ui.viewport.build_plate_mixin import printer_bed
+
+PLACES = {"straight": "fits", "quarter": "fits turned 90°", "slanted": "fits slantwise", None: "too large"}
 
 
 class InspectorPanel(QWidget):
@@ -393,6 +396,8 @@ class InspectorPanel(QWidget):
 
                 form.addRow("Size:", QLabel(f"{dx:.1f} × {dy:.1f} × {dz:.1f} mm"))
                 self._add_print_row(form, [body.manifold])
+                if viewport is not None and viewport.build_plate_shown():
+                    form.addRow("Printer:", QLabel(PLACES[build_plate.placement((dx, dy, dz), printer_bed())]))
                 colour = self.doc.body_colors.get(body.body_id)
                 if colour:
                     code = "#" + "".join(f"{round(c * 255):02X}" for c in colour[:3])

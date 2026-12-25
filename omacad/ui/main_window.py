@@ -249,6 +249,8 @@ class MainWindow(QMainWindow, ToolPromptsMixin, TextPromptsMixin, EmbossPromptMi
         self.ribbon.undo_history_clicked.connect(self.show_undo_history)
         self.ribbon.look_at_clicked.connect(lambda: self.viewport.look_at_selection())
         self.ribbon.isolate_clicked.connect(self.viewport.toggle_isolate)
+        self.ribbon.build_plate_clicked.connect(self.toggle_build_plate)
+        self.viewport.split_to_fit_requested.connect(lambda body_id: print_tools.split_to_fit(self, body_id))
         self.ribbon.command_search_clicked.connect(self.show_command_search)
         self.ribbon.repeat_last_clicked.connect(self.repeat_last_command)
         self.viewport.selection_context = self.ribbon.selection_context
@@ -903,6 +905,10 @@ class MainWindow(QMainWindow, ToolPromptsMixin, TextPromptsMixin, EmbossPromptMi
     def toggle_grid(self):
         self.viewport.show_grid = not self.viewport.show_grid
         self.viewport.update()
+
+    def toggle_build_plate(self):
+        self.viewport.toggle_build_plate()
+        self.inspector.refresh_selection()
 
     def toggle_edges(self):
         self.viewport.show_edges = not self.viewport.show_edges

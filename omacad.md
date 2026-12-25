@@ -103,6 +103,13 @@ Kör aldrig tester på den riktiga skärmen (Björns regel, `~/.claude/CLAUDE.md
 
 # Dagbok (senaste först)
 
+## Skrivarens byggplatta (0.9.9.80.306, 2026-12-25)
+
+- `model/build_plate.py` räknar: `placement` (rakt, vridet 90°, på snedden, får inte plats), plattans läge och `suggest_cut`. Varje kropp bedöms för sig, efter sin låda och så som den står. Liggande prövas inte.
+- Skrivarens storlek finns på ett ställe: `print_check["bed"]` i inställningarna. Byggplattan, View > Printer och Print Check läser samma värde.
+- `print_tools.split_to_fit` skapar ett plan innan Split Body öppnas. Avbryt tar bort planet och dess ångra-post, OK slår ihop posterna till en (`Document.merge_undo`).
+- Snittet väljs i den riktning på plattan som kräver minst antal snitt. Kortast överskott räckte inte: 240 × 260 mm på 250 × 210 gav då ett snitt som inte hjälpte.
+
 ## Lugnare paneler (0.9.9.80.305, 2026-12-25)
 
 - `dialogs.base.show_fields(form, fält, visa)` döljer fält med etikett. Dockningen flyttar fälten till reglage- och parrutor, och sedan hittar formuläret inte etiketten. Därför måste funktionen anropas en gång i dialogens `__init__`; fältet minns då sin etikett.

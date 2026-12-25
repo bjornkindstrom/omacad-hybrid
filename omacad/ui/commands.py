@@ -88,6 +88,8 @@ _ALL = [
        "at its plane", "N", "look_at_clicked"),
     _c("isolate", "Isolate", "🔦", "Only the selected bodies stay solid and clickable, the others turn faint; again shows all",
        "Shift+I", "isolate_clicked"),
+    _c("build_plate", "Build Plate", "🟦", "Show the printer's plate under the model and mark the bodies that are too large "
+       "for it", signal="build_plate_clicked"),
     _c("command_search", "Command Search", "🔎", "Type a few letters of a command at the pointer; Enter runs it", "S",
        "command_search_clicked"),
     _c("repeat_last", "Repeat Last", "🔂", "Start the last used command again", ".", "repeat_last_clicked"),
@@ -283,10 +285,10 @@ MENUS: List[Tuple[str, list]] = [
 
 # These join the Edit and View menus, below what those have of their own.
 EDIT_MENU = ["undo_history", "command_search", "repeat_last"]
-VIEW_MENU = ["look_at", "isolate"]
+VIEW_MENU = ["look_at", "isolate", "build_plate"]
 
 # Looking around, choosing and settings: Repeat Last goes past them to the last real tool.
-NOT_REPEATED = {"command_search", "repeat_last", "look_at", "isolate", "select_other", "select_similar", "box_select",
+NOT_REPEATED = {"command_search", "repeat_last", "look_at", "isolate", "build_plate", "select_other", "select_similar", "box_select",
                 "undo_history", "settings",
                 "delete"}
 

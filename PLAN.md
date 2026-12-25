@@ -193,7 +193,7 @@ För att garantera långsiktig stabilitet och förhindra tvetydigheter i kant- o
 9. ✅ Klickbar ångra-historik (Blender Undo History).
 10. ✅ Ramval i 3D med riktning: helt inuti eller nuddar (Fusion).
 11. ✅ Lugnare paneler (0.9.9.80.305): bara fält som gäller, mått i trädet, det valda i högerpanelen, rund ✓-knapp.
-12. Skrivarens byggplatta i vyn: märk delar som inte får plats och föreslå Split Body.
+12. ✅ Skrivarens byggplatta i vyn (0.9.9.80.306): märker delar som inte får plats och föreslår Split Body.
 13. Ändra mått direkt i modellen (Shapr3D).
 
 ## Arbetsregler

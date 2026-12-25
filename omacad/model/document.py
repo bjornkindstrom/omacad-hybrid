@@ -244,6 +244,13 @@ class Document(BoxRowMixin, StarBracketsMixin, ScriptGroupMixin, SketchReference
         self._history_changed()
         return True
 
+    def merge_undo(self, first: tuple, label: str) -> None:
+        """Make the undo entry `first` and all after it one step called `label`."""
+        at = next((i for i, entry in enumerate(self.undo_stack) if entry is first), None)
+        if at is not None and first[0] == "doc":
+            self.undo_stack[at:] = [("doc", label, first[2])]
+            self._history_changed()
+
     def record_sketch_change(self, sketch: Sketch, before: dict) -> bool:
         """Call after mutating a sketch with `before = sketch.to_dict()` taken first.
         Pushes an undo step only if something actually changed."""
