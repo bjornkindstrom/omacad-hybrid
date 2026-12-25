@@ -28,7 +28,7 @@ from omacad.model.features.shell import ShellFeature
 from omacad.model.features.star_bracket import StarBracketFeature
 from omacad.model.features.sweep import LoftFeature, PipeFeature, SweepFeature
 from omacad.model.features.thread import ThreadFeature
-from omacad.model.features.transform import ImportMeshFeature, MoveFeature
+from omacad.model.features.transform import ImportMeshFeature, MoveFeature, ScaleFeature
 from omacad.model.features.wavy_slices import WavySlicesFeature
 
 FEATURE_CLASSES = {
@@ -64,6 +64,7 @@ FEATURE_CLASSES = {
     "offset_face": OffsetFaceFeature,
     "honeycomb": HoneycombFeature,
     "move": MoveFeature,
+    "scale": ScaleFeature,
     "import_mesh": ImportMeshFeature,
     "joint": JointFeature,
     "thread": ThreadFeature,

@@ -532,6 +532,19 @@ class ScriptContext:
         made = [b for b in self._doc.bodies if b not in before]
         return Body(self, made[0] if copy and made else body.id, step)
 
+    def scale(self, body: Body, factor, about: str = "bottom") -> Body:
+        """Makes a body larger or smaller: one factor, or (x, y, z). `about` stays in place: "bottom" (the middle of the
+        underside), "center" or "origin"."""
+        if about not in ("bottom", "center", "origin"):
+            raise ScriptError(f"about must be 'bottom', 'center' or 'origin', not {about!r}.")
+        even = isinstance(factor, (int, float))
+        f = [factor] * 3 if even else list(factor)
+        if len(f) != 3:
+            raise ScriptError("factor must be one number or three: (x, y, z).")
+        fx, fy, fz = (_positive(v, "factor") for v in f)
+        _, step, _, _ = self._run_step(lambda: self._doc.scale_body(body.id, fx, fy, fz, uniform=even, pivot=about))
+        return Body(self, body.id, step)
+
     def fillet(self, body: Body, radius: float, edges: Union[str, Callable[[Edge], bool], Sequence[Edge]] = "all",
                chamfer: bool = False) -> Body:
         """Rounds (or with chamfer=True bevels) edges of `body`. edges: "all", "top", "bottom", "vertical",

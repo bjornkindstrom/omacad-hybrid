@@ -44,6 +44,7 @@ from omacad.model.features.japandi import JapandiFeature
 from omacad.model.features.pattern import PatternFeature, _best_pattern
 from omacad.model.features.transform import (
     MoveFeature,
+    ScaleFeature,
     ImportMeshFeature,
 )
 from omacad.model.features.thread import ThreadFeature
@@ -100,6 +101,7 @@ __all__ = [
     "JapandiFeature",
     "PatternFeature",
     "MoveFeature",
+    "ScaleFeature",
     "ImportMeshFeature",
     "ThreadFeature",
     "CutThreadFeature",

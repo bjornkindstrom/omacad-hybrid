@@ -50,6 +50,7 @@ from omacad.ui.dialogs.transform_dlg import (
     MoveBodyDialog,
 )
 from omacad.ui.dialogs.joint_dlg import JointDialog
+from omacad.ui.dialogs.scale_dlg import ScaleBodyDialog
 from omacad.ui.dialogs.thread_dlg import (
     ThreadDialog,
     ThreadPinDialog,
@@ -95,6 +96,7 @@ __all__ = [
     "OffsetFaceDialog",
     "JarDialog",
     "MoveBodyDialog",
+    "ScaleBodyDialog",
     "JointDialog",
     "ThreadDialog",
     "ThreadPinDialog",

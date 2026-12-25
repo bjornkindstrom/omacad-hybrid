@@ -1,5 +1,5 @@
 """
-Omacad - Move and Import Mesh Features
+Omacad - Move, Scale and Import Mesh Features
 """
 
 from typing import Dict, Any, Optional, List
@@ -169,6 +169,79 @@ class MoveFeature(Feature):
             "pivot": self.pivot,
             "from_point": self.from_point,
             "to_point": self.to_point,
+        }
+
+
+class ScaleFeature(Feature):
+    """Makes a body larger or smaller by a factor, the same in all directions (`uniform`: fx counts) or per direction.
+    `pivot` stays where it is: the middle of the underside, the centre of the body, or the origin."""
+
+    PIVOTS = ("bottom", "center", "origin")
+    SMALLEST, LARGEST = 0.001, 1000.0
+
+    def __init__(self, feature_id: str, name: str, target_body_id: str, fx: float = 1.0, fy: float = 1.0,
+                 fz: float = 1.0, uniform: bool = True, pivot: str = "bottom"):
+        super().__init__(feature_id, "scale", name)
+        self.target_body_id = target_body_id
+        self.fx, self.fy, self.fz = float(fx), float(fy), float(fz)
+        self.uniform = bool(uniform)
+        self.pivot = pivot if pivot in self.PIVOTS else "bottom"
+
+    def factors(self) -> tuple:
+        return (self.fx,) * 3 if self.uniform else (self.fx, self.fy, self.fz)
+
+    def matrix(self, solid: m3d.Manifold) -> np.ndarray:
+        """The 4x4 matrix that scales `solid`."""
+        f = np.array(self.factors())
+        if not np.all((f >= self.SMALLEST) & (f <= self.LARGEST)):
+            raise ValueError(f"The scale must be between {self.SMALLEST:g} and {self.LARGEST:g}.")
+        still = np.zeros(3)
+        if self.pivot != "origin":
+            lo, hi = np.split(np.array(solid.bounding_box(), dtype=float), 2)
+            still = (lo + hi) / 2.0
+            if self.pivot == "bottom":
+                still[2] = lo[2]
+        m = np.diag([*f, 1.0])
+        m[:3, 3] = still - f * still
+        return m
+
+    def scaled(self, solid: m3d.Manifold) -> m3d.Manifold:
+        return solid.transform(self.matrix(solid)[:3])
+
+    def execute(self, doc: Any) -> None:
+        self.applied = None
+        target = doc.bodies.get(self.target_body_id)
+        if not target:
+            return
+        applied = self.matrix(target.manifold)
+        solid, shape = target.manifold.transform(applied[:3]), None
+        if target.brep is not None:
+            from omacad.model import brep
+            if brep.active():
+                try:
+                    shape = brep.transform(target.brep, applied)
+                except Exception as exc:
+                    from omacad import applog
+                    applog.log("INFO", f"{self.name}: B-rep scale failed ({exc!r}); the body becomes a mesh body")
+        if shape is not None:
+            target.set_brep(shape, solid)
+        else:
+            target.manifold = solid
+        target.update_render_mesh()
+        self.applied = applied          # what earlier steps drew is shown scaled along (Document.placement_after)
+
+    def to_dict(self) -> Dict[str, Any]:
+        return {
+            "feature_id": self.feature_id,
+            "feature_type": self.feature_type,
+            "name": self.name,
+            "suppressed": self.suppressed,
+            "target_body_id": self.target_body_id,
+            "fx": self.fx,
+            "fy": self.fy,
+            "fz": self.fz,
+            "uniform": self.uniform,
+            "pivot": self.pivot,
         }
 
 

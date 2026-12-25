@@ -91,10 +91,11 @@ def transform(shape, matrix):
     m = np.asarray(matrix, dtype=float)[:3, :4]
     lin = m[:, :3]
     trsf = gp_Trsf()
-    if np.allclose(lin @ lin.T, np.eye(3), atol=1e-9):     # rotation, translation and mirroring stay exact
+    size2 = float(np.trace(lin @ lin.T)) / 3.0
+    if np.allclose(lin @ lin.T, size2 * np.eye(3), rtol=0.0, atol=1e-9 * size2):   # rotation, translation, mirroring, even scaling: exact
         trsf.SetValues(*m[0], *m[1], *m[2])
         return BRepBuilderAPI_Transform(shape, trsf, True).Shape()
-    gt = gp_GTrsf()                                   # scaling/shear: general transform (turns faces into B-splines)
+    gt = gp_GTrsf()                                   # uneven scaling/shear: general transform (turns faces into B-splines)
     for r in range(3):
         for c in range(4):
             gt.SetValue(r + 1, c + 1, float(m[r, c]))

@@ -132,7 +132,7 @@ class ContextMenuMixin:
 
             # Solid Modify
             modify_items = []
-            for cid in ("fillet", "chamfer", "shell", "surface_texture", "offset_face", "combine", "split_body", "move", "parameters", "delete"):
+            for cid in ("fillet", "chamfer", "shell", "surface_texture", "offset_face", "combine", "split_body", "move", "scale", "parameters", "delete"):
                 c = commands.get(cid)
                 modify_items.append(FanItem(
                     id=cid,

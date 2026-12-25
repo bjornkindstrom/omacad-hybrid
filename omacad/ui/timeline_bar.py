@@ -53,6 +53,7 @@ class FeatureNodeWidget(QFrame):
         "split_pins": "📍",
         "lip_joint": "🪚",
         "move": "✥",
+        "scale": "↗️",
         "import_mesh": "📥",
         "linked_sketch": "📄",
         "star_bracket": "⭐",
@@ -195,6 +196,8 @@ class FeatureNodeWidget(QFrame):
             return f"{f.name}\n{f.role} ({getattr(f, 'style', 'inner')}), h={f.height:g} mm, w={w}, clearance={f.clearance:g} mm"
         if t == "move":
             return f"{f.name}\nΔ({f.dx:g}, {f.dy:g}, {f.dz:g}) mm, ∠({f.rx:g}°, {f.ry:g}°, {f.rz:g}°)"
+        if t == "scale":
+            return f"{f.name}\n" + (f"× {f.fx:.4g}" if f.uniform else f"X × {f.fx:.4g}, Y × {f.fy:.4g}, Z × {f.fz:.4g}")
         return f.name + ("  (suppressed)" if f.suppressed else "")
 
 

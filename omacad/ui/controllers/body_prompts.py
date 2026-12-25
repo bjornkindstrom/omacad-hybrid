@@ -675,6 +675,50 @@ class BodyPromptsMixin:
         dlg.show()
 
     @leaves_sketch
+    def prompt_scale_body(self):
+        """Scale: a body larger or smaller, by a factor or to a size in mm, with a live preview."""
+        from omacad.ui.apply_button import add_apply_button, preview_anchor
+        from omacad.ui.dialogs.scale_dlg import ScaleBodyDialog
+        if not self.doc.bodies:
+            QMessageBox.information(self, "Scale", "There are no bodies to scale. Create a 3D body first!")
+            return
+        dlg = ScaleBodyDialog(self.doc, self, next((b for b in self.doc.selected_body_ids if b in self.doc.bodies), ""))
+        self.dock(dlg)
+        hidden = [None]                 # (body id, whether it was shown): the preview stands in for it
+
+        def show_body():
+            if hidden[0] is not None and hidden[0][0] in self.doc.bodies:
+                self.doc.bodies[hidden[0][0]].visible = hidden[0][1]
+            hidden[0] = None
+
+        def preview():
+            show_body()
+            body = self.doc.bodies[dlg.body_id()]
+            hidden[0] = (body.body_id, body.visible)
+            body.visible = False
+            self.viewport.set_preview(dlg.scaled(), "new_body")
+
+        def finished(result):
+            self.viewport.body_clicked.disconnect(dlg.select_body)
+            show_body()
+            self.viewport.set_preview(None)
+            self.inspector.undock_tool()
+            if result and any(abs(f - 1.0) > 1e-12 for f in dlg.scale()):
+                feat = self.doc.scale_body(dlg.body_id(), **dlg.params())
+                self.status_label.setText(f"{feat.name}: done. Double-click the step to change it.")
+            else:
+                self.status_label.setText("Scale: nothing changed." if result else "Scale cancelled.")
+            self.viewport.update()
+
+        self._connect_debounced_preview(dlg, preview, interval_ms=30)
+        dlg.finished.connect(finished)
+        self.viewport.body_clicked.connect(dlg.select_body)
+        add_apply_button(self.viewport, dlg, lambda: preview_anchor(self.viewport))
+        self.status_label.setText("Scale: type a factor, or the size the body should have. Click another body to scale that one.")
+        preview()
+        dlg.show()
+
+    @leaves_sketch
     def prompt_joint(self, target_body_id: str = "", preselected_edge: Any = None):
         """Joint: Connects bodies with an interactive rotating hinge or sliding joint with min/max limits."""
         if not self.doc.bodies:

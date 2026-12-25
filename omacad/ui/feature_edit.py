@@ -995,6 +995,23 @@ def _edit_move(win, doc, index: int, states: dict, commit) -> bool:
                             from_point=frm, to_point=to, copy_body=dlg.chk_copy_body.isChecked())
 
 
+def _edit_scale(win, doc, index: int, states: dict, commit) -> bool:
+    from omacad.ui.dialogs.scale_dlg import ScaleBodyDialog
+    feat = doc.timeline.features[index]
+    solid = states.get(index, {}).get(feat.target_body_id)
+    if solid is None:
+        return False
+    dlg = ScaleBodyDialog(doc, win, feat.target_body_id, {feat.target_body_id: solid})
+    dlg.setWindowTitle(f"Edit {feat.name}")
+    dlg.set_params(feat)
+
+    def preview():
+        win.viewport.set_preview(dlg.scaled(), "new_body")
+    if not _exec_with_preview(win, doc, dlg, preview, [feat.target_body_id]):
+        return False
+    return commit(**dlg.params())
+
+
 def _edit_joint(win, doc, index: int, states: dict, commit) -> bool:
     feat = doc.timeline.features[index]
     state_before = states.get(index, {})
@@ -1126,6 +1143,7 @@ EDITORS = {
     "split_body": _edit_split_body,
     "pattern": _edit_pattern,
     "move": _edit_move,
+    "scale": _edit_scale,
     "joint": _edit_joint,
     "thread": _edit_thread,
     **dict.fromkeys(TEXTURES, _edit_texture),

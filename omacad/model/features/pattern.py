@@ -274,16 +274,17 @@ class PatternFeature(Feature):
                     placement = np.eye(4)
                     for move in steps[source_index + 1:pattern_index]:
                         applied = getattr(move, "applied", None)
-                        if (move.feature_type == "move" and not move.copy_body and not move.suppressed
+                        if (move.feature_type in ("move", "scale") and not getattr(move, "copy_body", False) and not move.suppressed
                                 and not move.error and applied is not None
                                 and owner is not None and doc.object_history.owners.get(move.feature_id) == owner):
                             placement = applied @ placement
                     if not np.allclose(placement, np.eye(4), atol=1e-9):
                         from omacad.model.sketch import SketchPlane
                         frame = placement @ np.vstack([plane.get_transform_matrix_3x4(), [0, 0, 0, 1]])
-                        return SketchPlane(name=plane.name, origin=frame[:3, 3],
-                                           u_axis=frame[:3, 0], v_axis=frame[:3, 1],
-                                           normal=frame[:3, 2])
+                        u = frame[:3, 0] / np.linalg.norm(frame[:3, 0])      # a Scale stretches the axes
+                        n = np.cross(frame[:3, 0], frame[:3, 1])
+                        n = n / np.linalg.norm(n)
+                        return SketchPlane(name=plane.name, origin=frame[:3, 3], u_axis=u, v_axis=np.cross(n, u), normal=n)
                     return plane
                 edges = getattr(f, "edges", None)
                 if edges and before is not None:
@@ -675,6 +676,20 @@ class PatternFeature(Feature):
                               (added-cut)+(join-removed))
         return removed, added
 
+    @staticmethod
+    def _scaled_since(doc, start: int, stop: int, body_id: str):
+        """Where the Move and Scale steps between take what the source steps made, as a 4x4 matrix. None without a
+        Scale among them: the copies are then made from where the source steps stood."""
+        steps = [f for f in doc.timeline.features[start:stop] if f.feature_type in ("move", "scale")
+                 and f.target_body_id == body_id and not getattr(f, "copy_body", False) and not f.suppressed
+                 and getattr(f, "applied", None) is not None]
+        if not any(f.feature_type == "scale" for f in steps):
+            return None
+        m = np.eye(4)
+        for f in steps:
+            m = f.applied @ m
+        return m
+
     def compute(self, doc, body_id: str):
         """(removed copies, added copies) for one body, or None if there is nothing to copy."""
         idx = doc.timeline.features.index(self) if self in doc.timeline.features else doc.timeline.marker_index
@@ -707,6 +722,9 @@ class PatternFeature(Feature):
                 whole_body = True
         else:
             removed, added = CadKernel.clean_difference(before, after), CadKernel.clean_difference(after, before)
+        self._scaled = self._scaled_since(doc, max(pos) + 1, idx, body_id)
+        if self._scaled is not None:
+            before, after, removed, added = (m.transform(self._scaled[:3]) for m in (before, after, removed, added))
         removed, added = CadKernel.drop_slivers(removed), CadKernel.drop_slivers(added)
         removed = self._reach_out(removed, before)
         regions = [m for m in (removed, added) if not m.is_empty()]
@@ -754,7 +772,7 @@ class PatternFeature(Feature):
                 if getattr(feat, "target_body_id", None) in (None, body_id):
                     solid = feat.build_solid()
                     if not solid.is_empty():
-                        thread_cutters.append(solid)
+                        thread_cutters.append(solid if self._scaled is None else solid.transform(self._scaled[:3]))
 
         rem = add = None
         if thread_cutters:
@@ -801,7 +819,8 @@ class PatternFeature(Feature):
         steps. Linear, circular and mirror of a contiguous run of steps; anything else (fill, threads) returns False
         and uses the mesh copies."""
         from omacad.model import brep
-        if not (brep.active() and body.brep is not None and self.kind in ("linear", "circular", "mirror")):
+        if not (brep.active() and body.brep is not None and self.kind in ("linear", "circular", "mirror")
+                and self._scaled is None):
             return False
         # (the round-body trim in compute(), self._keep, only hides facet skins of the mesh copies; exact copies
         # don't need it)

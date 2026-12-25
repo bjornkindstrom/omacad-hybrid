@@ -107,6 +107,7 @@ _ALL = [
     _c("split_body", "Split Body", "🪚", "Split a body in two with a plane", signal="split_body_clicked"),
     _c("move", "Move", "✥", "Move or rotate a body: arrows, numbers, point to point, face to face", "M",
        "move_clicked"),
+    _c("scale", "Scale", "↗️", "Make a body larger or smaller, by a factor or to a size in mm", signal="scale_clicked"),
     _c("joint", "Joint", "🔗", "Connect bodies with a rotating hinge or slider and set min/max limits", "J",
        signal="joint_clicked"),
     _c("parameters", "Change Parameters", "🧮", "Named values usable in every number field", "Ctrl+P",
@@ -223,8 +224,8 @@ FILLET_SOLID = ("fillet", "Fillet", "🔘", "Fillet and Chamfer edges",
                 ["fillet", "chamfer"])
 SHELL_SURFACE = ("shell", "Shell", "🐚", "Shell, Offset Face, Surface Texture, Emboss",
                  ["shell", "offset_face", "surface_texture", "emboss"])
-MODIFY_BODY = ("modify_body", "Body", "🧊", "Combine, Split Body, Move, Joint, Delete",
-               ["combine", "split_body", "move", "joint", "delete"])
+MODIFY_BODY = ("modify_body", "Body", "🧊", "Combine, Split Body, Move, Scale, Joint, Delete",
+               ["combine", "split_body", "move", "scale", "joint", "delete"])
 INSPECT = ("inspect", "Inspect", "📏", "Measure, Section View, Print Check, Document Statistics",
            ["measure", "section", "print_check", "statistics"])
 SCRIPTS_GROUP = ("scripts", "Scripts", "📜", "Run Scripts, New Script with AI, Open Scripts Folder",
@@ -279,7 +280,7 @@ MENUS: List[Tuple[str, list]] = [
     ("Create", ["create_sketch", "extrude", "hole", "revolve", "sweep", "loft", "emboss", "make_lid", None, PRIMITIVES, BUILTIN_SCRIPTS,       # a tuple is a submenu that opens to the right (saves vertical space)
                 None, "pattern_linear", "pattern_circular", "mirror", "pattern_fill", None,
                 "offset_plane", "canvas"]),
-    ("Modify", ["press_pull", "select_similar", "select_other", "box_select", None, "fillet", "chamfer", "shell", "surface_texture", "offset_face", None, "combine", "cut_thread", "split_body", "move", "joint", None,
+    ("Modify", ["press_pull", "select_similar", "select_other", "box_select", None, "fillet", "chamfer", "shell", "surface_texture", "offset_face", None, "combine", "cut_thread", "split_body", "move", "scale", "joint", None,
                 "parameters", "variants", "delete"]),
     ("Assemble", ["joint"]),
     ("Inspect", ["measure", "section", "print_check", "statistics"]),
@@ -313,7 +314,7 @@ SELECTION_BAR: Dict[str, List[str]] = {
     "edges": ["fillet", "chamfer", "select_similar"],
     "face": CONTEXT["face"] + ["select_similar"],
     "curved_face": CONTEXT["curved_face"] + ["select_similar"],
-    "body": ["move", "shell", "split_body", "delete"],
+    "body": ["move", "scale", "shell", "split_body", "delete"],
     "bodies": ["combine", "delete"],
 }
 

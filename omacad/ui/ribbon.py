@@ -170,6 +170,7 @@ class Ribbon(QWidget):
     surface_texture_clicked = Signal()
     offset_face_clicked = Signal()
     move_clicked = Signal()
+    scale_clicked = Signal()
     joint_clicked = Signal()
     thread_clicked = Signal()
     thread_pin_clicked = Signal()

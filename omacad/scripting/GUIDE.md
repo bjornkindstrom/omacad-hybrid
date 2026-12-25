@@ -126,6 +126,7 @@ revolved around `"v"` (the Z axis).
 |---|---|
 | `ctx.combine(target, tools, operation="join", keep_tools=False)` | join/cut/intersect one or more tool bodies with `target`; tools are used up unless `keep_tools` |
 | `ctx.move(body, dx=0, dy=0, dz=0, rx=0, ry=0, rz=0, copy=False)` | move, and/or turn around the body's own centre (degrees about X, Y, Z); `copy=True` moves a copy and returns it |
+| `ctx.scale(body, factor, about="bottom")` | larger or smaller by one factor, or `(x, y, z)`; `about` stays in place: `"bottom"` (middle of the underside), `"center"` or `"origin"` |
 | `ctx.fillet(body, radius, edges="all")` | round edges |
 | `ctx.chamfer(body, size, edges="all")` | bevel edges (equal distances) |
 | `ctx.shell(body, thickness, open_top=True)` | hollow to a wall thickness; `open_top` leaves the highest flat face open |

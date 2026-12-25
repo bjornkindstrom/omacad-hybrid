@@ -1,5 +1,7 @@
 # Omacad Hybrid — Python/Qt + Rust i viewporten
 
+**Skala kroppar** (0.9.9.80.312): *Modify > Scale* gör en kropp större eller mindre, med en faktor eller till ett mått i mm. Lika åt alla håll eller X, Y och Z var för sig.
+
 **Runda där en linje möter en ellips eller cirkel** (0.9.9.80.309): skissens *Fillet* tar även punkten där en linje slutar på eller korsar en cirkel eller ellips. Kurvan förblir hel.
 
 **Varianter** (0.9.9.80.308): *Modify > Variants* håller till exempel S, M och L av samma modell i en tabell. Byt variant i högerpanelen, eller exportera alla på en gång som 3MF, STL eller STEP.

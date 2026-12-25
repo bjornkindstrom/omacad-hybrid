@@ -17,7 +17,7 @@ HINT_ROLE = ROLE + 2          # faint text after the name (a step's main size); 
 _STUDIO_KINDS = {("fillet", "chamfer"): "chamfer", ("pattern", "linear"): "pattern_linear",
                  ("pattern", "circular"): "pattern_circular", ("pattern", "fill"): "pattern_fill",
                  ("pattern", "mirror"): "mirror"}
-_STUDIO_TYPES = {"move": "move", "delete_body": "delete", "import_mesh": "import"}
+_STUDIO_TYPES = {"move": "move", "scale": "scale", "delete_body": "delete", "import_mesh": "import"}
 
 
 def _feature_studio_icon(feat) -> str:

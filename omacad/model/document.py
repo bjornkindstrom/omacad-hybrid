@@ -16,7 +16,7 @@ from omacad.model.features.lithophane import LithophaneFeature
 from omacad.model.features.lip_joint import LipJointFeature
 from omacad.model.timeline import (
     PatternFeature, FilletFeature, Body, Timeline, BoxFeature, CylinderFeature, PrismFeature,
-    SplitPinsFeature, SphereFeature, ExtrudeFeature, EmbossFeature, RevolveFeature, HoleFeature, DeleteBodyFeature, SketchFeature, SplitBodyFeature, ShellFeature, MoveFeature,
+    SplitPinsFeature, SphereFeature, ExtrudeFeature, EmbossFeature, RevolveFeature, HoleFeature, DeleteBodyFeature, SketchFeature, SplitBodyFeature, ShellFeature, MoveFeature, ScaleFeature,
     ImportMeshFeature, ThreadFeature, CutThreadFeature, OffsetFaceFeature, HoneycombFeature, ConeFeature, SweepFeature, LoftFeature,
     PipeFeature, WavySlicesFeature, KnurlFeature, JapandiFeature, JointFeature
 )
@@ -286,8 +286,8 @@ class Document(VariantsMixin, BoxRowMixin, StarBracketsMixin, ScriptGroupMixin, 
         return None
 
     def placement_after(self, feature_id: str) -> Optional[np.ndarray]:
-        """Where the object of a step has been moved since that step: the 4x4 matrix of the later Move steps of the
-        same object (up to the replay marker), or None when it has not moved. A sketch, the edges a Fillet rounds
+        """Where the object of a step has been moved since that step: the 4x4 matrix of the later Move and Scale steps of
+        the same object (up to the replay marker), or None when it has not moved. A sketch, the edges a Fillet rounds
         or what a step added are shown with it, where the body is now, not where it was then."""
         history = self.object_history
         index = history.index(self, feature_id)
@@ -297,7 +297,7 @@ class Document(VariantsMixin, BoxRowMixin, StarBracketsMixin, ScriptGroupMixin, 
         m = np.eye(4)
         for f in self.timeline.features[index + 1:self.timeline.marker_index]:
             applied = getattr(f, "applied", None)
-            if (f.feature_type in ("move", "joint") and not getattr(f, "copy_body", False) and not f.suppressed and not f.error
+            if (f.feature_type in ("move", "scale", "joint") and not getattr(f, "copy_body", False) and not f.suppressed and not f.error
                     and applied is not None and history.owners.get(f.feature_id) == owner):
                 m = applied @ m
         return None if np.allclose(m, np.eye(4), atol=1e-9) else m
@@ -1430,6 +1430,7 @@ class Document(VariantsMixin, BoxRowMixin, StarBracketsMixin, ScriptGroupMixin, 
         "honeycomb": HoneycombFeature.PARAMS,
         "hole": ("points", "hole_type", "diameter", "depth", "through", "cb_diameter", "cb_depth", "cs_diameter", "cs_angle", "tip", "tip_angle", "chamfer", "chamfer_angle", "chamfer_depth"),
         "move": ("target_body_id", "dx", "dy", "dz", "rx", "ry", "rz", "pivot", "from_point", "to_point", "copy_body"),
+        "scale": ("fx", "fy", "fz", "uniform", "pivot"),
         "linked_sketch": ("scale",),
     }
 
@@ -1845,9 +1846,11 @@ class Document(VariantsMixin, BoxRowMixin, StarBracketsMixin, ScriptGroupMixin, 
 
     @staticmethod
     def _moves_after(feats, i):
-        """Where a thread made by step i may have been moved to since (translations; a turn ends the search)."""
+        """Where a thread made by step i may have been moved to since (translations; a turn or a Scale ends the search)."""
         shifts, here = [(0.0, 0.0, 0.0)], np.zeros(3)
         for g in feats[i + 1:]:
+            if g.feature_type == "scale" and not g.suppressed:
+                break
             if g.feature_type == "move" and not g.suppressed:
                 if abs(g.rx) > 1e-4 or abs(g.ry) > 1e-4 or abs(g.rz) > 1e-4:
                     break
@@ -1976,6 +1979,21 @@ class Document(VariantsMixin, BoxRowMixin, StarBracketsMixin, ScriptGroupMixin, 
                            from_point=from_point, to_point=to_point, copy_body=copy_body)
         if exprs:
             feat.exprs = exprs
+        self.timeline.add_feature(feat)
+        feat.execute(self)
+        self.notify_changed()
+        return feat
+
+    @undoable("Scale")
+    def scale_body(self, body_id: str, fx: float = 1.0, fy: float = 1.0, fz: float = 1.0, uniform: bool = True,
+                   pivot: str = "bottom", exprs: Optional[dict] = None) -> Optional[ScaleFeature]:
+        """Makes a body larger or smaller, by fx in all directions (`uniform`) or by fx, fy, fz (see ScaleFeature)."""
+        if body_id not in self.bodies:
+            return None
+        n = self._next_number("scale")
+        feat = ScaleFeature(self._feature_id("scale"), f"Scale {self.bodies[body_id].name} ({n})", body_id, fx, fy, fz,
+                            uniform, pivot)
+        feat.exprs = dict(exprs or {})
         self.timeline.add_feature(feat)
         feat.execute(self)
         self.notify_changed()

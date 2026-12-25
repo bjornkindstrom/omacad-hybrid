@@ -103,6 +103,14 @@ Kör aldrig tester på den riktiga skärmen (Björns regel, `~/.claude/CLAUDE.md
 
 # Dagbok (senaste först)
 
+## Scale för kroppar (0.9.9.80.312, 2026-12-25)
+
+- `ScaleFeature` (`features/transform.py`), `Document.scale_body`, `ui/dialogs/scale_dlg.py`. Steget sparar bara faktorer. En faktor som kommer ur ett skrivet mått hålls exakt i dialogen (`_exact`), för fältet visar fyra decimaler.
+- `placement_after` räknar med Scale, så matrisen är inte längre alltid stel. Den som bygger ett skissplan av den måste normera axlarna (se `PatternFeature._source_plane`).
+- Måtten på modellen (`model_dimensions._live_steps`) visar inte steg före en Scale: deras värden är inte längre modellens storlek.
+- Pattern av steg före en Scale: `_scaled_since` tar med Move och Scale däremellan. Utan Scale är allt som förut.
+- Exakta kroppar: lika skala åt alla håll går via `gp_Trsf` och behåller cylindrar och plan. Olika skala gör ytorna till B-splines.
+
 ## Skiss-fillet mellan linje och cirkel/ellips (0.9.9.80.309, 2026-12-25, rapport 20261225-090903)
 
 - **Orsak**: Fillet kände bara till hörn mellan ändar på linjer och bågar samt korsningar mellan två linjer. Där en linje möter en ellips eller cirkel fanns inget att klicka på.

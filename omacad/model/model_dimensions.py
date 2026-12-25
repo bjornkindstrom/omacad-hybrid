@@ -205,8 +205,11 @@ def _extrude_made(doc, f, corners: np.ndarray) -> bool:
 
 
 def _live_steps(doc, body_id: str) -> list:
+    """The body's steps whose numbers are still sizes of the model: those before a Scale no longer are."""
     steps = doc.timeline.features[:doc.timeline.marker_index]
-    return [f for f in steps if not f.suppressed and not f.error and body_id in getattr(f, "_last_body_outputs", ())]
+    scaled = [i for i, f in enumerate(steps) if f.feature_type == "scale" and f.target_body_id == body_id
+              and not f.suppressed and not f.error]
+    return [f for f in steps[scaled[-1] + 1 if scaled else 0:] if not f.suppressed and not f.error and body_id in getattr(f, "_last_body_outputs", ())]
 
 
 def _sketch_of(doc, f):

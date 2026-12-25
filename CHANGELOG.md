@@ -1,4 +1,9 @@
-# Hybrid-experiment — 0.9.9.80.311
+# Hybrid-experiment — 0.9.9.80.312
+
+## 0.9.9.80.312 - 2026-12-25
+
+### Added
+- **Scale for bodies** (Modify > Scale, and the bar beside a selected body): by a factor, or type the size the body should have in mm. The same in all directions or X, Y and Z on their own, from the middle of the underside, the centre or the origin. It is a step in the history with a live preview, takes formulas, and can be changed afterwards. Scripts have `ctx.scale`.
 
 ## 0.9.9.80.311 - 2026-12-25
 

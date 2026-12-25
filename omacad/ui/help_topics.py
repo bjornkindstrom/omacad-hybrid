@@ -190,6 +190,10 @@ MORE = {
              "drag is applied at once, so you can move in several goes; OK closes. Activate copy keeps the original. "
              "Circles give five points (centre and four quarter points) for point to point.",
              "translate rotate position align point face copy"),
+    "scale": ("Type a factor (2 is twice as large), or type the size the body should have in mm and the factor is worked "
+              "out. Untick Same in all directions to stretch it in X, Y or Z only. The middle of the underside stays in "
+              "place, so the body stays on the build plate; the centre or the origin can be chosen instead. The scale is a "
+              "step in the history: double-click it to change it.", "resize size larger smaller stretch factor percent bigger"),
     "parameters": ("Name values (width = 40) and use them in every number field, also in formulas: width/2, "
                    "radius+2, test1+5*test3. Change a value and every step follows.", "variables formula expression fx"),
     "variants": ("First name the sizes that differ in Change Parameters and use them in the design. Then add a row for each "

@@ -33,11 +33,15 @@ def _cut(dlg):
 
 
 @pytest.mark.parametrize("prompt", ["prompt_jar", "prompt_box_row", "prompt_star_brackets", "prompt_cylinder",
-                                    "prompt_box", "prompt_thread", "prompt_cone", "prompt_prism"])
+                                    "prompt_box", "prompt_thread", "prompt_cone", "prompt_prism", "prompt_scale_body"])
 def test_no_text_is_cut_in_tool_panels(win, prompt):
+    if prompt == "prompt_scale_body":
+        win.doc.add_box(10, 10, 10)
     getattr(win, prompt)()
     dlg = win.inspector.current_tool_dlg
     assert dlg is not None
+    if prompt == "prompt_scale_body":
+        dlg.chk_uniform.setChecked(False)                    # all its fields
     assert _cut(dlg) == []
     dlg.reject()
 
