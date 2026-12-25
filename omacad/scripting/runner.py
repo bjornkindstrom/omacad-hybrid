@@ -7,6 +7,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
+import numpy as np
+
 from omacad.scripting.api import ScriptContext
 from omacad.scripting.loader import ScriptError, load_module, read_info, resolve_values
 
@@ -23,6 +25,10 @@ class RunResult:
     values: Dict[str, Any] = field(default_factory=dict)
     adjusted: Dict[str, Any] = field(default_factory=dict)   # values the script changed with ctx.adjust()
     notes: List[str] = field(default_factory=list)           # why it changed them
+    dimensions: List[Any] = field(default_factory=list)      # ctx.dimension: sizes to draw on the preview
+    toolbar: Optional[List[str]] = None                      # ctx.toolbar: which QUICK settings to show now (None: all)
+    toolbar_at: Optional[tuple] = None                       # and the point they belong to (None: the whole preview)
+    bounds: Optional[tuple] = None                           # preview_run: (low corner, high corner) of what it made
     colored: List[Any] = field(default_factory=list)         # preview_run: [(body's solid, rgb or None)] if any has a colour
 
 
@@ -100,6 +106,7 @@ def run_script(doc, path, values: Optional[Dict[str, Any]] = None, log: Optional
     result.ok = True
     result.adjusted, result.notes = dict(ctx.adjusted), list(ctx.notes)
     result.values.update(ctx.adjusted)
+    result.dimensions, result.toolbar, result.toolbar_at = ctx.dimensions(result.values), ctx.toolbar_names, ctx.toolbar_point
     result.messages = list(ctx.messages)
     result.seconds = time.monotonic() - start
     return result
@@ -122,6 +129,12 @@ def preview_run(path, values: Optional[Dict[str, Any]] = None, name: Optional[st
         res = run_script(doc, path, values, name=name, changed=changed, preview=True)
     bodies = [b for b in doc.bodies.values() if b.manifold is not None and not b.manifold.is_empty()]
     parts = [b.manifold for b in bodies]
+    if parts:
+        boxes = np.array([p.bounding_box() for p in parts], dtype=float)
+        res.bounds = (boxes[:, :3].min(axis=0), boxes[:, 3:].max(axis=0))
+        for dim in res.dimensions:
+            if dim.centre is None:
+                dim.centre = (res.bounds[0] + res.bounds[1]) / 2
     if any(b.body_id in doc.body_colors for b in bodies):
         rgbs = [doc.body_colors.get(b.body_id) for b in bodies]
         res.colored = [(b.manifold, tuple(rgb[:3]) if rgb else None) for b, rgb in zip(bodies, rgbs)]

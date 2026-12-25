@@ -24,6 +24,7 @@ class ModelDimensionsMixin:
     _model_dims = None               # (what they were worked out for, the result)
     _hover_model_dim = None          # (step, parameter) or (sketch, dimension) under the pointer
     _pressed_model_dim = None
+    script_overlay = None            # ScriptOverlay while a script's panel is open: its sizes are shown instead
 
     def toggle_model_dimensions(self) -> None:
         on = not get_settings().get("model_dimensions", True)
@@ -39,6 +40,8 @@ class ModelDimensionsMixin:
     def shown_model_dimensions(self):
         """(dimensions, (sketch, plane) or None) for the one selected body or face."""
         doc = self.doc
+        if self.script_overlay is not None:
+            return self.script_overlay.dimensions(), None
         if (doc.active_sketch is not None or self.selected_edges or self.measure is not None or self.active_tool_title()
                 or not get_settings().get("model_dimensions", True)):
             return [], None
@@ -68,6 +71,8 @@ class ModelDimensionsMixin:
     # ---- Drawing --------------------------------------------------------------------------------------------
     def draw_model_dimensions(self, painter: QPainter) -> None:
         self.model_badges = []
+        if self.script_overlay is not None:
+            self.script_overlay.follow_camera()
         dims, from_sketch = self.shown_model_dimensions()
         if from_sketch is not None:
             self.draw_sketch_dimensions(painter, *from_sketch)
@@ -161,6 +166,11 @@ class ModelDimensionsMixin:
     def edit_model_dimension(self, hit) -> None:
         """Type a new value for a box that was clicked. The body stays selected, so the next size can follow."""
         doc = self.doc
+        if self.script_overlay is not None:
+            self.script_overlay.type_dimension(hit[1])
+            self._hover_model_dim = None
+            self.update()
+            return
         body_id = doc.selected_body_ids[0] if doc.selected_body_ids else self.selected_faces[0][0] if self.selected_faces else None
         if hit[0] in doc.sketches:
             dim = next((d for d in doc.sketches[hit[0]].dimensions if d.dim_id == hit[1]), None)

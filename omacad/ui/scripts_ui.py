@@ -901,21 +901,33 @@ class ScriptParamsDialog(BaseFeatureDialog):
             self._values[key] = value
             if key not in self.fields:
                 continue
-            w = self.fields[key][1]
-            w.blockSignals(True)
-            try:
-                if isinstance(w, QCheckBox):
-                    w.setChecked(bool(value))
-                elif isinstance(w, QComboBox):
-                    i = w.findData(value)
-                    if i >= 0:
-                        w.setCurrentIndex(i)
-                elif isinstance(w, QLineEdit):
-                    w.setText(str(value))
-                else:
-                    w.setValue(value)
-            finally:
-                w.blockSignals(False)
+            self.show_value(self.fields[key][1], value)
+
+    @staticmethod
+    def show_value(w, value) -> None:
+        """Puts a value in a field made by `_field` without its signals; its slider follows."""
+        from omacad.ui.numeric_slider import NumericSlider
+        w.blockSignals(True)
+        try:
+            if isinstance(w, QCheckBox):
+                w.setChecked(bool(value))
+            elif isinstance(w, QComboBox):
+                i = w.findData(value)
+                if i >= 0:
+                    w.setCurrentIndex(i)
+            elif isinstance(w, QLineEdit):
+                w.setText(str(value))
+            else:
+                w.setValue(value)
+        finally:
+            w.blockSignals(False)
+        if isinstance(w.parentWidget(), NumericSlider) and not w.parentWidget().slider.isSliderDown():
+            w.parentWidget().sync(rescale=True)
+
+    def edit_value(self, key: str, value) -> None:
+        """A value changed beside the model: the same as typing it in the panel, also when its row is not shown there."""
+        self.set_values({key: value})
+        self._on_field_changed(key)
 
     def show_notes(self, notes) -> None:
         text = "\n".join(f"⚠ {n}" for n in notes)

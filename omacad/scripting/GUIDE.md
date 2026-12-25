@@ -257,6 +257,17 @@ The order in `EASY_PARAMS` determines the field order in Easy mode. Drag entries
 
 Optional metadata: `GROUPS = [{"label": "Roof", "params": ["roof_height", "roof_style"]}, ...]` turns settings into buttons in the parameter panel. Pressing a button shows its settings under it and closes the one that was open. Use it when a script has more than about 8 parameters: 3–10 buttons with short labels, related settings together. A parameter may be in one group only; parameters in no group are always visible above the buttons, so leave the 1–4 most used ones out. Users can rearrange the buttons with “Edit setting buttons…” (right-click on the script, or the button in its panel); their arrangement is kept in Omacad's settings and the file is not changed.
 
+### Settings beside the model
+
+While the panel is open, a small bar above the live preview shows a few settings, so the user can change them without looking away from the model. Without any code it shows the first five Easy settings. Choose them yourself with `QUICK = ["width", {"param": "roof_style", "label": "Roof"}, ...]`: 3–6 settings with short labels (one or two words). `{"param": "active_house", "label": "House", "of": "houses"}` shows an int as ◀ House 2 / 12 ▶, where `of` names the int parameter that tells how many there are; `"step": True` gives the arrows without a total.
+
+In `run`:
+
+- `ctx.toolbar(names=None, at=None)` – show only these of the `QUICK` settings now (e.g. those of the part being edited), and put the bar above the point `at` (x, y, z).
+- `ctx.dimension(name, start, end, center=None, label="", also=())` – draws the number parameter `name` as a dimension line on the model from `start` to `end` (x, y, z); a click on it types a new value. `center` is the middle of the part it measures (the line is drawn away from it); `also` are other `(start, end)` pairs with the same length, and the clearest one is used. Draw the 1–4 sizes that matter most, where they really are in the finished model.
+
+Both only show in the live preview. Older Omacad lacks them: `if hasattr(ctx, "dimension"): ...`.
+
 ### Presets
 
 Optional metadata: `PRESETS = [{"label": "Small", "values": {"width": 50.0}, "help": "..."}]` adds quick-apply buttons at the top of the parameter panel. Clicking a button updates those parameters (in both Easy and Advanced mode) and refreshes the preview.

@@ -1,4 +1,13 @@
-# Hybrid-experiment — 0.9.9.80.313
+# Hybrid-experiment — 0.9.9.80.314
+
+## 0.9.9.80.314 - 2026-12-25
+
+### Added
+- **A script's settings beside the model.** While a script's panel is open, a small bar above the live preview shows its most used settings: numbers open a field with a slider, choices a list, yes/no settings change at once. It works for every script (the first five Easy settings); a script chooses its own with `QUICK`, also with arrows such as ◀ House 2 / 12 ▶, and `ctx.toolbar` changes them and the bar's place while it runs.
+- **Sizes on a script's model.** With `ctx.dimension` a script draws its sizes on the live preview; click one to type a new value. The bar follows the setting for buttons beside a selection, the sizes follow View > Model Dimensions.
+
+### Fixed
+- A slider in a script's panel follows when the script itself adjusts the value.
 
 ## 0.9.9.80.313 - 2026-12-25
 

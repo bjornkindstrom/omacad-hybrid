@@ -69,6 +69,8 @@ class ScriptInfo:
     presets: List[Dict[str, Any]] = field(default_factory=list)
     groups: List[Dict[str, Any]] = field(default_factory=list)     # GROUPS: the panel's setting buttons
 
+    quick: List[Dict[str, Any]] = field(default_factory=list)      # QUICK: the settings in the bar beside the model
+
     @property
     def default_name(self) -> str:
         return self.output_name or self.name
@@ -173,6 +175,38 @@ def parse_groups(raw: Any, params: List[Param]) -> List[Dict[str, Any]]:
     return out
 
 
+QUICK_KEYS = ("param", "label", "step", "of")
+QUICK_DEFAULT = 5        # settings in the bar of a script that has no QUICK
+
+
+def parse_quick(raw: Any, params: List[Param], easy: Optional[List[str]] = None) -> List[Dict[str, Any]]:
+    """QUICK (names, or dicts with param, label, step and of) validated against `params`, every key filled in. Without
+    QUICK: the first Easy settings."""
+    by_name = {p.name: p for p in params}
+    if raw is None:
+        names = [n for n in (easy if easy is not None else by_name) if n in by_name]
+        raw = names[:QUICK_DEFAULT]
+    if not isinstance(raw, (list, tuple)):
+        raise ScriptError("QUICK must be a list, e.g. [\"width\", {\"param\": \"roof_height\", \"label\": \"Roof\"}].")
+    out = []
+    for i, item in enumerate(raw):
+        item = {"param": item} if isinstance(item, str) else item
+        if not isinstance(item, dict) or "param" not in item or set(item) - set(QUICK_KEYS):
+            raise ScriptError(f"QUICK[{i}] must be a parameter name or a dict with 'param' and any of 'label', 'step', 'of'.")
+        name, of = item["param"], item.get("of")
+        if name not in by_name:
+            raise ScriptError(f"QUICK[{i}] refers to unknown parameter {name!r}.")
+        if any(name == other["param"] for other in out):
+            raise ScriptError(f"QUICK[{i}]: parameter {name!r} is there already.")
+        if (item.get("step") or of is not None) and by_name[name].type != "int":
+            raise ScriptError(f"QUICK[{i}]: 'step' and 'of' need an int parameter ({name!r} is not).")
+        if of is not None and (of not in by_name or by_name[of].type != "int"):
+            raise ScriptError(f"QUICK[{i}]: 'of' must name an int parameter that tells how many there are.")
+        label = str(item.get("label") or "").strip() or by_name[name].title.split(" (")[0]
+        out.append({"param": name, "label": label, "step": bool(item.get("step") or of is not None), "of": of})
+    return out
+
+
 def _literal(tree: ast.Module, name: str) -> Any:
     for node in tree.body:
         targets = []
@@ -222,6 +256,7 @@ def read_info(path) -> ScriptInfo:
         info.easy_params = easy
         info.presets = parse_presets(_literal(tree, "PRESETS"), info.params)
         info.groups = parse_groups(_literal(tree, "GROUPS"), info.params)
+        info.quick = parse_quick(_literal(tree, "QUICK"), info.params, easy)
         img = _literal(tree, "IMAGE")
         if isinstance(img, str) and img.strip():
             candidate = (path.parent / img.strip()).resolve()

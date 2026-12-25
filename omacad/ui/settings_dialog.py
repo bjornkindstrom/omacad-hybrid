@@ -431,6 +431,7 @@ class SettingsDialog(QDialog):
         lay_sketch.addWidget(self.chk_zoom_to_cursor)
         self.chk_solid_bar = QCheckBox("Buttons beside a clicked face, edge, profile or body")
         self.chk_solid_bar.setChecked(bool(self.settings.get("solid_context_bar", True)))
+        self.chk_solid_bar.setToolTip("Also the bar with a script's settings beside its live preview")
         lay_sketch.addWidget(self.chk_solid_bar)
 
         self.chk_tangent_edges = QCheckBox("Show tangent edges (a line where a flat face runs smoothly into a curve)")

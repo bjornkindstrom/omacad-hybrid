@@ -223,9 +223,11 @@ class ScriptPromptsMixin:
     def _script_preview(self, dlg, path: Path) -> None:
         """Live preview while the values are set: the script runs on a private document after each change."""
         from omacad.scripting.runner import ScriptRunError, preview_run
+        from omacad.ui.script_overlay import ScriptOverlay
 
         done, took = [], [0.0]
-        dlg.finished.connect(lambda *_: done.append(True))
+        overlay = ScriptOverlay(self.viewport, dlg)
+        dlg.finished.connect(lambda *_: (done.append(True), overlay.close_overlay()))
 
         def refresh():
             if done:
@@ -234,7 +236,7 @@ class ScriptPromptsMixin:
                 values, name = dlg.values(), dlg.name()
             except RuntimeError:         # the panel is already closed
                 return
-            colored, start = [], time.monotonic()
+            colored, res, start = [], None, time.monotonic()
             try:
                 solid, res = preview_run(path, values, name, changed=getattr(dlg, "last_changed", None))
                 colored = res.colored
@@ -252,14 +254,14 @@ class ScriptPromptsMixin:
                 solid = None
                 dlg.lbl_problem.setText(f"Preview: {e}")
             self.viewport.set_preview(solid, colored=colored if solid is not None else None)
+            overlay.show_result(res)
             self.viewport.update()
             took[0] = (time.monotonic() - start) * 1000
 
         timer = self._connect_debounced_preview(dlg, refresh, interval_ms=self.PREVIEW_DELAY_MS)
 
         def wait():
-            field = dlg.fields.get(dlg.last_changed)
-            if field is not None and isinstance(field[1], QLineEdit):
+            if any(p.name == dlg.last_changed and p.type == "str" for p in dlg.info.params):
                 delay = self.PREVIEW_TYPING_MS
             else:
                 delay = min(max(self.PREVIEW_DELAY_MS, took[0]), self.PREVIEW_SLOW_MAX_MS)

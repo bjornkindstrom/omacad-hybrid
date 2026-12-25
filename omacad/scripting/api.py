@@ -281,6 +281,9 @@ class ScriptContext:
         self.changed = changed        # the value the person changed last in the panel (None when unknown)
         self.adjusted: Dict[str, Any] = {}   # values the script changed itself with adjust()
         self.notes: List[str] = []    # why it changed them, for the person
+        self._sizes: Dict[str, Any] = {}     # dimension(): {parameter: (places, centre, label)}
+        self.toolbar_names: Optional[List[str]] = None
+        self.toolbar_point: Optional[Point3] = None
         self._log_fn = log
         self.messages: List[str] = []
         self.checking = checking      # True while Omacad test-runs the script on an empty model
@@ -323,6 +326,31 @@ class ScriptContext:
         self.notes.append(note)
         self.log(f"Adjusted: {note}")
         return value
+
+    # ---- on the live preview ------------------------------------------------------------------------------------
+    def dimension(self, name: str, start, end, center=None, label: str = "", also: Sequence = ()) -> None:
+        """Draws the number parameter `name` as a dimension from `start` to `end` ((x, y, z) in mm) on the live preview;
+        a click on it types a new value. The line is drawn beside the model, away from `center` (default: the middle of
+        everything the script made). `also` are other (start, end) pairs with the same length: the clearest one in the
+        view is used."""
+        value = (self._params or {}).get(name)
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            raise ScriptError(f"ctx.dimension needs the name of a number in PARAMS, got {name!r}.")
+        places = [(_pt3(a, "start"), _pt3(b, "end")) for a, b in ((start, end), *also)]
+        self._sizes[name] = (places, None if center is None else _pt3(center, "center"), str(label))
+
+    def dimensions(self, values: Dict[str, Any]) -> list:
+        """The sizes given with dimension(), with the values the run ended with."""
+        from omacad.model.model_dimensions import ModelDimension
+        return [ModelDimension("script", name, label, float(values[name]), None, np.asarray(places, dtype=float),
+                               None if centre is None else np.asarray(centre, dtype=float))
+                for name, (places, centre, label) in self._sizes.items()]
+
+    def toolbar(self, names: Optional[Sequence[str]] = None, at=None) -> None:
+        """The small bar of settings beside the live preview: show only these of the script's QUICK settings now, and
+        put the bar above the point `at` ((x, y, z), e.g. the top of the part being edited)."""
+        self.toolbar_names = None if names is None else [str(n) for n in names]
+        self.toolbar_point = None if at is None else _pt3(at, "at")
 
     # ---- reading the model --------------------------------------------------------------------------------------
     @property
