@@ -206,6 +206,8 @@ class MainWindow(QMainWindow, ToolPromptsMixin, TextPromptsMixin, EmbossPromptMi
         self.ribbon.fillet_clicked.connect(lambda: self.prompt_round_edges("fillet"))
         self.ribbon.chamfer_clicked.connect(lambda: self.prompt_round_edges("chamfer"))
         self.ribbon.parameters_clicked.connect(self.on_change_parameters)
+        self.ribbon.variants_clicked.connect(self.on_variants)
+        self.inspector.variant_chosen.connect(self.switch_variant)
         self.ribbon.revolve_clicked.connect(self.prompt_revolve)
         self.ribbon.emboss_clicked.connect(self.prompt_emboss)
         self.ribbon.box_clicked.connect(self.prompt_box)
@@ -435,6 +437,20 @@ class MainWindow(QMainWindow, ToolPromptsMixin, TextPromptsMixin, EmbossPromptMi
     def on_change_parameters(self):
         from omacad.ui.parameters_dialog import ParametersDialog
         ParametersDialog(self.doc, self).exec()
+        self.viewport.update()
+
+    def on_variants(self):
+        from omacad.ui.variants_dialog import VariantsDialog
+        stem = Path(self.current_path).stem if self.current_path else self.doc.name.removeprefix("Omacad - ")
+        VariantsDialog(self.doc, self, stem).exec()
+        self.viewport.update()
+
+    def switch_variant(self, name: str) -> None:
+        reason = self._busy_reason()
+        problems = [reason] if reason else self.doc.use_variant(name)
+        failed = [f"{f.name}: {f.error}" for f in self.doc.timeline.features if f.error]
+        self.status_label.setText("; ".join(problems) or (f"Variant {name}. {failed[0]}" if failed else f"Variant {name}."))
+        self.inspector.refresh_selection()          # the list goes back when the switch was refused
         self.viewport.update()
 
     def _busy_reason(self):

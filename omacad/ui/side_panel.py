@@ -7,7 +7,7 @@ eliminating intrusive floating windows that block the 3D model.
 
 from PySide6.QtCore import Qt, Signal, QEvent, QTimer
 from PySide6.QtWidgets import (
-    QWidget, QVBoxLayout, QHBoxLayout, QLabel, QScrollArea, QFrame, QFormLayout, QLayout, QSizePolicy,
+    QComboBox, QWidget, QVBoxLayout, QHBoxLayout, QLabel, QScrollArea, QFrame, QFormLayout, QLayout, QSizePolicy,
 )
 from omacad.model.document import Document
 from omacad.ui import theme
@@ -23,6 +23,7 @@ class InspectorPanel(QWidget):
     """Right-hand side panel hosting active tool dialogs and live model/sketch properties."""
 
     tool_changed = Signal()                      # a tool panel was docked or undocked
+    variant_chosen = Signal(str)                 # the design overview's list of variants
     width_fitted = Signal(int)                   # the panel's new width (the ViewCube keeps clear of it)
 
     MIN_WIDTH, MAX_WIDTH, EDGE_GAP = 200, 380, 10
@@ -280,6 +281,17 @@ class InspectorPanel(QWidget):
             label.setToolTip(f"A rough estimate: {print_estimate.ASSUMED}. The slicer knows exactly.")
             form.addRow("Print:", label)
 
+    def _variant_list(self) -> QComboBox:
+        box, now = QComboBox(), self.doc.active_variant()
+        if now is None:
+            box.addItem("Changed")              # the parameters have values of their own
+        box.addItems([v.name for v in self.doc.variants])
+        box.setCurrentText(now or "Changed")
+        box.setToolTip("Switch the model to another variant (Modify > Variants)")
+        # later: switching rebuilds this card, and the list must not be deleted while it is telling
+        box.textActivated.connect(lambda name: name != now and QTimer.singleShot(0, self, lambda: self.variant_chosen.emit(name)))
+        return box
+
     def refresh_selection(self) -> None:
         """An edge or face was selected or let go in the view. An open tool covers the card: nothing to update."""
         if self.current_tool_dlg is None and self.doc.active_sketch is None:
@@ -413,6 +425,8 @@ class InspectorPanel(QWidget):
         form_doc.setContentsMargins(0, 4, 0, 0)
         form_doc.setSpacing(6)
         form_doc.addRow("Document:", QLabel(self.doc.name))
+        if self.doc.variants:
+            form_doc.addRow("Variant:", self._variant_list())
         shown = [b for b in self.doc.bodies.values() if b.visible]
         for label, text in self._solid_rows(shown)[1:]:
             form_doc.addRow(f"{label}:", QLabel(text))

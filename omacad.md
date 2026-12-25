@@ -103,6 +103,14 @@ Kör aldrig tester på den riktiga skärmen (Björns regel, `~/.claude/CLAUDE.md
 
 # Dagbok (senaste först)
 
+## Varianter (0.9.9.80.308, 2026-12-25)
+
+- `model/variants.py`: varje rad har värden för samma parametrar. Vilken variant som är aktiv sparas inte, utan syns på parametrarnas värden (`active_variant`). Annars kunde namnet och modellen säga olika saker.
+- En parameter som varianterna använder kan inte tas bort eller byta namn i Change Parameters; den måste först tas ut ur tabellen.
+- Exporten bygger en kopia av dokumentet per variant (`build_variant`) med full kurvkvalitet. `expr.set_variables` är gemensam för hela programmet, så värdena läggs tillbaka efteråt.
+- Ett steg eller mått som slutar fungera i en variant stoppar just den filen. Fel som redan fanns i modellen räknas inte.
+- Filen får nyckeln `variants` bara när det finns varianter. Save Set/Load Set i Change Parameters finns kvar för att flytta värden mellan projekt.
+
 ## Mått direkt på modellen (0.9.9.80.307, 2026-12-25)
 
 - `model/model_dimensions.py` avgör vilket steg som visas och var måttet ligger. En vald yta jämförs med hålens och extruderingarnas geometri, sista steget först. Annars visas steget som kroppen började med. Senare Move-steg räknas in via `placement_after`.

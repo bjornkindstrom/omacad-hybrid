@@ -1,4 +1,10 @@
-# Hybrid-experiment — 0.9.9.80.307
+# Hybrid-experiment — 0.9.9.80.308
+
+## 0.9.9.80.308 - 2026-12-25
+
+### Added
+- **Modify > Variants**: S, M and L of the same design as a table, one row per variant and one column per parameter that differs. With nothing selected the panel to the right switches between them, in one undo step, and the variants are saved with the project.
+- **Export of all variants at once** as 3MF, STL or STEP, one file each. A variant that cannot be built is named and not written.
 
 ## 0.9.9.80.307 - 2026-12-25
 

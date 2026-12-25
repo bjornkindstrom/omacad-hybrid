@@ -111,6 +111,8 @@ _ALL = [
        signal="joint_clicked"),
     _c("parameters", "Change Parameters", "🧮", "Named values usable in every number field", "Ctrl+P",
        "parameters_clicked"),
+    _c("variants", "Variants", "👕", "S, M and L of the same design: a table with the parameters of each size, and export of all "
+       "of them at once", signal="variants_clicked"),
     _c("delete", "Delete", "🗑️", "Delete the selected bodies", "Del", "delete_clicked"),
     # --- SOLID: INSPECT ------------------------------------------------------------------------------------------
     _c("measure", "Measure", "📏", "Click an edge, line or circle for its size; a second one for distance and angle",
@@ -278,7 +280,7 @@ MENUS: List[Tuple[str, list]] = [
                 None, "pattern_linear", "pattern_circular", "mirror", "pattern_fill", None,
                 "offset_plane", "canvas"]),
     ("Modify", ["press_pull", "select_similar", "select_other", "box_select", None, "fillet", "chamfer", "shell", "surface_texture", "offset_face", None, "combine", "cut_thread", "split_body", "move", "joint", None,
-                "parameters", "delete"]),
+                "parameters", "variants", "delete"]),
     ("Assemble", ["joint"]),
     ("Inspect", ["measure", "section", "print_check", "statistics"]),
     ("Scripts", ["scripts", "new_script_ai", None, "open_scripts_folder"]),

@@ -139,6 +139,7 @@ class Ribbon(QWidget):
     isolate_clicked = Signal()
     build_plate_clicked = Signal()
     model_dimensions_clicked = Signal()
+    variants_clicked = Signal()
     command_search_clicked = Signal()
     repeat_last_clicked = Signal()
     project_clicked = Signal()

@@ -192,6 +192,11 @@ MORE = {
              "translate rotate position align point face copy"),
     "parameters": ("Name values (width = 40) and use them in every number field, also in formulas: width/2, "
                    "radius+2, test1+5*test3. Change a value and every step follows.", "variables formula expression fx"),
+    "variants": ("First name the sizes that differ in Change Parameters and use them in the design. Then add a row for each "
+                 "variant here and type its values. With nothing selected, the panel to the right switches between them. "
+                 "Export writes one 3MF, STL or STEP file for each ticked row; a variant that cannot be built is named and "
+                 "not written. The variants are saved with the project.",
+                 "configuration size small medium large s m l family table batch export all parameter set"),
     "delete": ("Deletes the selected bodies (as a timeline step, so undo brings them back).", "remove"),
     "measure": ("Click edges, lines, circles or faces: size, distance and angle. In 3D, D after two bodies sets the "
                 "distance between them.", "distance angle size inspect"),

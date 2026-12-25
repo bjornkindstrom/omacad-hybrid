@@ -32,6 +32,7 @@ from omacad.model.box_row import BoxRowMixin, box_row_inner_height, box_row_oute
 from omacad.model.script_group import ScriptGroupMixin
 from omacad.model.star_brackets import StarBracketsMixin
 from omacad.model.undo import undoable
+from omacad.model.variants import Variant, VariantsMixin
 
 
 @dataclass
@@ -50,7 +51,7 @@ def default_origin_vis() -> Dict[str, object]:
     return {"all": True, "axes": {"X": True, "Y": True, "Z": True}, "planes": {"XY": False, "XZ": False, "YZ": False}}
 
 
-class Document(BoxRowMixin, StarBracketsMixin, ScriptGroupMixin, SketchReferenceMixin):
+class Document(VariantsMixin, BoxRowMixin, StarBracketsMixin, ScriptGroupMixin, SketchReferenceMixin):
     """The root CAD model document."""
 
     def __init__(self, name: str = "Omacad - Untitled"):
@@ -108,6 +109,7 @@ class Document(BoxRowMixin, StarBracketsMixin, ScriptGroupMixin, SketchReference
 
         # Undo / redo of sketch edits: entries are (sketch_id, snapshot_dict)
         self.parameters: List[Parameter] = []
+        self.variants: List[Variant] = []    # rows of values for some of the parameters (model/variants.py)
         self.step_states: dict = {}
         self.step_breps: dict = {}           # B-rep bodies' shapes before each step (Pattern copies them exactly)
         self.last_message: str = ""  # feedback from the last constraint/dimension operation
@@ -982,6 +984,7 @@ class Document(BoxRowMixin, StarBracketsMixin, ScriptGroupMixin, SketchReference
         self.parameters = [Parameter(q.name.strip(), q.expr.strip(), q.comment) for q in params]
         # a renamed/removed parameter that is still used would leave formulas dangling: report it
         dangling = self.unresolved_formulas()
+        dangling += self.variants_using({q.name for q in old} - {q.name for q in self.parameters})
         if dangling:
             self.parameters = old
             return dangling

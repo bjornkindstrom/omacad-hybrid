@@ -17,6 +17,7 @@ from omacad import applog
 from omacad.model.sketch import Sketch
 from omacad.model.timeline import ProfileRefs
 from omacad.model import quality
+from omacad.model.variants import load as load_variants
 from omacad.io.step_mesh import DECIMALS, clean_for_step, step_str
 from omacad.model.svg_importer import parse_svg_to_sketch_entities
 
@@ -649,6 +650,7 @@ class Exporter:
             "name": doc.name,
             "units": doc.units,
             "parameters": [{"name": q.name, "expr": q.expr, "comment": q.comment} for q in doc.parameters],
+            **({"variants": [v.to_dict() for v in doc.variants]} if doc.variants else {}),
             "timeline": [dict(f.to_dict(), exprs=dict(f.exprs), target_body_ids=getattr(f, "target_body_ids", None)) for f in doc.timeline.features],
             "marker_index": doc.timeline.marker_index,
             "sketches": [s.to_dict() for s in doc.sketches.values()],
@@ -745,6 +747,7 @@ class Exporter:
         doc.name = data.get("name", doc.name)
         doc.units = data.get("units", "mm")
         doc.parameters = [Parameter(q["name"], q["expr"], q.get("comment", "")) for q in data.get("parameters", [])]
+        doc.variants = load_variants(data.get("variants"))
 
         doc.construction_planes = dict(data.get("construction_planes", {}))
         doc.sections = dict(data.get("sections", {}))
