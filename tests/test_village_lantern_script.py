@@ -4,6 +4,8 @@ import json
 from pathlib import Path
 
 import pytest
+import shapely
+import shapely.affinity
 from PySide6.QtWidgets import QApplication
 
 from omacad.scripting.loader import load_module, read_info, resolve_values
@@ -96,3 +98,46 @@ def test_side_windows_are_only_where_the_finished_lantern_has_a_free_gable(arc, 
     assert (without.volume() > shown + 1.0) if there else without.volume() == pytest.approx(shown)
     kept = preview_run(SCRIPT, {**loaded, "cur_side_win": False, **res.adjusted})[1].values
     assert kept["cur_side_win"] is False                 # saved with the house
+
+
+def test_a_house_gets_the_glazing_bars_chosen_for_it_also_in_a_village_with_open_windows():
+    """The village's "Genombrutna (öppna hål)" silently switched off the bars of every house."""
+    base = {**STEP, "active_house": 2, "window_mode": "Genombrutna (öppna hål)"}
+    empty, res = preview_run(SCRIPT, base)
+    values = {**base, **res.adjusted}
+    assert values["cur_mullion"] == "Inget (öppna hål)"
+    volumes = {}
+    for kind in ("Kors (4-rutig)", "Romber (diagonalt)", "Gotiskt Y-spröjs", "Täta småspröjs (6-rutig)"):
+        solid, res = preview_run(SCRIPT, {**values, "cur_mullion": kind}, changed="cur_mullion")
+        volumes[kind] = solid.volume() - empty.volume()
+        assert res.values["cur_mullion"] == kind
+    assert min(volumes.values()) > 1.0 and len({round(v, 2) for v in volumes.values()}) == 4
+
+
+@pytest.mark.parametrize("shape", ["classic", "arched", "pointed", "lancet", "peaked", "tear", "round"])
+@pytest.mark.parametrize("kind", ["cross", "diamond", "gothic_y", "grid6"])
+def test_glazing_bars_are_whole_and_end_inside_the_frame(shape, kind):
+    """The arms of the Y were missing, and the ends of the diagonal bars stuck out of the frame."""
+    script = load_module(SCRIPT)
+    w, h = 3.0, 5.0
+    bars = script._window_mullions(0.0, 0.0, 0.0, w, h, kind=kind, shape=shape)
+    opening = shapely.Polygon(script._window_opening_profile(0.0, 0.0, w, h, shape=shape))
+    seen = shapely.union_all([shapely.Polygon(p) for p in bars.rotate((90, 0, 0)).project().to_polygons()
+                              if shapely.Polygon(p).exterior.is_ccw])
+    seen = shapely.affinity.scale(seen, 1, -1, origin=(0, 0)) if seen.bounds[1] < -1 else seen
+    assert len(bars.decompose()) == 1
+    assert opening.buffer(0.31, join_style=2).covers(seen)
+    panes = [p for p in shapely.get_parts(opening.difference(seen)) if p.area > 0.02]
+    assert len(panes) == {"cross": 4, "diamond": 4, "gothic_y": 3, "grid6": 6}[kind]
+
+
+def test_mixed_glazing_bars_are_shown_as_mixed_and_follow_the_village():
+    """The panel showed the ground floor's kind only, so choosing that kind for the whole house did nothing."""
+    script = load_module(SCRIPT)
+    values = resolve_values(read_info(SCRIPT).params, {})
+    spec = next(s for s in script._village_specs(values) if s["primary_mull"] != s["upper_mull"])
+    shown = {**values, **script._spec_to_cur_params(spec, values["house_depth"])}
+    assert shown["cur_mullion"] == script.MIXED_MULL
+    assert "upper_mull" not in script._cur_params_to_override(shown, spec)
+    kind = script._KEY_TO_CUR_MULL[spec["primary_mull"]]
+    assert script._cur_params_to_override({**shown, "cur_mullion": kind}, spec)["upper_mull"] == spec["primary_mull"]

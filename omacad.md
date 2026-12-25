@@ -103,6 +103,15 @@ Kör aldrig tester på den riktiga skärmen (Björns regel, `~/.claude/CLAUDE.md
 
 # Dagbok (senaste först)
 
+## By-ljuslykta: spröjs som inte syntes — 2026-12-25 (Björn)
+
+- Bara användarskriptet `by_ljuslykta_hus.py` (backup `.bak-sprojs`), ingen appkod.
+- **Orsak**: 1) byns *Genombrutna (öppna hål)* stängde av spröjsen även på hus med eget val, utan att säga det. 2) Y-spröjsens armar hade hörnen längs armen i stället för tvärs över, så bara stolpen blev kvar. 3) Panelen visade bottenvåningens sort även när övervåningen hade en annan, så att välja den gjorde inget.
+- **Lösning**: spröjs avgörs per hus (`primary_mull`/`upper_mull`, `"none"` = öppet). Nya val i *Hus: Spröjs*: *Blandat (byns förslag)* och *Inget (öppna hål)*. Husets val sparas bara när det skiljer sig från byns. I reliefläget säger panelen varför spröjsen inte syns.
+- `_window_mullions(shape=)` klipper spröjsen strax innanför karmen. Förut stack diagonalernas ändar ut utanför den.
+- Breda skyltfönster på bottenvåningen har fortfarande sin egen fasta spröjs.
+- Test: `tests/test_village_lantern_script.py`.
+
 ## Punkter i servettringen med namnspår (0.9.9.80.316, 2026-12-25, Björn)
 
 - `servettring_namnspar.py` (backup `.bak-punkter`): punkter för namn och text, motiv, remsan, ram och spår, lister och kanter samt ringen. De sitter på den monterade ringen, i *Bara ringen* på ringen och i *Bara remsor* på remsan med texten uppåt. Bara i förhandsvisningen, så SCAD-filen berörs inte.
