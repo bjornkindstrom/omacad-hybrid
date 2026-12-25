@@ -103,6 +103,14 @@ Kör aldrig tester på den riktiga skärmen (Björns regel, `~/.claude/CLAUDE.md
 
 # Dagbok (senaste först)
 
+## Punkter på skriptets modell, och sidofönster som inte fanns (0.9.9.80.315, 2026-12-25, Björn)
+
+- `ctx.spot(namn, punkt, parametrar, normal=)` (variant C ur rapport 20261225-101430): en punkt på varje del öppnar just den delens inställningar. `ScriptOverlay.draw_spots` ritar dem, och en punkt vars `normal` pekar bort från kameran visas inte. `ValuePopup` tar nu flera fält och ligger kvar medan man ändrar.
+- **Sidofönstren i by-ljuslyktan**: förhandsvisningen i stegläget skar fönster i varje gavel som råkade vara fri, även när nästa hus skulle täcka den. Nu finns de bara på halvmånens två ändhus, som i den färdiga lyktan, och *Hus: Sidofönster* stänger av dem per hus.
+- Skriptet (backup `.bak-punkter`) har punkter på tak, torn, fönster, burspråk, fasad, dörr och sidofönster. Run ger samma modell som förut (jämfört för hel ring och två halvmånar).
+- **Fälla**: listan i en `QComboBox` är ett eget fönster, så `isAncestorOf` säger nej. `_focus_moved` går därför via `parentWidget`.
+- Test: `tests/test_script_overlay_ui.py`, `tests/test_village_lantern_script.py`.
+
 ## Skriptens inställningar vid modellen (0.9.9.80.314, 2026-12-25, rapport 20261225-101430)
 
 - Björn valde variant A + B av fyra skisser: en rad ovanför förhandsvisningen och mått på modellen. Punkter på delarna (variant C) kan byggas senare ovanpå A.
