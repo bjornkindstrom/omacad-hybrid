@@ -12,6 +12,8 @@ from PySide6.QtWidgets import (
 from omacad.model.document import Document
 from omacad.ui import theme
 from omacad.ui.theme import style
+from omacad.model import print_estimate
+from omacad.model.hover_info import describe_edges, describe_faces
 
 
 class InspectorPanel(QWidget):
@@ -247,6 +249,39 @@ class InspectorPanel(QWidget):
                 form.addRow(f"{label}:", value)
             self.hover_layout.addWidget(self._make_card(f"👆 {title}", form))
 
+    @staticmethod
+    def _rows(rows) -> QFormLayout:
+        form = QFormLayout()
+        form.setContentsMargins(0, 4, 0, 0)
+        form.setSpacing(6)
+        for label, text in rows:
+            form.addRow(f"{label}:", QLabel(text))
+        return form
+
+    @staticmethod
+    def _solid_rows(bodies) -> list:
+        """[("Volume", text), ("Size", text)] of some bodies together; [] when none of them is a solid."""
+        solids = [b.manifold for b in bodies if not b.manifold.is_empty()]
+        if not solids:
+            return []
+        boxes = [s.bounding_box() for s in solids]
+        size = [max(b[i + 3] for b in boxes) - min(b[i] for b in boxes) for i in range(3)]
+        return [("Volume", f"{sum(s.volume() for s in solids):,.1f} mm³".replace(",", " ")),
+                ("Size", " × ".join(f"{v:.1f}" for v in size) + " mm")]
+
+    @staticmethod
+    def _add_print_row(form, solids) -> None:
+        solids = [s for s in solids if not s.is_empty()]
+        if solids:
+            label = QLabel(print_estimate.describe(solids))
+            label.setToolTip(f"A rough estimate: {print_estimate.ASSUMED}. The slicer knows exactly.")
+            form.addRow("Print:", label)
+
+    def refresh_selection(self) -> None:
+        """An edge or face was selected or let go in the view. An open tool covers the card: nothing to update."""
+        if self.current_tool_dlg is None and self.doc.active_sketch is None:
+            self.refresh_info()
+
     def refresh_info(self, selected_entities=None, measure_info=None):
         """Updates the context info based on document, selection, or sketch state."""
         viewport = self.parent() if hasattr(self.parent(), "highlight_sketch_entities") else None
@@ -313,8 +348,22 @@ class InspectorPanel(QWidget):
             self.info_layout.addWidget(self._make_card("🔍 Geometry Check", diag_layout))
             return
 
-        # C. Body selected?
+        # C. Edges, faces or bodies selected?
+        picked = None
+        if viewport is not None and getattr(viewport, "selected_edges", None):
+            picked = describe_edges(viewport.selected_edges)
+        elif viewport is not None and getattr(viewport, "selected_faces", None):
+            picked = describe_faces(self.doc, viewport.selected_faces)
+        if picked:
+            self.info_layout.addWidget(self._make_card(f"👆 {picked[0]}", self._rows(picked[1])))
+            return
+
         selected_bodies = [self.doc.bodies[bid] for bid in self.doc.selected_body_ids if bid in self.doc.bodies]
+        if len(selected_bodies) > 1:
+            form = self._rows(self._solid_rows(selected_bodies))
+            self._add_print_row(form, [b.manifold for b in selected_bodies])
+            self.info_layout.addWidget(self._make_card(f"🧊 {len(selected_bodies)} bodies", form))
+            return
         if selected_bodies:
             body = selected_bodies[0]
             form = QFormLayout()
@@ -343,6 +392,11 @@ class InspectorPanel(QWidget):
                 form.addRow("Area:", lbl_area)
 
                 form.addRow("Size:", QLabel(f"{dx:.1f} × {dy:.1f} × {dz:.1f} mm"))
+                self._add_print_row(form, [body.manifold])
+                colour = self.doc.body_colors.get(body.body_id)
+                if colour:
+                    code = "#" + "".join(f"{round(c * 255):02X}" for c in colour[:3])
+                    form.addRow("Colour:", QLabel(f'<span style="color:{code}">■</span> {code}'))
                 form.addRow("Flat faces:", QLabel(f"{len(body.faces)}"))
                 form.addRow("Edges:", QLabel(f"{len(body.edges)}"))
 
@@ -354,12 +408,14 @@ class InspectorPanel(QWidget):
         form_doc.setContentsMargins(0, 4, 0, 0)
         form_doc.setSpacing(6)
         form_doc.addRow("Document:", QLabel(self.doc.name))
-        form_doc.addRow("Bodies:", QLabel(f"{len(self.doc.bodies)}"))
-        form_doc.addRow("Sketches:", QLabel(f"{len(self.doc.sketches)}"))
-        form_doc.addRow("Features:", QLabel(f"{len(self.doc.timeline.features)}"))
-        form_doc.addRow("Offset planes:", QLabel(f"{len(self.doc.construction_planes)}"))
-        if hasattr(self.doc, "canvases"):
-            form_doc.addRow("Canvases:", QLabel(f"{len(self.doc.canvases)}"))
+        shown = [b for b in self.doc.bodies.values() if b.visible]
+        for label, text in self._solid_rows(shown)[1:]:
+            form_doc.addRow(f"{label}:", QLabel(text))
+        self._add_print_row(form_doc, [b.manifold for b in shown])
+        for label, items in (("Bodies", self.doc.bodies), ("Sketches", self.doc.sketches), ("Steps", self.doc.timeline.features),
+                             ("Offset planes", self.doc.construction_planes), ("Canvases", self.doc.canvases)):
+            if len(items):                      # what the design does not have is no news
+                form_doc.addRow(f"{label}:", QLabel(f"{len(items)}"))
         self.info_layout.addWidget(self._make_card("📋 Design overview", form_doc))
 
         # Quick tips

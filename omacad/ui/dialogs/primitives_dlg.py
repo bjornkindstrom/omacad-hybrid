@@ -3,7 +3,7 @@
 from PySide6.QtWidgets import QFormLayout, QComboBox, QPushButton, QHBoxLayout, QLabel, QSpinBox, QCheckBox
 from PySide6.QtCore import Qt, Signal
 from omacad.ui.expr_spin import ExprDoubleSpinBox
-from omacad.ui.dialogs.base import BaseFeatureDialog
+from omacad.ui.dialogs.base import BaseFeatureDialog, show_layout_row
 
 
 def _add_taper(dialog, form):
@@ -102,7 +102,7 @@ class BoxDialog(FacePlacementMixin, SmartParamsMixin, BaseFeatureDialog):
         self.plane_u = None
         self.plane_v = None
 
-        form = QFormLayout()
+        form = self.form = QFormLayout()
 
         self.spn_length = ExprDoubleSpinBox()
         self.spn_length.setRange(0.1, 10000.0)
@@ -152,6 +152,7 @@ class BoxDialog(FacePlacementMixin, SmartParamsMixin, BaseFeatureDialog):
         face_row.addWidget(self.lbl_face, 1)
         self.face_row_widget = face_row
         form.addRow("Target Face:", face_row)
+        self.face_row = face_row
 
         # Smart Box options: Shell wall, Outer round, Inner round
         self.spn_wall = ExprDoubleSpinBox()
@@ -196,6 +197,7 @@ class BoxDialog(FacePlacementMixin, SmartParamsMixin, BaseFeatureDialog):
         inner_row.addWidget(self.spn_inner_round, 1)
         inner_row.addWidget(self.cmb_inner_kind)
         form.addRow("Inner Edge:", inner_row)
+        self.inner_row = inner_row
 
         self.pair_form_rows(form, [      # two fields per row to save vertical space
             (self.spn_length, self.spn_width),
@@ -220,6 +222,7 @@ class BoxDialog(FacePlacementMixin, SmartParamsMixin, BaseFeatureDialog):
         has_wall = self.spn_wall.value() > 1e-4
         self.spn_inner_round.setEnabled(has_wall)
         self.cmb_inner_kind.setEnabled(has_wall)
+        show_layout_row(self.form, self.inner_row, has_wall)          # a solid one has no inside
 
     def _on_placement_changed(self):
         self._update_face_row_visibility()
@@ -229,8 +232,7 @@ class BoxDialog(FacePlacementMixin, SmartParamsMixin, BaseFeatureDialog):
 
     def _update_face_row_visibility(self):
         is_on_face = self.cmb_placement.currentData() == "on_face"
-        self.btn_face.setVisible(is_on_face)
-        self.lbl_face.setVisible(is_on_face)
+        show_layout_row(self.form, self.face_row, is_on_face)
 
     def get_expressions(self) -> dict:
         out = {
@@ -321,6 +323,7 @@ class CylinderDialog(FacePlacementMixin, SmartParamsMixin, BaseFeatureDialog):
         face_row.addWidget(self.lbl_face, 1)
         self.face_row_widget = face_row
         form.addRow("Target Face:", face_row)
+        self.face_row = face_row
 
         # Smart Cylinder options: Shell wall, Outer round, Inner round
         self.spn_wall = ExprDoubleSpinBox()
@@ -365,6 +368,7 @@ class CylinderDialog(FacePlacementMixin, SmartParamsMixin, BaseFeatureDialog):
         inner_row.addWidget(self.spn_inner_round, 1)
         inner_row.addWidget(self.cmb_inner_kind)
         form.addRow("Inner Edge:", inner_row)
+        self.inner_row = inner_row
 
         if type(self) is CylinderDialog:
             self.pair_form_rows(form, [
@@ -389,6 +393,7 @@ class CylinderDialog(FacePlacementMixin, SmartParamsMixin, BaseFeatureDialog):
         has_wall = self.spn_wall.value() > 1e-4
         self.spn_inner_round.setEnabled(has_wall)
         self.cmb_inner_kind.setEnabled(has_wall)
+        show_layout_row(self.form, self.inner_row, has_wall)          # a solid one has no inside
 
     def _on_placement_changed(self):
         self._update_face_row_visibility()
@@ -398,8 +403,7 @@ class CylinderDialog(FacePlacementMixin, SmartParamsMixin, BaseFeatureDialog):
 
     def _update_face_row_visibility(self):
         is_on_face = self.cmb_placement.currentData() == "on_face"
-        self.btn_face.setVisible(is_on_face)
-        self.lbl_face.setVisible(is_on_face)
+        show_layout_row(self.form, self.face_row, is_on_face)
 
     def get_expressions(self) -> dict:
         out = {
@@ -532,7 +536,7 @@ class SphereDialog(FacePlacementMixin, BaseFeatureDialog):
         self.plane_u = None
         self.plane_v = None
 
-        form = QFormLayout()
+        form = self.form = QFormLayout()
 
         self.spn_radius = ExprDoubleSpinBox()
         self.spn_radius.setRange(0.1, 10000.0)
@@ -562,6 +566,7 @@ class SphereDialog(FacePlacementMixin, BaseFeatureDialog):
         face_row.addWidget(self.btn_face)
         face_row.addWidget(self.lbl_face, 1)
         form.addRow("Target Face:", face_row)
+        self.face_row = face_row
 
         self.spn_wall = ExprDoubleSpinBox()
         self.spn_wall.setRange(0.0, 5000.0)
@@ -587,8 +592,7 @@ class SphereDialog(FacePlacementMixin, BaseFeatureDialog):
 
     def _update_face_row_visibility(self):
         is_on_face = self.cmb_placement.currentData() == "on_face"
-        self.btn_face.setVisible(is_on_face)
-        self.lbl_face.setVisible(is_on_face)
+        show_layout_row(self.form, self.face_row, is_on_face)
 
     def accept(self):
         from omacad.model.features.primitives import SphereFeature

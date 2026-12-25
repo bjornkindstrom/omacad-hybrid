@@ -1,4 +1,14 @@
-# Hybrid-experiment — 0.9.9.80.304
+# Hybrid-experiment — 0.9.9.80.305
+
+## 0.9.9.80.305 - 2026-12-25
+
+### Changed
+- **Panels show only the fields that apply**: Split Body, Make a Lid, Joint, thread, Box and Cylinder hide what the current choice does not use.
+- **Browser**: a step shows its main size in fainter text after the name, and an object's only body is called just "Body".
+- **Inspector**: measures of the selected edges and faces, several bodies together, a body's colour, and a rough weight and filament length (PLA, 15 % infill). The design overview leaves out what the design does not have.
+
+### Fixed
+- The green ✓ in the view no longer has a square background.
 
 ## 0.9.9.80.304 - 2026-12-24
 

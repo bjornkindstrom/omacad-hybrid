@@ -220,6 +220,8 @@ class BrowserTree(QWidget):
 
     def preferred_width(self, available_width):
         """Fit visible rows while keeping usable space for the model on small windows."""
+        from omacad.ui.history_delegate import HINT_GAP
+        from omacad.ui.object_browser import HINT_ROLE
         content = 200
         metrics = self.tree.fontMetrics()
         for item, _ in self._walk():
@@ -231,7 +233,8 @@ class BrowserTree(QWidget):
                 visible = visible and parent.isExpanded()
                 parent = parent.parent()
             if visible:
-                content = max(content, metrics.horizontalAdvance(item.text(0)) +
+                hint = min(120, metrics.horizontalAdvance(item.data(0, HINT_ROLE) or ""))      # a longer one is elided
+                content = max(content, metrics.horizontalAdvance(item.text(0)) + (hint + HINT_GAP if hint else 0) +
                               (depth + 1) * self.tree.indentation() + 48)
         content = max(content, self._editor_width)
         cap = max(160, min(int(available_width * 0.48), available_width - 220))

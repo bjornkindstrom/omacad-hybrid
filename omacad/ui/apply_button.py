@@ -1,6 +1,7 @@
 """A green check button floating in the viewport that applies the open tool panel or sketch selection (Björn #160)."""
 import numpy as np
-from PySide6.QtCore import Qt, QTimer
+from PySide6.QtCore import QPointF, Qt, QTimer
+from PySide6.QtGui import QColor, QPainter, QPen
 from PySide6.QtWidgets import QToolButton, QWidget, QHBoxLayout, QLabel
 from omacad.ui.expr_spin import ExprDoubleSpinBox
 
@@ -25,20 +26,27 @@ class _ApplyValue(ExprDoubleSpinBox):
             return
         super().keyPressEvent(event)
 
-BUTTON_STYLE = (
-    "QToolButton { background: #2E9F4F; color: white; border: 2px solid #BFF0CC; "
-    "border-radius: 18px; font-size: 20px; font-weight: bold; }"
-    "QToolButton:hover { background: #3CC264; }"
-)
+class _CheckButton(QToolButton):
+    """The round ✓. Drawn here: the style sheet filled the corners outside the circle over the 3D view."""
+
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setBrush(QColor("#3CC264" if self.underMouse() else "#2E9F4F"))
+        painter.setPen(QPen(QColor("#BFF0CC"), 2))
+        painter.drawEllipse(self.rect().adjusted(1, 1, -2, -2))
+        painter.setPen(QPen(QColor("white"), 3, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
+        w, h = self.width(), self.height()
+        painter.drawPolyline([QPointF(w * 0.30, h * 0.52), QPointF(w * 0.44, h * 0.66), QPointF(w * 0.70, h * 0.36)])
 
 
 def _make_button(viewport) -> QToolButton:
-    btn = QToolButton(viewport)
+    btn = _CheckButton(viewport)
     btn.setText("✓")
     btn.setToolTip("Apply (Enter)")
     btn.setCursor(Qt.CursorShape.PointingHandCursor)
     btn.setFixedSize(36, 36)
-    btn.setStyleSheet(BUTTON_STYLE)
+    btn.setStyleSheet("QToolButton { background: transparent; border: none; }")
     btn.hide()
     return btn
 

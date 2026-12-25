@@ -1,5 +1,7 @@
 # Omacad Hybrid — Python/Qt + Rust i viewporten
 
+**Lugnare paneler** (0.9.9.80.305): verktygen visar bara fält som gäller, trädet visar stegens mått, och högerpanelen visar mått på det valda samt ungefärlig vikt och filamentåtgång.
+
 **Dela stora modeller** (0.9.9.80.304): *Split Body* kan sätta tappar på ena halvan, lösa tappar eller en laxstjärt i snittet, så att delarna passar ihop efter utskriften.
 
 **Ramval och ångra-historik** (0.9.9.80.303): `Ctrl`+drag (eller `B`) väljer många kanter, ytor, hål eller kroppar med en ruta, och `Ctrl+H` listar alla steg så att ett klick går direkt dit.

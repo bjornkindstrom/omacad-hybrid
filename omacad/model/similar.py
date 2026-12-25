@@ -19,7 +19,7 @@ def pieces_only(edges) -> list:
 
 
 # ---- Edges ----------------------------------------------------------------------------------------------------------
-def _length(edge) -> float:
+def edge_length(edge) -> float:
     pts = np.asarray(edge.polyline(), dtype=np.float64)
     return float(np.linalg.norm(np.diff(pts, axis=0), axis=1).sum())
 
@@ -31,7 +31,7 @@ def _edge_same_size(a, b) -> bool:
         return _close(a.radius, b.radius) and _close(a.sweep, b.sweep)
     if a.kind == "line" and not _close(float(a.n1 @ a.n2), float(b.n1 @ b.n2)):       # another corner angle
         return False
-    return _close(_length(a), _length(b))
+    return _close(edge_length(a), edge_length(b))
 
 
 def _direction(edge):

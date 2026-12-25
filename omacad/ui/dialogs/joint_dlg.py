@@ -11,7 +11,7 @@ from PySide6.QtWidgets import (
 )
 from omacad.model.document import Document
 from omacad.ui.expr_spin import ExprDoubleSpinBox
-from omacad.ui.dialogs.base import BaseFeatureDialog
+from omacad.ui.dialogs.base import BaseFeatureDialog, show_fields
 
 
 class JointDialog(BaseFeatureDialog):
@@ -117,6 +117,8 @@ class JointDialog(BaseFeatureDialog):
         limits_widget = QWidget()
         limits_widget.setLayout(limits_bar)
         form.addRow("", limits_widget)
+        self.form, self.limit_fields = form, (self.spn_min, self.spn_max, limits_widget)
+        show_fields(form, self.limit_fields, True)          # they learn their labels before docking
 
         # Current articulation value
         self.spn_val = ExprDoubleSpinBox()
@@ -162,6 +164,7 @@ class JointDialog(BaseFeatureDialog):
         self.spn_max.setEnabled(enabled)
         self.btn_set_min.setEnabled(enabled)
         self.btn_set_max.setEnabled(enabled)
+        show_fields(self.form, self.limit_fields, enabled)
         self.changed.emit()
 
     def _on_type_changed(self):

@@ -51,3 +51,41 @@ def describe_edge(edge) -> Optional[Info]:
     if kind == "curve":
         return "Curved edge", [("Length", _mm(edge.length))]
     return None
+
+
+def describe_edges(edges) -> Optional[Info]:
+    """Selected solid edges: the measures of one, or how many and their length together."""
+    if len(edges) == 1:
+        return describe_edge(edges[0])
+    from omacad.model.similar import edge_length
+    return f"{len(edges)} edges", [("Total length", _mm(sum(edge_length(e) for e in edges)))]
+
+
+def _area(face) -> float:
+    if hasattr(face, "normal"):
+        return float(face.area)
+    t = np.asarray(face, dtype=float).reshape(-1, 3, 3)
+    return float(np.linalg.norm(np.cross(t[:, 1] - t[:, 0], t[:, 2] - t[:, 0]), axis=1).sum() / 2.0)
+
+
+def _mm2(v: float) -> str:
+    return f"{v:,.1f} mm²".replace(",", " ")
+
+
+def describe_faces(doc, faces) -> Optional[Info]:
+    """Selected faces as in the view, (body id, flat face or triangles): the measures of one, or their area together."""
+    if len(faces) > 1:
+        return f"{len(faces)} faces", [("Total area", _mm2(sum(_area(f) for _, f in faces)))]
+    body_id, face = faces[0]
+    if hasattr(face, "normal"):
+        rows = [("Area", _mm2(_area(face)))]
+        if abs(float(face.normal[2])) > 0.9999:
+            rows.append(("Height (Z)", _mm(float(face.origin[2]))))
+        return "Flat face", rows
+    body = doc.bodies.get(body_id)
+    from omacad.model.similar import curved_measure
+    measure = curved_measure(body, np.asarray(face).reshape(-1, 3, 3)) if body is not None else ("area", 0.0)
+    if measure[0] == "round":
+        _, radius, length, inside = measure
+        return "Hole" if inside else "Round face", [("Diameter", _mm(2 * radius)), ("Length", _mm(length))]
+    return "Curved face", [("Area", _mm2(_area(face)))]

@@ -21,15 +21,15 @@ def choose(dlg, kind):
 def test_the_panel_previews_and_makes_the_joint(window):
     dlg, body_id = open_panel(window)
     vp = window.viewport
-    assert dlg.joint is None and not vp.display_override and not dlg.spin_pin_count.isEnabled()
+    assert dlg.joint is None and not vp.display_override and not dlg.spin_pin_count.isVisible()
     choose(dlg, "pins")
     dlg.spin_pin_diameter.setValue(4)
     dlg.spin_joint_depth.setValue(4)
     assert "2 pins Ø4 mm" in dlg.lbl_status.text() and dlg.btn_ok.isEnabled()
     assert set(vp.display_override) == {body_id}
-    assert dlg.spin_pin_count.isEnabled() and not dlg.spin_joint_width.isEnabled()
+    assert dlg.spin_pin_count.isVisible() and not dlg.spin_joint_width.isVisible()
     choose(dlg, "loose")
-    assert "loose" in dlg.lbl_status.text() and not dlg.cmb_joint_on.isEnabled()
+    assert "loose" in dlg.lbl_status.text() and not dlg.cmb_joint_on.isVisible()
     dlg.accept()
     assert not vp.display_override and len(window.doc.bodies) == 3
     dlg = SplitBodyDialog(window.doc, window)

@@ -3,7 +3,7 @@ from PySide6.QtCore import Signal
 import numpy as np
 from PySide6.QtWidgets import (QFormLayout, QComboBox, QDoubleSpinBox, QLabel, QCheckBox, QSpinBox,
                                QPushButton, QHBoxLayout, QWidget)
-from omacad.ui.dialogs.base import BaseFeatureDialog
+from omacad.ui.dialogs.base import BaseFeatureDialog, show_fields
 from omacad.model.features.lid import LidFeature
 
 
@@ -78,6 +78,7 @@ class LidDialog(BaseFeatureDialog):
         lay.addWidget(self.btn_place, 1)
         lay.addWidget(self.btn_clear)
         form.addRow(row)
+        self.place_row, self.form = row, form
         self.lbl_points = QLabel()
         self.lbl_points.setWordWrap(True)
         form.addRow(self.lbl_points)
@@ -101,11 +102,16 @@ class LidDialog(BaseFeatureDialog):
         self.body.currentIndexChanged.connect(self.changed)
         self.direction.currentIndexChanged.connect(self.changed)
         self.edge_kind.currentIndexChanged.connect(self.changed)
-        self.edge_kind.currentIndexChanged.connect(lambda: self.fields["edge_size"].setEnabled(self.edge_kind.currentData() != "none"))
-        self.fields["edge_size"].setEnabled(False)
+        self.edge_kind.currentIndexChanged.connect(self._edge_fields)
+        self._edge_fields()
         self.grip.currentIndexChanged.connect(self.changed)
         self.grip.currentIndexChanged.connect(self._grip_fields)
         self._grip_fields()
+
+    def _edge_fields(self):
+        on = self.edge_kind.currentData() != "none"
+        self.fields["edge_size"].setEnabled(on)
+        show_fields(self.form, [self.fields["edge_size"]], on)
 
     def _grip_fields(self):
         grip = self.grip.currentData()
@@ -120,7 +126,10 @@ class LidDialog(BaseFeatureDialog):
         self.btn_clear.setEnabled(placeable and bool(self.grip_points))
         if not placeable and self.btn_place.isChecked():
             self.btn_place.setChecked(False)
-        self.lbl_points.setVisible(placeable)
+        # only what the chosen grip uses
+        show_fields(self.form, [self.fields["grip_size"], self.fields["grip_height"]], on)
+        show_fields(self.form, [self.groove], grip in ("barbs", "bead"))
+        show_fields(self.form, [self.fields["grip_length"], self.grip_count, self.place_row, self.lbl_points], placeable)
         self.lbl_points.setText(f"{len(self.grip_points)} grip(s) placed by hand; shown in red in the preview."
                                 if self.grip_points else "Grips are shown in red in the preview.")
 

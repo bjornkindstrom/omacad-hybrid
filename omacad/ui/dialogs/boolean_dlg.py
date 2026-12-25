@@ -5,7 +5,7 @@ import numpy as np
 from PySide6.QtCore import Signal
 from PySide6.QtWidgets import QFormLayout, QComboBox, QLabel, QGroupBox, QCheckBox, QDoubleSpinBox, QSpinBox
 from omacad.model.document import Document
-from omacad.ui.dialogs.base import BaseFeatureDialog
+from omacad.ui.dialogs.base import BaseFeatureDialog, show_fields
 from omacad.ui.theme import style
 
 
@@ -182,7 +182,7 @@ class SplitBodyDialog(BaseFeatureDialog):
 
         # Lip joint group (#241)
         self.grp_lip = QGroupBox("Lip joint (lid / two-part print)")
-        lip_form = QFormLayout(self.grp_lip)
+        lip_form = self.lip_form = QFormLayout(self.grp_lip)
         self.chk_lip = QCheckBox("Add lip")
         self.chk_lip.setChecked(bool(cfg.get("split_lip_enabled", False)) and step is None and not self.joint_values())
         lip_form.addRow(self.chk_lip)
@@ -229,7 +229,7 @@ class SplitBodyDialog(BaseFeatureDialog):
         self.main_layout.addWidget(self.grp_lip)
         self.grp_lip.setVisible(step is None)       # a lip has its own steps in the timeline
 
-        self._sync_lip_enabled()
+        self._sync_lip_fields()
         self.add_buttons()
 
         self.cmb_target.currentIndexChanged.connect(self._update_status)
@@ -243,14 +243,12 @@ class SplitBodyDialog(BaseFeatureDialog):
         self.chk_lip_snap.toggled.connect(lambda _: self.changed.emit())
         self._update_status()
 
-    def _sync_lip_enabled(self):
-        on = self.chk_lip.isChecked()
-        for w in (self.cmb_lip_style, self.spin_lip_height, self.spin_lip_width,
-                  self.spin_lip_clearance, self.cmb_lip_on, self.chk_lip_snap):
-            w.setEnabled(on)
+    def _sync_lip_fields(self):
+        show_fields(self.lip_form, (self.cmb_lip_style, self.spin_lip_height, self.spin_lip_width, self.spin_lip_clearance,
+                                    self.cmb_lip_on, self.chk_lip_snap), self.chk_lip.isChecked())
 
     def _on_lip_toggled(self, checked: bool):
-        self._sync_lip_enabled()
+        self._sync_lip_fields()
         if checked and self.joint_values():
             self.cmb_joint.setCurrentIndex(0)       # one kind of joint at a time
         self.changed.emit()
@@ -259,7 +257,7 @@ class SplitBodyDialog(BaseFeatureDialog):
         from omacad.model.split_joint import DEFAULTS
         values = {**DEFAULTS, **(saved or {})}
         self.grp_joint = QGroupBox("Pins or dovetail")
-        form = QFormLayout(self.grp_joint)
+        form = self.joint_form = QFormLayout(self.grp_joint)
         self.cmb_joint = QComboBox()
         for text, key in (("None", ""), ("Pins on one half", "pins"), ("Loose pins", "loose"), ("Dovetail", "dovetail")):
             self.cmb_joint.addItem(text, key)
@@ -301,7 +299,7 @@ class SplitBodyDialog(BaseFeatureDialog):
         self.main_layout.addWidget(self.grp_joint)
         if self._joint_on:
             self.cmb_joint_on.setCurrentIndex(int((self._joint_on == "front") == self._front_is_above()))
-        self._sync_joint_enabled()
+        self._sync_joint_fields()
         self.cmb_joint.currentIndexChanged.connect(self._on_joint_changed)
         self.chk_joint_turn.toggled.connect(lambda _: self._update_status())
         self.cmb_joint_on.currentIndexChanged.connect(lambda _: self._update_status())
@@ -314,18 +312,17 @@ class SplitBodyDialog(BaseFeatureDialog):
         """The half chosen as below/above the plane: "front" is the side its normal points to."""
         return "front" if (combo.currentIndex() == 1) == self._front_is_above() else "back"
 
-    def _sync_joint_enabled(self) -> None:
+    def _sync_joint_fields(self) -> None:
+        """Only the fields the chosen joint uses."""
         kind = self.cmb_joint.currentData()
-        for w in (self.spin_pin_diameter, self.spin_pin_count):
-            w.setEnabled(kind in ("pins", "loose"))
-        for w in (self.spin_joint_width, self.chk_joint_turn):
-            w.setEnabled(kind == "dovetail")
-        for w in (self.spin_joint_depth, self.spin_joint_clearance):
-            w.setEnabled(bool(kind))
-        self.cmb_joint_on.setEnabled(kind in ("pins", "dovetail"))
+        for fields, kinds in (((self.spin_pin_diameter, self.spin_pin_count), ("pins", "loose")),
+                              ((self.spin_joint_depth, self.spin_joint_clearance), ("pins", "loose", "dovetail")),
+                              ((self.spin_joint_width, self.chk_joint_turn), ("dovetail",)),
+                              ((self.cmb_joint_on,), ("pins", "dovetail"))):
+            show_fields(self.joint_form, fields, kind in kinds)
 
     def _on_joint_changed(self, _index: int) -> None:
-        self._sync_joint_enabled()
+        self._sync_joint_fields()
         if self.joint_values():
             self.chk_lip.setChecked(False)
         self._update_status()

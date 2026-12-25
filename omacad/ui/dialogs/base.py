@@ -170,6 +170,27 @@ def auto_pair_rows(dlg) -> None:
         if form.rowWrapPolicy() != QFormLayout.RowWrapPolicy.WrapAllRows and not _rows_fit_beside_labels(form):
             form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapAllRows)       # labels above: nothing squeezed
 
+def show_fields(form, fields, shown: bool) -> None:
+    """Show or hide fields of a form with their labels. Not setRowVisible: docking moves a field into a slider or
+    pair box, which follows the field. The form then no longer knows the label, so each field remembers its own: call
+    this once before the dialog is docked."""
+    for field in fields:
+        label = getattr(field, "_form_label", None) or form.labelForField(field)
+        if label is not None:
+            field._form_label = label
+            label.setVisible(shown)
+        field.setVisible(shown)
+
+
+def show_layout_row(form, row, shown: bool) -> None:
+    """Show or hide a form row that is a layout of several fields, with its label and the space it takes."""
+    form.setRowVisible(row, shown)
+    for i in range(row.count()):
+        widget = row.itemAt(i).widget()
+        if widget is not None:
+            getattr(widget, "field", widget).setVisible(shown)      # a slider box follows its field
+
+
 class BaseFeatureDialog(QDialog):
     """Base modal dialog with Fusion 360 styling, docked in the right side panel."""
 

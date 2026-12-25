@@ -3,9 +3,12 @@
 The editor starts after the row's label ("Height: "), so the name of the value stays in sight while it is typed,
 and it suggests parameter names and shows what a formula evaluates to (ExprLineEdit)."""
 from PySide6.QtCore import Qt, QTimer, QEvent, QSize
-from PySide6.QtWidgets import QComboBox, QLineEdit, QStyledItemDelegate
+from PySide6.QtWidgets import QComboBox, QLineEdit, QStyle, QStyledItemDelegate, QStyleOptionViewItem
 from omacad.model import expr
 from omacad.ui.expr_spin import ExprLineEdit
+
+
+HINT_GAP = 14          # px between a step's name and its size
 
 
 def label_prefix(text: str) -> str:
@@ -44,6 +47,28 @@ class HistoryDelegate(QStyledItemDelegate):
         if data and data[0] == 'object' and not option.icon.isNull():
             from omacad.ui.body_thumbnails import SIZE
             option.decorationSize = QSize(SIZE, SIZE)
+
+    def paint(self, painter, option, index):
+        """The row, then its hint in fainter text after the name, as much of it as there is room for."""
+        super().paint(painter, option, index)
+        from omacad.ui.object_browser import HINT_ROLE
+        hint = index.data(HINT_ROLE)
+        if not hint:
+            return
+        row = QStyleOptionViewItem(option)
+        self.initStyleOption(row, index)
+        rect = row.widget.style().subElementRect(QStyle.SubElement.SE_ItemViewItemText, row, row.widget)
+        rect.setLeft(rect.left() + row.fontMetrics.horizontalAdvance(row.text) + HINT_GAP)
+        if rect.width() < 40:
+            return
+        colour = row.widget.palette().color(row.widget.foregroundRole())
+        colour.setAlpha(130)
+        painter.save()
+        painter.setPen(colour)
+        painter.setFont(row.font)
+        painter.drawText(rect, Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft,
+                         row.fontMetrics.elidedText(hint, Qt.TextElideMode.ElideRight, rect.width()))
+        painter.restore()
 
     def clear_preview(self):
         self.preview_timer.stop()

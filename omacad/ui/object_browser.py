@@ -10,6 +10,7 @@ from omacad.model.feature_parameters import parameter_unit, parameter_label
 
 ROLE = Qt.ItemDataRole.UserRole
 FEATURE_ROLE = ROLE + 1
+HINT_ROLE = ROLE + 2          # faint text after the name (a step's main size); not part of the name when renaming
 
 
 # Studio icons tell apart steps that share one emoji in the other icon sets (a chamfer is not a fillet)
@@ -276,12 +277,20 @@ def _italic(item):
     item.setFont(0, font)
 
 
+def _step_hint(feat) -> str:
+    """The step's main size, as its tooltip in the timeline says it: "60 × 30 × 40 mm"."""
+    lines = FeatureNodeWidget._describe(feat).split('\n')
+    return lines[1].replace(' x ', ' × ') if len(lines) > 1 else ''
+
+
 AUTO_BODY_NAME = re.compile(r'[A-Z][a-z]+( [A-Za-z]+)? \d+')     # "Extrude 1", "Revolve 2": named by its step, not by the user
 
 
 def _body_label(body, object_name, count, number):
     """A body named after the step that made it ("Extrude 1") reads "Body of <object>", so it follows the object's name
     (Body 2 -> "Body of Body 2", Bänk -> "Body of Bänk"); a name the user gave the body stays."""
+    if body.name == object_name and count == 1:
+        return 'Body'                                # the object above says the name already
     if body.name == object_name or not AUTO_BODY_NAME.fullmatch(body.name):
         return body.name
     return f'Body of {object_name}' + (f' {number}' if count > 1 else '')
@@ -322,6 +331,7 @@ def _add_object(browser, group, oid, features, excluded):
             node = QTreeWidgetItem(parent, [icon + ' ' + feat.name, ''])
         node.setData(0, ROLE, ('feature', fid))
         node.setData(0, FEATURE_ROLE, fid)
+        node.setData(0, HINT_ROLE, _step_hint(feat))
         if feat.feature_type == 'branch':
             _italic(node)
         if feat.feature_type == 'sketch':

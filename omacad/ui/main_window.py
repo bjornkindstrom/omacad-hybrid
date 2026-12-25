@@ -140,6 +140,8 @@ class MainWindow(QMainWindow, ToolPromptsMixin, TextPromptsMixin, EmbossPromptMi
             lambda: self.inspector.refresh_info(self.viewport.selected_entities) if self.doc.active_sketch is not None else None
         )
         self.viewport.hover_info_changed.connect(self.inspector.show_hover)
+        self.viewport.edges_selection_changed.connect(self.inspector.refresh_selection)
+        self.viewport.face_selection_changed.connect(self.inspector.refresh_selection)
         self._init_undo_listener = True   # registered once the Edit menu exists (see _build_menus)
 
         # SOLID / SKETCH: a small bar in the view, directly above the Browser (it belongs to the big box, not the ribbon)

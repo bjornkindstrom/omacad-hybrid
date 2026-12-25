@@ -103,6 +103,13 @@ Kör aldrig tester på den riktiga skärmen (Björns regel, `~/.claude/CLAUDE.md
 
 # Dagbok (senaste först)
 
+## Lugnare paneler (0.9.9.80.305, 2026-12-25)
+
+- `dialogs.base.show_fields(form, fält, visa)` döljer fält med etikett. Dockningen flyttar fälten till reglage- och parrutor, och sedan hittar formuläret inte etiketten. Därför måste funktionen anropas en gång i dialogens `__init__`; fältet minns då sin etikett.
+- Trädet: stegets mått ligger i `HINT_ROLE` och ritas av `HistoryDelegate.paint`. Radens text är fortfarande bara namnet, så att namnbyte fungerar. Texten kommer från tidslinjens tips (`FeatureNodeWidget._describe`).
+- `model/print_estimate.py`: skal 0,85 mm + 15 % fyllning, PLA. En grov uppskattning, inte jämförd med slicern.
+- ✓-knappen ritas i `paintEvent`: stilmallen fyllde hörnen utanför cirkeln ovanpå 3D-vyn.
+
 ## Split Body med tappar och laxstjärt (0.9.9.80.304, 2026-12-24)
 
 - `model/split_joint.py`: `plan` väljer platserna en gång, ur hela kroppen, och `halves` skär med dem. Planen sparas i `SplitBodyFeature.joint`, eftersom halvorna har var sin kopia av historiken och annars kunde få tapparna på olika ställen.

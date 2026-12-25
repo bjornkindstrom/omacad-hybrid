@@ -10,7 +10,7 @@ from PySide6.QtWidgets import (
 from PySide6.QtCore import Qt, Signal
 from omacad.model.document import Document
 from omacad.ui.expr_spin import ExprDoubleSpinBox
-from omacad.ui.dialogs.base import BaseFeatureDialog
+from omacad.ui.dialogs.base import BaseFeatureDialog, show_fields
 
 
 # Standard 3D-printing friendly thread presets: (Name, Dia, Pitch)
@@ -553,7 +553,7 @@ class CutThreadDialog(BaseFeatureDialog):
 
         self.chk_chamfer = QCheckBox("Lead-in chamfer (hole & screw)")
         self.chk_chamfer.setChecked(True)
-        self.chk_chamfer.toggled.connect(lambda on: (self.spn_chamfer.setEnabled(on), self.changed.emit()))
+        self.chk_chamfer.toggled.connect(lambda on: (show_fields(form_t, [self.spn_chamfer], on), self.changed.emit()))
         form_t.addRow(self.chk_chamfer)
 
         self.spn_chamfer = ExprDoubleSpinBox()
@@ -563,6 +563,7 @@ class CutThreadDialog(BaseFeatureDialog):
         self.spn_chamfer.setSuffix(" mm")
         self.spn_chamfer.valueChanged.connect(lambda _: self.changed.emit())
         form_t.addRow("Chamfer size:", self.spn_chamfer)
+        show_fields(form_t, [self.spn_chamfer], self.chk_chamfer.isChecked())
 
         self.chk_keep_screw = QCheckBox("Keep screw body")
         self.chk_keep_screw.setChecked(True)
