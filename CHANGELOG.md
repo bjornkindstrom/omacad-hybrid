@@ -1,4 +1,9 @@
-# Hybrid-experiment — 0.9.9.80.320
+# Hybrid-experiment — 0.9.9.80.322
+
+## 0.9.9.80.322 - 2026-12-25
+
+### Fixed
+- Fillet and Chamfer on an outside edge beside a curved wall (a flat cut into a round hole, an arc or a spline) follow the wall itself. The wall was taken as flat, so thin shards of the old corner stuck out beside the rounding.
 
 ## 0.9.9.80.320 - 2026-12-25
 

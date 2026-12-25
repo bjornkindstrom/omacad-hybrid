@@ -61,6 +61,7 @@ Användaren trycker **F10 / "Report problem"** (F9 hör till Omarchy) i appen. `
 | `omacad/model/undo.py` | `@undoable` (ett ångrasteg per `Document`-metod) |
 | `omacad/model/timeline.py` | `Feature`-klasser (Box, Extrude, Revolve, Fillet, Pattern, Shell, Hole, Move, Split, DeleteBody, ImportMesh ...) och `Timeline.recompute` som bygger om allt från början |
 | `omacad/model/kernel.py` | `CadKernel`: bool-operationer, fillet/chamfer-verktyg (`edge_round_tool`, `circle_round_tool`, `loop_round_tool`), render-mesh |
+| `omacad/model/curved_wall_round.py` | Fillet/chamfer på en utåtgående kant intill en krökt vägg |
 | `omacad/model/faces.py` | Kompatibilitetsfasad för yt-/kantanalys, referensmatchning och träfftester |
 | `omacad/model/faces_topology.py`, `faces_surfaces.py`, `faces_edges.py`, `faces_refs.py`, `faces_hit_tests.py`, `faces_types.py` | Topologiklassning, ytanalys, kant-/slingdetektion, kantreferenser, träfftester och geometriobjekt |
 | `omacad/model/sketch.py` | `Sketch`, profiler, constraint-/dimensionsdata och kompatibla exports för skiss-API:t |
@@ -102,6 +103,13 @@ Bildguiderna är borttagna (Björns beslut). Hjälpen är `ui/help_dialog.py` (`
 Kör aldrig tester på den riktiga skärmen (Björns regel, `~/.claude/CLAUDE.md`): `QT_QPA_PLATFORM=offscreen` för tester utan GL, annars `xvfb-run -a env -u WAYLAND_DISPLAY QT_QPA_PLATFORM=xcb LIBGL_ALWAYS_SOFTWARE=1 .venv/bin/python -m pytest …`; skärmbilder via `viewport.grabFramebuffer()` med `QT_XCB_GL_INTEGRATION=xcb_egl PYOPENGL_PLATFORM=egl` (eller `glx`). Sätt `QSurfaceFormat` (3.3 Core, depth 24) före `QApplication`, rikta vyn med `align_to_plane` före musklick och anropa `mouseMoveEvent` direkt i stället för `QTest.mouseMove`. Ändra aldrig det riktiga temat i tester (peka `theme.COLORS_FILE` på en tema-fil). Modal dialog som blockerar: ersätt `prompt_dimension_value` med en lambda. Isolerad profil: `OMACAD_HYBRID_STATE_DIR`. Användarskript provas med `app.py --check-script <fil>` (skriver `<fil>.check.txt`).
 
 # Dagbok (senaste först)
+
+## Rundning intill en rund vägg lämnade flisor (0.9.9.80.322, 2026-12-25, rapport 20261225-165859)
+
+- **Orsak**: `CadKernel.edge_round_tool` räknar med två plana ytor. Där ett rakt snitt möter ett runt hål hamnade tangentpunkten bredvid väggen (0,3 mm vid R7,5 och radie 2), och en flisa av det gamla hörnet blev kvar. Inåtgående hörn hade redan `_circular_neighbor_tool`.
+- **Lösning**: `model/curved_wall_round.py` (`curved_wall_tool`) tar kroppens eget snitt mitt på kanten: det kulan inte når (krymp och väx med radien) skärs bort. Gäller cirklar, bågar och splines, även Chamfer, där måtten mäts rakt från hörnet till väggen. Är båda ytorna plana, eller får rundningen inte plats, används det gamla verktyget.
+- Bara nätkroppar. Exakta kroppar rundas av OpenCascade; rapportens kropp hade tappat sin exakta form (`NotManifold`), och det är inte rättat.
+- Test: `tests/test_fillet_curved_wall.py`.
 
 ## Bildknapparna tog inte emot riktiga klick (0.9.9.80.320, 2026-12-25, rapport 20261225-130549)
 

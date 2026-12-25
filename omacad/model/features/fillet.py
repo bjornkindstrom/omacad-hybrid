@@ -7,6 +7,7 @@ from typing import Dict, Any
 import math
 import numpy as np
 import manifold3d as m3d
+from omacad.model.curved_wall_round import curved_wall_tool
 from omacad.model.kernel import CadKernel
 from omacad.model.faces import edge_from_ref, fuzzy_edge_from_ref, compute_planar_edges
 from omacad.model.faces_edges import loop_contains
@@ -821,7 +822,10 @@ class FilletFeature(Feature):
                 a, b = self.tool_sizes(edge, size)
                 tool = CadKernel.circle_round_tool(edge, a, self.kind, reach=self._arc_reach(body, edge), size2=b)
             else:
-                tool = CadKernel.round_tool(edge, a, self.kind, extend=ext, size2=b)
+                tool = (curved_wall_tool(body.manifold, edge, a, self.kind, ext, b)
+                        if getattr(edge, "kind", "") == "line" else None)
+                if tool is None:
+                    tool = CadKernel.round_tool(edge, a, self.kind, extend=ext, size2=b)
             if tool.is_empty():
                 self.skipped += 1
                 continue
