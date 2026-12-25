@@ -330,3 +330,41 @@ def test_choices_can_only_be_left_out_of_the_parts_own_settings(script):
     script.write_text(SCRIPT.replace('ctx.part("Door", "door")', 'ctx.part("Door", "door", {"roof": ["Flat"]})'))
     with pytest.raises(ScriptRunError, match="not in the part"):
         preview_run(script)
+
+
+def test_the_view_turns_to_the_side_being_edited(script, panel):
+    """Changes to a house at the back of the ring were out of sight, so its buttons seemed to do nothing."""
+    win, dlg, bar = panel
+    script.write_text(SCRIPT.replace('    ctx.part("Door", "door")', """    ctx.view_from([(0, -1, 0), (1, 0, 0), (0, 1, 0)][params["active"] - 1])
+    ctx.part("Door", "door", view_from=(-1, 0, 0))"""))
+    vp = win.viewport
+
+    def azimuth():
+        return vp.azimuth % 360
+    dlg.edit_value("height", 31.0)
+    QTest.qWait(500)
+    assert azimuth() == 0                         # the first side it hears of
+    dlg.edit_value("active", 3)
+    QTest.qWait(500)
+    assert azimuth() == 180
+    vp.azimuth = 100.0                            # turned by hand: stays while values change
+    dlg.edit_value("height", 40.0)
+    QTest.qWait(500)
+    assert azimuth() == 100
+    bar.open_part("Roof")
+    assert azimuth() == 180
+    bar.open_part("Door")
+    assert azimuth() == 270
+    bar.popup.fields["door"].click()
+    QTest.qWait(500)
+    assert azimuth() == 270                       # stays at the part's own side while it is changed
+    vp.azimuth, vp.elevation = 290.0, 89.9        # seen well enough from the side, but not from above
+    bar.close_popup()
+    bar.open_part("Door")
+    assert (azimuth(), vp.elevation) == (290, 50)
+
+
+def test_a_side_to_view_from_must_point_sideways(script):
+    script.write_text(SCRIPT.replace('ctx.part("Door", "door")', "ctx.view_from((0, 0, 1))"))
+    with pytest.raises(ScriptRunError, match="sideways"):
+        preview_run(script)

@@ -12,6 +12,8 @@ from omacad.ui import dyn_input
 from omacad.ui.viewport.body_dims import draw_body_dimensions
 from omacad.model.sketch import SketchCircle, SketchArc
 
+SEEN_DEG = 30.0              # turn_to leaves the view alone when the side is seen this well
+
 
 class OverlayMixin:
     """Mixin providing 2D QPainter overlays (dimensions, badges, HUD) for Viewport3D."""
@@ -1076,6 +1078,17 @@ class OverlayMixin:
                 x, y, z = np.sum([directions[part] for part in parts], axis=0)
                 self.azimuth = math.degrees(math.atan2(x, -y))
                 self.elevation = math.degrees(math.atan2(z, math.hypot(x, y)))
+        self.update()
+
+    def turn_to(self, side) -> None:
+        """Turns the view round Z until the side of the model facing `side` (a direction out from it) is in front.
+        Height and zoom stay, but not a view from below or from straight above, where no side is seen."""
+        before = camera_ease.state(self)
+        off = (math.degrees(math.atan2(side[0], -side[1])) - self.azimuth + 180.0) % 360.0 - 180.0
+        if abs(off) > SEEN_DEG:
+            self.azimuth += off
+        self.elevation = min(max(self.elevation, 0.0), 50.0)
+        self.camera_ease.start(self, before)
         self.update()
 
     def zoom_to_points(self, *args, **kwargs):

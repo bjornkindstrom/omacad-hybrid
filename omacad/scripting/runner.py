@@ -27,6 +27,7 @@ class RunResult:
     notes: List[str] = field(default_factory=list)           # why it changed them
     dimensions: List[Any] = field(default_factory=list)      # ctx.dimension: sizes to draw on the preview
     parts: List[Any] = field(default_factory=list)           # ctx.part: [Part], buttons beside the preview
+    view_from: Optional[tuple] = None                        # ctx.view_from: the side the settings are about
     toolbar: Optional[List[str]] = None                      # ctx.toolbar: which QUICK settings to show now (None: all)
     toolbar_at: Optional[tuple] = None                       # and the point they belong to (None: the whole preview)
     bounds: Optional[tuple] = None                           # preview_run: (low corner, high corner) of what it made
@@ -107,7 +108,7 @@ def run_script(doc, path, values: Optional[Dict[str, Any]] = None, log: Optional
     result.ok = True
     result.adjusted, result.notes = dict(ctx.adjusted), list(ctx.notes)
     result.values.update(ctx.adjusted)
-    result.parts = list(ctx.parts)
+    result.parts, result.view_from = list(ctx.parts), ctx.view_side
     result.dimensions, result.toolbar, result.toolbar_at = ctx.dimensions(result.values), ctx.toolbar_names, ctx.toolbar_point
     result.messages = list(ctx.messages)
     result.seconds = time.monotonic() - start

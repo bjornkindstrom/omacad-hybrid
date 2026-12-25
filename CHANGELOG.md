@@ -1,4 +1,9 @@
-# Hybrid-experiment — 0.9.9.80.318
+# Hybrid-experiment — 0.9.9.80.319
+
+## 0.9.9.80.319 - 2026-12-25
+
+### Fixed
+- The live preview turns to the part of the model a script's settings are about (`ctx.view_from`, `ctx.part(..., view_from=...)`). In the village lantern, changes to houses at the back happened out of sight, so the buttons seemed to do nothing.
 
 ## 0.9.9.80.318 - 2026-12-25
 

@@ -267,6 +267,14 @@ class Part:
     label: str
     names: List[str]
     without: Dict[str, List[str]]       # {parameter: choices that make no difference now}
+    view_from: Optional[tuple] = None   # the side it is seen from (None: the one given with ctx.view_from)
+
+
+def _side(direction) -> tuple:
+    side = _pt3(direction, "view_from")
+    if math.hypot(side[0], side[1]) < 1e-9:
+        raise ScriptError("view_from needs a direction sideways, e.g. (0, -1, 0) for the front.")
+    return side
 
 
 class ScriptContext:
@@ -292,6 +300,7 @@ class ScriptContext:
         self.notes: List[str] = []    # why it changed them, for the person
         self._sizes: Dict[str, Any] = {}     # dimension(): {parameter: (places, centre, label)}
         self.parts: List[Part] = []
+        self.view_side: Optional[tuple] = None
         self.toolbar_names: Optional[List[str]] = None
         self.toolbar_point: Optional[Point3] = None
         self._log_fn = log
@@ -356,10 +365,12 @@ class ScriptContext:
                                None if centre is None else np.asarray(centre, dtype=float))
                 for name, (places, centre, label) in self._sizes.items()]
 
-    def part(self, label: str, names: Sequence[str], without: Optional[Dict[str, Sequence[str]]] = None) -> None:
+    def part(self, label: str, names: Sequence[str], without: Optional[Dict[str, Sequence[str]]] = None,
+             view_from=None) -> None:
         """A button in the bar beside the live preview that shows the parameters `names` of one part of the model. Its
         picture is `PICTURES[label]`. Leave out the parameters that make no difference to the model as it is now, and
-        give single choices that make none in `without`, e.g. {"roof": ["Dome"]}; the choice made is always shown."""
+        give single choices that make none in `without`, e.g. {"roof": ["Dome"]}; the choice made is always shown.
+        `view_from`: like ctx.view_from, for this part only."""
         names = [names] if isinstance(names, str) else [str(n) for n in names]
         unknown = [n for n in names if n not in (self._params or {})]
         if unknown or not names:
@@ -369,7 +380,12 @@ class ScriptContext:
         without = {n: [str(c) for c in choices] for n, choices in (without or {}).items()}
         if set(without) - set(names):
             raise ScriptError(f"ctx.part({str(label)!r}): 'without' names {sorted(set(without) - set(names))}, not in the part.")
-        self.parts.append(Part(str(label), names, without))
+        self.parts.append(Part(str(label), names, without, None if view_from is None else _side(view_from)))
+
+    def view_from(self, direction) -> None:
+        """The side of the model the settings are about now, as a direction out from it ((x, y, z), e.g. (0, -1, 0) for
+        the front). The live preview turns there when that side is another than before, and when a part is opened."""
+        self.view_side = _side(direction)
 
     def toolbar(self, names: Optional[Sequence[str]] = None, at=None) -> None:
         """The small bar of settings beside the live preview: show only these of the script's QUICK settings now, and

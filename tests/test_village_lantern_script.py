@@ -3,6 +3,7 @@ lowest and highest house are the only values it leaves alone, and the village be
 import json
 from pathlib import Path
 
+import numpy as np
 import pytest
 import shapely
 import shapely.affinity
@@ -188,3 +189,11 @@ def test_the_first_change_to_a_house_leaves_the_rest_of_it_alone():
             if spec["has_door"] and saved["stair_kind"] == spec["stair_kind"]:
                 assert saved["stair_steps"] == spec["stair_steps"]
         assert script._cur_params_to_override({**shown, "cur_width_pct": 130.0}, spec)["w_weight"] == 1.3
+
+
+def test_the_view_turns_to_the_house_being_made():
+    """The camera stood still while the houses went round the ring: from house 5 on the changes were at the back."""
+    for house in (1, 4, 8):
+        res = preview_run(SCRIPT, {**ONE, "active_house": house, "step_preview": "Hela byn (alla hus)"}, changed="active_house")[1]
+        front, top = np.array(res.view_from[:2]), np.array(res.toolbar_at[:2])
+        assert front @ top / np.linalg.norm(front) / np.linalg.norm(top) == pytest.approx(1.0, abs=1e-6)

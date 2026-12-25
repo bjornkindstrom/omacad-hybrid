@@ -19,6 +19,7 @@ from omacad.ui.settings import get_settings
 ABOVE_PX = 22                # between the bar and the top of what it belongs to
 EDGE_PX = 8
 PART_PX = 30                 # a part's picture in the bar
+SAME_SIDE = 0.98             # cosine: a side that moves less than this as the values change is the same one
 PART = "part/"               # its button's name: this and its label
 
 
@@ -33,6 +34,11 @@ def _short_titles(params) -> list:
     if len(starts) == 1 and None not in starts:
         titles = [t.split(": ", 1)[1] for t in titles]
     return titles
+
+
+def _unit(side) -> np.ndarray:
+    side = np.asarray(side, dtype=float)
+    return side / np.linalg.norm(side)
 
 
 def _number(value) -> str:
@@ -161,6 +167,7 @@ class ScriptOverlay(ContextBar):
         self._sizes = []
         self._parts = {}               # what parts() gave last
         self._open_part = None         # the part whose settings are open
+        self._side = None              # the script's view_from the view was last turned to
         self._spot = None              # where follow_camera last put the bar
         view.script_overlay = self
         dlg.changed.connect(self.refresh)
@@ -179,6 +186,9 @@ class ScriptOverlay(ContextBar):
         self._sizes = result.dimensions if result is not None else []
         if result is not None and result.bounds is not None:
             self._result = result
+            if result.view_from is not None and (self._side is None or np.dot(_unit(result.view_from), self._side) < SAME_SIDE):
+                self._side = _unit(result.view_from)
+                self.view.turn_to(result.view_from)     # another house, say: changes there would be out of sight
         self.refresh()
 
     def dimensions(self) -> list:
@@ -382,6 +392,9 @@ class ScriptOverlay(ContextBar):
         if again:
             self.buttons()[PART + label].setChecked(False)
             return
+        side = next((p.view_from for p in self._result.parts if p.label == label), None) or self._result.view_from
+        if side is not None:
+            self.view.turn_to(side)
         popup = self._part_popup(label)
         left, right = self._room()
         anchor = self._anchor()
