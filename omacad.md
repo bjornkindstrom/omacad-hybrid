@@ -103,6 +103,13 @@ Kör aldrig tester på den riktiga skärmen (Björns regel, `~/.claude/CLAUDE.md
 
 # Dagbok (senaste först)
 
+## Vyn vrids till huset man ändrar (0.9.9.80.319, 2026-12-25, Björn)
+
+- **Orsak**: knapparna i by-ljuslyktan verkade fortfarande döda. Kameran stod still medan husen går runt ringen, så från ungefär hus 5 ändrades fasaden på baksidan. Med Björns värden syntes 8 av 15 klick på hus 5 och 3 av 17 på hus 8.
+- **Lösning**: `ctx.view_from(riktning)` och `ctx.part(..., view_from=)`. `ScriptOverlay` vrider vyn (`viewport.turn_to`) när sidan byts, till exempel nästa hus, och när en del öppnas. Har man vridit själv ligger vyn kvar medan värden ändras. Mindre än 30° fel lämnas i fred.
+- Skripten (backup `.bak-vridvy`): *Gavel* visas från gaveln och *Detaljer* lite från sidan. I servettringens monterade läge är *Fingerhål* och *Grepp* borta ur raden, för de sitter bakom remsan. De finns kvar i panelen.
+- **Lärdom**: att volymen ändras räcker inte. Mät skillnaden i bilden (`grabFramebuffer`) med riktiga klick, sparade värden och appens egen kamera, och för hus runt hela ringen.
+
 ## Knappar som inte gjorde något (0.9.9.80.318, 2026-12-25, Björn)
 
 - **Orsak**: varje hus visade alla knappar. En stadsport har ingen dörr eller skylt, ett landmärke har eget tak och torn, tornets trappa kräver ett torn, och *Bred butiksruta* får inte plats bredvid en dörr.
