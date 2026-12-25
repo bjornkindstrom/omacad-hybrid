@@ -388,8 +388,8 @@ class ScriptContext:
         self.view_side = _side(direction)
 
     def toolbar(self, names: Optional[Sequence[str]] = None, at=None) -> None:
-        """The small bar of settings beside the live preview: show only these of the script's QUICK settings now, and
-        put the bar above the point `at` ((x, y, z), e.g. the top of the part being edited)."""
+        """The small bar of settings below the live preview: show only these of the script's QUICK settings now. `at`
+        ((x, y, z), e.g. the top of the part being edited) is what the settings must not cover: they open away from it."""
         self.toolbar_names = None if names is None else [str(n) for n in names]
         self.toolbar_point = None if at is None else _pt3(at, "at")
 

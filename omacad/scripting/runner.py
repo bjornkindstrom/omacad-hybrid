@@ -29,7 +29,7 @@ class RunResult:
     parts: List[Any] = field(default_factory=list)           # ctx.part: [Part], buttons beside the preview
     view_from: Optional[tuple] = None                        # ctx.view_from: the side the settings are about
     toolbar: Optional[List[str]] = None                      # ctx.toolbar: which QUICK settings to show now (None: all)
-    toolbar_at: Optional[tuple] = None                       # and the point they belong to (None: the whole preview)
+    toolbar_at: Optional[tuple] = None                       # and the point they must not cover (None: the whole preview)
     bounds: Optional[tuple] = None                           # preview_run: (low corner, high corner) of what it made
     colored: List[Any] = field(default_factory=list)         # preview_run: [(body's solid, rgb or None)] if any has a colour
 

@@ -1,7 +1,7 @@
 """A script's settings beside its live preview: the bar (QUICK) and the sizes drawn on the model (ctx.dimension)."""
 import numpy as np
 import pytest
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QRect, Qt
 from PySide6.QtGui import QImage, QPainter
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
@@ -265,13 +265,38 @@ def test_settings_hidden_in_the_panel_are_left_out_of_the_parts(panel):
 def test_the_settings_open_on_the_side_with_most_room(panel, monkeypatch):
     """They must not hide what is being changed."""
     win, dlg, bar = panel
+    paint(win.viewport)                            # puts the bar in its place
     monkeypatch.setattr(bar, "_room", lambda: (200, 1200))
+    monkeypatch.setattr(win.browser, "geometry", lambda: QRect(10, 28, 180, 100))       # a short tree: below it
     for x, left_side in ((400.0, False), (1000.0, True)):
         monkeypatch.setattr(bar, "_anchor", lambda x=x: (x, 300.0))
         bar.open_part("Roof")
         box = bar.popup.geometry()
-        assert (box.left() == 200) if left_side else (box.right() == 1199)
+        assert (box.left() == 8) if left_side else (box.right() == 1199)
+        assert not box.intersects(win.browser.geometry())
         bar.close_popup()
+    monkeypatch.setattr(win.browser, "geometry", lambda: win.viewport.rect())   # a long tree: beside it
+    bar.open_part("Roof")
+    assert bar.popup.x() == 200
+
+
+def test_the_bar_stays_at_the_bottom_and_the_settings_open_low(panel):
+    """They floated just above the model and were in the way."""
+    win, dlg, bar = panel
+    vp = win.viewport
+    paint(vp)
+    place = bar.geometry()
+    assert vp.height() - 100 < place.bottom() < vp.height() - 50          # above the navigation bar
+    vp.distance *= 0.3
+    vp.azimuth += 70
+    paint(vp)
+    QTest.qWait(50)
+    assert bar.geometry() == place
+    bar.open_part("Roof")
+    box = bar.popup.geometry()
+    assert not box.intersects(place) and box.bottom() in (place.bottom(), place.top() - 5)
+    bar.buttons()["height"].click()
+    assert bar.popup.geometry().bottom() == place.top() - 5
 
 
 def test_a_choice_in_the_bar_with_pictures_shows_them(panel):
@@ -420,7 +445,7 @@ def test_enter_in_a_choices_open_list_picks_instead_of_closing_the_popup(panel):
     win, dlg, bar = panel
     QApplication.setActiveWindow(win)
     dlg.info.pictures.pop("roof")                      # a choice without pictures is a list
-    bar._open_popup(ValuePopup(bar, "Roof", [bar.params["roof"], bar.params["height"]], dlg.values()), 300, 200, 100)
+    bar._open_popup(ValuePopup(bar, "Roof", [bar.params["roof"], bar.params["height"]], dlg.values()), 300, 500)
     combo = bar.popup.fields["roof"]
     assert isinstance(combo, QComboBox)
     combo.showPopup()
@@ -439,3 +464,18 @@ def test_enter_in_a_choices_open_list_picks_instead_of_closing_the_popup(panel):
 
     QTest.keyClick(bar.popup.fields["height"], Qt.Key.Key_Escape)
     assert bar.popup is None
+
+
+def test_a_long_name_does_not_cut_the_pictures(panel):
+    from omacad.ui.script_pictures import PictureChoice
+    win, dlg, bar = panel
+    long = "A door with a double staircase and two stone lions"
+    choice = PictureChoice("Front door and stairs", ["None", long], {"None": "M4 4h16", long: "M4 20h16"}, "None", win)
+    choice.adjustSize()
+    choice.show()
+    QApplication.processEvents()
+    size, place = choice.size(), choice.tiles[long].geometry()
+    choice.set_value(long)
+    QApplication.processEvents()
+    assert choice.minimumSizeHint().height() <= size.height() and choice.rect().contains(place)
+    assert choice.tiles[long].geometry() == place

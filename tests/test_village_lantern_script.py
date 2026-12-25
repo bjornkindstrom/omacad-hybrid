@@ -174,6 +174,33 @@ def test_every_button_shown_for_a_house_changes_it(house, change):
                     assert abs(changed - solid.volume()) > 0.02, (part.label, n, c)
 
 
+def test_a_door_on_a_town_gate_makes_it_an_ordinary_house():
+    """The door button was missing on a gate, as if the doors were gone."""
+    script = load_module(SCRIPT)
+    values = resolve_values(read_info(SCRIPT).params, {**ONE, "city_gate": True})
+    gate = next(s["index"] for s in script._village_specs(values) if s["has_city_gate"]) + 1
+
+    def step(old, name, value):
+        res = preview_run(SCRIPT, {**old, name: value}, changed=name)[1]
+        house = json.loads(res.values["houses_state"])["custom"].get(str(gate - 1), {})
+        return {p.label: p.names for p in res.parts}, res.values, house
+
+    parts, at_gate, _ = step(values, "active_house", gate)
+    assert parts["Dörr"] == ["cur_door"] and at_gate["cur_door"] == "Ingen dörr"
+    _, now, house = step(at_gate, "cur_door", "Dörr med sidomurar")
+    assert now["cur_role"] == "Vanligt hus" and now["cur_door"] == "Dörr med sidomurar"
+    assert (house["has_city_gate"], house["has_door"], house["stair_kind"]) == (False, True, "walled")
+    _, now, house = step(now, "cur_flowers", not now["cur_flowers"])       # the next change keeps it so
+    assert (house["has_city_gate"], house["has_door"]) == (False, True)
+    _, now, house = step(now, "cur_role", "Stadsport / valvgång")          # and back again
+    assert now["cur_door"] == "Ingen dörr" and (house["has_city_gate"], house["has_door"]) == (True, False)
+    _, now, house = step(now, "cur_role", "Vanligt hus")
+    assert now["cur_door"] == "Dörr med rak trappa" and house["has_door"]
+    # chosen straight from the whole village
+    _, now, house = step({**values, "build_mode": "Hela byn (automatisk)", "active_house": gate}, "cur_door", "Dörr med svängd trappa")
+    assert now["cur_role"] == "Vanligt hus" and (house["has_city_gate"], house["stair_kind"]) == (False, "curved")
+
+
 def test_the_first_change_to_a_house_leaves_the_rest_of_it_alone():
     """The panel's whole percent were saved, so every house in the ring moved a little; flat roofs changed height."""
     script, info = load_module(SCRIPT), read_info(SCRIPT)

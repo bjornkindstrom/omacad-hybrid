@@ -1,4 +1,4 @@
-"""A script's settings beside its live preview while its panel is open: a small bar with the few that matter most (QUICK)
+"""A script's settings in the 3D view while its panel is open: a small bar at the bottom with the few that matter most (QUICK)
 and a button for each part of the model (`ctx.part`), and the sizes the script draws on the model (`ctx.dimension`).
 The panel's fields stay the source of truth."""
 from __future__ import annotations
@@ -16,7 +16,7 @@ from omacad.ui.context_bar import ContextBar
 from omacad.ui.script_pictures import PictureChoice, picture_icon
 from omacad.ui.settings import get_settings
 
-ABOVE_PX = 22                # between the bar and the top of what it belongs to
+BOTTOM_PX = 78               # below the bar: the navigation bar and a line for the status text
 EDGE_PX = 8
 PART_PX = 30                 # a part's picture in the bar
 SAME_SIDE = 0.98             # cosine: a side that moves less than this as the values change is the same one
@@ -46,7 +46,7 @@ def _number(value) -> str:
 
 
 class ValuePopup(QFrame):
-    """One or more settings where they belong, under a button of the bar or beside the model: the same fields as
+    """One or more settings where they belong, above a button of the bar or at the side of the view: the same fields as
     in the panel, but with pictures for the choices that have them and sliders for numbers. Enter, Esc or a click elsewhere closes it; a value counts at once."""
 
     def __init__(self, overlay, title: str, params, values, without=None):
@@ -174,7 +174,7 @@ class ScriptOverlay(ContextBar):
         self._parts = {}               # what parts() gave last
         self._open_part = None         # the part whose settings are open
         self._side = None              # the script's view_from the view was last turned to
-        self._spot = None              # where follow_camera last put the bar
+        self._spot = None              # what keep_in_place last placed the bar by
         view.script_overlay = self
         dlg.changed.connect(self.refresh)
 
@@ -240,7 +240,7 @@ class ScriptOverlay(ContextBar):
         if self.popup is not None:
             self.adjustSize()                   # a longer number; the place is kept
         self._spot = None
-        self.follow_camera()
+        self.keep_in_place()
 
     def _show_value(self, q, values) -> None:
         p, value = self.params[q["param"]], values[q["param"]]
@@ -325,7 +325,7 @@ class ScriptOverlay(ContextBar):
 
     # ---- where it is ----------------------------------------------------------------------------------------
     def _anchor(self):
-        """View pixels: above the point the script chose, else above the whole preview."""
+        """View pixels: the point the script chose, else the top of the whole preview. The settings open away from it."""
         view, result = self.view, self._result
         if result.toolbar_at is not None:
             at = view.world_to_screen(np.asarray(result.toolbar_at, dtype=float))
@@ -338,14 +338,13 @@ class ScriptOverlay(ContextBar):
         spots = np.asarray(spots, dtype=float)[:, :2]
         return float((spots[:, 0].min() + spots[:, 0].max()) / 2), float(spots[:, 1].min())
 
-    def follow_camera(self) -> None:
-        """Called whenever the view is drawn: moves the bar along, once the drawing is done. It stays put while a value
-        is being set, so that the slider doesn't slip away under the pointer as the model grows."""
+    def keep_in_place(self) -> None:
+        """Called whenever the view is drawn: the bar is at the bottom of the view, clear of the model, and moves only
+        when the view or the panels change size, once the drawing is done. It stays put while a value is being set."""
         if self._result is None or self.popup is not None or not self.kinds:
             return
-        anchor = self._anchor()
-        spot = None if anchor is None else (*(round(v) for v in anchor), self.view.width(), self.view.height(), *self._room())
-        if spot is None or spot != self._spot:
+        spot = (self.view.width(), self.view.height(), *self._room())
+        if spot != self._spot:
             self._spot = spot
             QTimer.singleShot(0, self, self._move_to_spot)
 
@@ -354,10 +353,10 @@ class ScriptOverlay(ContextBar):
             self.hide()
             return
         self._fit()                             # the panels may have been moved or resized
-        x, y, _w, height, left, right = self._spot
-        w, h = self.width(), self.height()
-        self.move(int(min(max(x - w / 2, left), max(left, right - w))),
-                  int(min(max(y - h - ABOVE_PX, EDGE_PX), height - h - EDGE_PX)))
+        width, height, left, right = self._spot
+        w = self.width()
+        self.move(int(min(max((width - w) / 2, left), max(left, right - w))),
+                  int(max(height - BOTTOM_PX - self.height(), EDGE_PX)))
         self.show()
         self.raise_()
 
@@ -385,10 +384,12 @@ class ScriptOverlay(ContextBar):
         if p.type == "bool":
             self.edit(name, not value)
         elif p.type == "choice" and name not in self.dlg.info.pictures:
-            self._choices(p, value).popup(self._under(name, global_pos=True))
+            menu, at = self._choices(p, value), self._above(name)
+            at.setY(at.y() - menu.sizeHint().height())
+            menu.popup(self.view.mapToGlobal(at))
         elif not again:
-            at = self._under(name)
-            self._open_popup(ValuePopup(self, p.title, [p], {name: value}), at.x(), at.y(), self.y() - 4)
+            at = self._above(name)
+            self._open_popup(ValuePopup(self, p.title, [p], {name: value}), at.x(), at.y())
 
     def open_part(self, label: str) -> None:
         """The settings of a part, at the side of the view with the most room beside the model, so that what changes
@@ -405,10 +406,20 @@ class ScriptOverlay(ContextBar):
         left, right = self._room()
         anchor = self._anchor()
         middle = anchor[0] if anchor is not None else self.geometry().center().x()
-        x = left if middle - left > right - middle else right - popup.width()
-        self._open_popup(popup, x, self.geometry().bottom() + 4, self.y() - 4)
+        x = self._far_left(popup) if middle - left > right - middle else right - popup.width()
+        bar = self.geometry()
+        beside = x + popup.width() < bar.left() or x > bar.right()
+        self._open_popup(popup, x, bar.bottom() + 1 if beside else bar.top() - 4)       # as low as it can be
         self._open_part = label
         self.buttons()[PART + label].setChecked(True)
+
+    def _far_left(self, popup) -> int:
+        """The left edge for a popup: of the view itself when there is room below the browser."""
+        browser = getattr(self.view, "left_panel", None)
+        top = self.y() - 4 - popup.height()
+        if browser is not None and browser.isVisible() and browser.geometry().bottom() + EDGE_PX < top:
+            return EDGE_PX
+        return self._room()[0]
 
     def _part_popup(self, label: str) -> ValuePopup:
         names, without = self._parts[label]
@@ -416,32 +427,30 @@ class ScriptOverlay(ContextBar):
 
     def _refill_part(self) -> None:
         """Other settings in the open part: a new popup in the same place."""
-        label, at, right = self._open_part, self.popup.pos(), self.popup.geometry().right()
+        label, old = self._open_part, self.popup.geometry()
         self.close_popup()
         popup = self._part_popup(label)
-        x = at.x() if at.x() <= self._room()[0] else right + 1 - popup.width()
-        self._open_popup(popup, x, at.y(), self.y() - 4)
+        x = self._far_left(popup) if old.x() <= self._room()[0] else old.right() + 1 - popup.width()
+        self._open_popup(popup, x, old.bottom() + 1)
         self._open_part = label
         if PART + label in self.buttons():
             self.buttons()[PART + label].setChecked(True)
 
-    def _open_popup(self, popup, x: float, y: float, else_above: float) -> None:
-        """Shows it with its top left corner at (x, y), or ending at `else_above` when there is no room below."""
+    def _open_popup(self, popup, x: float, bottom: float) -> None:
+        """Shows it from `x`, ending at `bottom`."""
         self.popup = popup
-        left, right = self._room()
-        bottom = self.view.height() - EDGE_PX
-        if y + popup.height() > bottom:
-            y = else_above - popup.height() if else_above - popup.height() >= EDGE_PX else bottom - popup.height()
-        popup.move(int(min(max(x, left), max(left, right - popup.width()))), int(max(y, EDGE_PX)))
+        left, right = self._far_left(popup), self._room()[1]
+        popup.move(int(min(max(x, left), max(left, right - popup.width()))), int(max(bottom - popup.height(), EDGE_PX)))
         popup.show()
         popup.raise_()
         popup.take_focus()
 
-    def _under(self, name: str, global_pos: bool = False):
+    def _above(self, name: str):
+        """View pixels: where something that belongs to a button ends."""
         btn = self.buttons()[name]
-        at = btn.mapTo(self.view, btn.rect().bottomLeft())
-        at.setY(self.geometry().bottom() + 4)
-        return self.view.mapToGlobal(at) if global_pos else at
+        at = btn.mapTo(self.view, btn.rect().topLeft())
+        at.setY(self.y() - 4)
+        return at
 
     def _choices(self, p, value) -> QMenu:
         menu = QMenu(self)

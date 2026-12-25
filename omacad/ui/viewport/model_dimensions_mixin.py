@@ -72,7 +72,7 @@ class ModelDimensionsMixin:
     def draw_model_dimensions(self, painter: QPainter) -> None:
         self.model_badges = []
         if self.script_overlay is not None:
-            self.script_overlay.follow_camera()
+            self.script_overlay.keep_in_place()
         dims, from_sketch = self.shown_model_dimensions()
         if from_sketch is not None:
             self.draw_sketch_dimensions(painter, *from_sketch)

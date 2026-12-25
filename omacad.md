@@ -111,6 +111,21 @@ Kör aldrig tester på den riktiga skärmen (Björns regel, `~/.claude/CLAUDE.md
 - Bara nätkroppar. Exakta kroppar rundas av OpenCascade; rapportens kropp hade tappat sin exakta form (`NotManifold`), och det är inte rättat.
 - Test: `tests/test_fillet_curved_wall.py`.
 
+## By-ljuslykta: Dörr syns även på stadsporten — 2026-12-25 (Björn)
+
+- Bara användarskriptet `by_ljuslykta_hus.py` (backup `.bak-dorr`), ingen appkod.
+- **Orsak**: knappen *Dörr* doldes på stadsporten, för där gjorde den ingen skillnad. Det såg ut som att dörrarna hade försvunnit.
+- **Lösning**: knappen visas alltid. En dörr på en stadsport gör den till ett vanligt hus, och *Typ* och *Dörr* följer varandra åt båda hållen (`follows` i `_resolve_step_by_step`).
+- **Appen (0.9.9.80.321)**: bildknapparna kapades när valets namn blev två rader. `PictureChoice` håller nu plats för det längsta namnet.
+- Test: `test_a_door_on_a_town_gate_makes_it_an_ordinary_house`, `test_a_long_name_does_not_cut_the_pictures`.
+
+## Skriptets rad och rutor ur vägen för modellen (0.9.9.80.321, 2026-12-25, Björn)
+
+- **Önskemål**: hjälprutorna till skripten låg för nära modellen och i vägen. Raden svävade 22 px ovanför förhandsvisningen, och på en stor modell hamnade den mitt på den.
+- **Lösning**: raden ligger fast längst ned i vyn, ovanför Orbit/Pan/Fit (`BOTTOM_PX`), och följer inte längre kameran (`ScriptOverlay.keep_in_place`, förut `follow_camera`). En dels ruta öppnas i nedre hörnet på den sida som är längst från modellen; övriga rutor och listor öppnas uppåt från sin knapp.
+- `ctx.toolbar(at=)` flyttar inte raden längre, utan säger bara vad rutorna ska hålla sig undan från.
+- Test: `tests/test_script_overlay_ui.py`.
+
 ## Bildknapparna tog inte emot riktiga klick (0.9.9.80.320, 2026-12-25, rapport 20261225-130549)
 
 - **Orsak**: en `QToolButton` tar inte fokus vid klick. Fokus gick till 3D-vyn under, `_focus_moved` stängde rutan redan när musknappen trycktes ned, och släppet valde ingenting.

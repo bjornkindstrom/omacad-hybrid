@@ -67,6 +67,13 @@ class PictureChoice(QWidget):
             self.group.addButton(btn)
             btn.installEventFilter(self)
         grid.setColumnStretch(per_row, 1)
+        self.setMinimumWidth(WIDTH_PX)                      # room for the longest name: the pictures never move or get cut
+        self.caption.ensurePolished()
+        lines = []
+        for choice in self.tiles:
+            self._name(choice)
+            lines.append(self.caption.heightForWidth(WIDTH_PX))
+        self.caption.setMinimumHeight(max(lines, default=0))
         self.set_value(value)
         self.group.buttonClicked.connect(self._picked)
 

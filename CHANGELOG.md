@@ -5,6 +5,14 @@
 ### Fixed
 - Fillet and Chamfer on an outside edge beside a curved wall (a flat cut into a round hole, an arc or a spline) follow the wall itself. The wall was taken as flat, so thin shards of the old corner stuck out beside the rounding.
 
+## 0.9.9.80.321 - 2026-12-25
+
+### Changed
+- The bar with a script's settings has a fixed place at the bottom of the 3D view instead of floating above the live preview, and the settings it opens lie in a lower corner. Before, they were close to the model and often covered it.
+
+### Fixed
+- The picture buttons in a script part's settings are no longer cut off when the name of the choice takes two lines.
+
 ## 0.9.9.80.320 - 2026-12-25
 
 ### Fixed
