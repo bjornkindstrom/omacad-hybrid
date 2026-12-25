@@ -91,7 +91,7 @@ def test_side_windows_are_only_where_the_finished_lantern_has_a_free_gable(arc, 
     """Report 20261225-101430: the step preview cut windows in a gable that the next house then covers."""
     values = {**STEP, "arc_angle": arc, "active_house": house}
     _, res = preview_run(SCRIPT, values)
-    assert ("Sidofönster" in [s.label for s in res.spots]) == there
+    assert ("Gavel" in [p.label for p in res.parts]) == there
     loaded = {**values, **res.adjusted}
     shown = preview_run(SCRIPT, loaded, changed="cur_side_win")[0].volume()
     without, res = preview_run(SCRIPT, {**loaded, "cur_side_win": False}, changed="cur_side_win")
@@ -141,3 +141,12 @@ def test_mixed_glazing_bars_are_shown_as_mixed_and_follow_the_village():
     assert "upper_mull" not in script._cur_params_to_override(shown, spec)
     kind = script._KEY_TO_CUR_MULL[spec["primary_mull"]]
     assert script._cur_params_to_override({**shown, "cur_mullion": kind}, spec)["upper_mull"] == spec["primary_mull"]
+
+
+def test_every_part_and_choice_of_a_house_has_a_picture():
+    info = read_info(SCRIPT)
+    script, params = load_module(SCRIPT), {p.name: p for p in info.params}
+    for label, names in script.HOUSE_PARTS.items():
+        assert label in info.pictures
+        for name in names:
+            assert params[name].type == "bool" and name in info.pictures or list(info.pictures[name]) == params[name].choices

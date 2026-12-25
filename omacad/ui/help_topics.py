@@ -31,7 +31,7 @@ MORE = {
     "scripts": ("Scripts are your own tools: Python files in the scripts folder (Settings > General). Pick one and press "
                 "Run; a panel asks for its values while a live preview shows the result, and what it makes becomes normal timeline steps, undone with one "
                 "Ctrl+Z. A script that fails changes nothing. The panel's Name field names what it makes. The bar above "
-                "the preview has the most used settings, and sizes drawn on the model can be clicked and typed; a point on a part opens its settings. Examples: a Gear "
+                "the preview has the most used settings, and sizes drawn on the model can be clicked and typed; a picture button for each part opens its settings. Examples: a Gear "
                 "generator, and script versions of Jar with Lid, Star Brackets and Box in a Row (also in those tools' "
                 "submenus, with Modify with AI… to make a changed copy). Right-click a script in a menu or in Scripts to "
                 "rename it, modify it with AI or delete it (your own scripts only).",

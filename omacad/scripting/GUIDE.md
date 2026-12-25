@@ -266,7 +266,9 @@ In `run`:
 - `ctx.toolbar(names=None, at=None)` – show only these of the `QUICK` settings now (e.g. those of the part being edited), and put the bar above the point `at` (x, y, z).
 - `ctx.dimension(name, start, end, center=None, label="", also=())` – draws the number parameter `name` as a dimension line on the model from `start` to `end` (x, y, z); a click on it types a new value. `center` is the middle of the part it measures (the line is drawn away from it); `also` are other `(start, end)` pairs with the same length, and the clearest one is used. Draw the 1–4 sizes that matter most, where they really are in the finished model.
 
-- `ctx.spot(label, at, names, normal=None)` – a point on the model at `at` (x, y, z) that opens the parameters `names` right there, e.g. `ctx.spot("Roof", (0, 0, h), ["roof_style", "tiles"], normal=(0, -1, 1))`. Use it when the model has clear parts: 2–7 points, each on its part and with 1–6 settings. `normal` is the way that side faces; the point hides when it is turned away.
+- `ctx.part(label, names)` – a button in the bar for one part of the model that shows the parameters `names`, e.g. `ctx.part("Roof", ["roof_style", "tiles"])`. Use it when the model has clear parts: 2–8 parts with short labels (one word) and 1–6 settings each.
+
+`PICTURES` gives parts and choices small pictures, so the user chooses by looking instead of reading: `PICTURES = {"Roof": "M2 13L12 4l10 9", "roof_style": {"Gable": "M5 21V11L12 3l7 8v10z", "Flat": "M4 21V9h16v12z"}, ("wall_colour", "roof_colour"): {"Red": "#c81414"}}`. A picture is SVG path data for a line drawing in a 24 × 24 box (y down), or a colour as `#rrggbb`. The key is a part's label, a yes/no parameter, or a choice parameter with a picture for each choice; several parameters with the same choices share one dict through a tuple. A choice without a picture shows its name.
 
 These only show in the live preview. Older Omacad lacks them: `if hasattr(ctx, "dimension"): ...`.
 

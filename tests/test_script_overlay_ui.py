@@ -1,7 +1,7 @@
 """A script's settings beside its live preview: the bar (QUICK) and the sizes drawn on the model (ctx.dimension)."""
 import numpy as np
 import pytest
-from PySide6.QtCore import QPoint, Qt
+from PySide6.QtCore import Qt
 from PySide6.QtGui import QImage, QPainter
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
@@ -22,12 +22,14 @@ PARAMS = [
 ]
 QUICK = [{"param": "active", "label": "House", "of": "houses"}, "height", {"param": "roof", "label": "Roof"}, "door", "sign"]
 
+PICTURES = {"Roof": "M2 13L12 4l10 9", "roof": {"Flat": "M4 21V9h16v12z", "Gable": "M5 21V11L12 3l7 8v10z"}, "door": "M7 21V8h10v13"}
+
 def run(ctx, params):
     h, x = params["height"], 20.0 * params["active"]
     ctx.box(10, 10, h, at=(x, 0, 0))
     ctx.dimension("height", (x - 5, -5, 0), (x - 5, -5, h))
-    ctx.spot("Roof", (x, 0, h), ["roof", "height", "secret"], normal=(0, 0, 1))
-    ctx.spot("Door", (x, 0, 0), "door", normal=(0, 0, -1))
+    ctx.part("Roof", ["roof", "height", "secret"])
+    ctx.part("Door", "door")
     if params["secret"] > 5:
         ctx.toolbar(["height"], at=(x, 0, h))
 '''
@@ -52,6 +54,10 @@ def panel(script):
     win._script_preview(dlg, script)
     win.inspector.dock_tool(dlg)
     QTest.qWait(100)
+    for _ in range(50):                           # until it is laid out, also on a busy computer
+        if win.inspector.x() > win.viewport.width() / 2:
+            break
+        QTest.qWait(100)
     yield win, dlg, win.viewport.script_overlay
     dlg.reject()
     app.processEvents()
@@ -118,7 +124,7 @@ def test_the_bar_shows_and_changes_the_settings(panel):
     win, dlg, bar = panel
     paint(win.viewport)
     assert bar.isVisible()
-    assert texts(bar) == ["◀", "House 1 / 3 ▾", "▶", "Height 30 ▾", "Roof ▾", "Door", "Sign ▾"]
+    assert texts(bar) == ["◀", "House 1 / 3 ▾", "▶", "Roof", "Door", "Height 30 ▾", "Roof ▾", "Door", "Sign ▾"]
     b = bar.buttons()
     b["active:previous"].click()                      # round to the last
     assert dlg.values()["active"] == 3 and dlg.last_changed == "active"
@@ -181,8 +187,8 @@ def test_the_script_chooses_what_the_bar_shows_and_hidden_settings_stay_hidden(p
     win, dlg, bar = panel
     dlg.edit_value("secret", 9.0)
     QTest.qWait(400)
-    assert texts(bar) == ["Height 30 ▾"]
-    dlg.layout_data = dict(dlg.layout_data, hidden=["height"])
+    assert texts(bar) == ["Roof", "Door", "Height 30 ▾"]
+    dlg.layout_data = dict(dlg.layout_data, hidden=["height", "roof", "secret", "door"])
     bar.refresh()
     assert not bar.isVisible()
 
@@ -207,66 +213,94 @@ def test_a_failing_run_keeps_the_bar_but_no_sizes(panel, script):
     assert bar.isVisible() and "Height 33 ▾" in texts(bar)
 
 
-def click_spot(vp, label):
-    paint(vp)
-    x, y = next((x, y) for x, y, i in vp.script_overlay.spot_places if vp.script_overlay._spots[i].label == label)
-    assert vp.model_dimension_at(x + 5, y)[0] == "spot"
-    QTest.mouseClick(vp, Qt.MouseButton.LeftButton, pos=QPoint(round(x), round(y)))
-
-
-def test_a_point_opens_the_settings_of_its_part(panel):
+def test_a_part_opens_its_settings_with_pictures_to_choose_from(panel):
     win, dlg, bar = panel
     vp = win.viewport
-    paint(vp)
-    assert [bar._spots[i].label for _, _, i in bar.spot_places] == ["Roof"]       # the door faces down, away from the viewer
-    click_spot(vp, "Roof")
+    roof = bar.buttons()["part/Roof"]
+    assert not roof.icon().isNull() and bar.buttons()["part/Door"].icon().isNull()        # no picture: only the name
+    roof.click()
     popup = bar.popup
-    assert list(popup.fields) == ["roof", "height", "secret"]
+    assert roof.isChecked() and list(popup.fields) == ["roof", "height", "secret"]
     assert popup.geometry().right() < win.inspector.x() and vp.rect().contains(popup.geometry())
-    popup.fields["roof"].setCurrentIndex(1)
+    tiles = popup.fields["roof"].tiles
+    assert tiles["Flat"].isChecked() and not tiles["Gable"].icon().isNull()
+    tiles["Gable"].click()
     popup.fields["height"].setValue(48)
     assert (dlg.values()["roof"], dlg.values()["height"]) == ("Gable", 48)
+    assert popup.fields["roof"].caption.text() == "Roof: Gable"
     QTest.qWait(400)
     assert bar.popup is popup and vp.preview_mesh.bounds_max[2] == pytest.approx(48)      # stays open for the next change
+    dlg.edit_value("roof", "Flat")                # changed in the panel
+    assert popup.value("roof") == "Flat" and tiles["Flat"].isChecked()
     dlg.edit_value("secret", 9.0)                 # the bar gets other buttons
     QTest.qWait(400)
-    assert bar.popup is popup and popup.value("secret") == 9.0
-    QTest.keyClick(popup.fields["height"], Qt.Key.Key_Escape)
+    assert bar.popup is popup and bar.buttons()["part/Roof"].isChecked()
+    QTest.keyClick(tiles["Flat"], Qt.Key.Key_Escape)
     assert bar.popup is None and win.inspector.current_tool_dlg is dlg
+    assert not bar.buttons()["part/Roof"].isChecked()
 
 
-def test_a_second_click_on_the_point_closes_it_and_hidden_settings_are_left_out(panel):
+def test_a_second_click_on_the_part_closes_it_and_another_part_takes_over(panel):
     win, dlg, bar = panel
-    vp = win.viewport
-    click_spot(vp, "Roof")
-    assert bar.popup is not None
-    click_spot(vp, "Roof")
-    assert bar.popup is None
-    dlg.layout_data = dict(dlg.layout_data, hidden=["roof", "secret"])
+    roof, door = bar.buttons()["part/Roof"], bar.buttons()["part/Door"]
+    roof.click()
+    roof.click()
+    assert bar.popup is None and not roof.isChecked()
+    roof.click()
+    door.click()
+    assert list(bar.popup.fields) == ["door"] and (roof.isChecked(), door.isChecked()) == (False, True)
+
+
+def test_settings_hidden_in_the_panel_are_left_out_of_the_parts(panel):
+    win, dlg, bar = panel
+    dlg.layout_data = dict(dlg.layout_data, hidden=["roof", "secret", "door"])
     dlg.edit_value("height", 31.0)
     QTest.qWait(400)
-    click_spot(vp, "Roof")
+    assert "part/Door" not in bar.buttons()
+    bar.buttons()["part/Roof"].click()
     assert list(bar.popup.fields) == ["height"]
 
 
-def test_a_point_needs_settings_that_exist(script):
-    script.write_text(SCRIPT.replace('"door", normal', '"doors", normal'))
+def test_the_settings_open_on_the_side_with_most_room(panel, monkeypatch):
+    """They must not hide what is being changed."""
+    win, dlg, bar = panel
+    monkeypatch.setattr(bar, "_room", lambda: (200, 1200))
+    for x, left_side in ((400.0, False), (1000.0, True)):
+        monkeypatch.setattr(bar, "_anchor", lambda x=x: (x, 300.0))
+        bar.open_part("Roof")
+        box = bar.popup.geometry()
+        assert (box.left() == 200) if left_side else (box.right() == 1199)
+        bar.close_popup()
+
+
+def test_a_choice_in_the_bar_with_pictures_shows_them(panel):
+    win, dlg, bar = panel
+    bar.buttons()["roof"].click()
+    bar.popup.fields["roof"].tiles["Gable"].click()
+    assert dlg.values()["roof"] == "Gable"
+
+
+def test_a_part_needs_settings_that_exist(script):
+    script.write_text(SCRIPT.replace('"door")', '"doors")'))
     with pytest.raises(ScriptRunError, match="doors"):
         preview_run(script)
 
 
-@pytest.mark.parametrize("places, side", [([500, 600, 700], "right"), ([800, 1000, 1100], "left"), ([250, 700, 1150], "point")])
-def test_the_settings_open_beside_all_the_points(panel, monkeypatch, places, side):
-    """Close to the point they hid what was being changed (the text on the napkin ring)."""
-    win, dlg, bar = panel
-    paint(win.viewport)
-    monkeypatch.setattr(bar, "_room", lambda: (200, 1200))
-    bar.spot_places = [(float(x), 300.0, i) for x, i in zip(places, (1, 0, 2))]
-    bar.open_spot(0)
-    box = bar.popup.geometry()
-    if side == "right":
-        assert box.left() > places[-1] + 13 and box.right() <= 1200
-    elif side == "left":
-        assert box.right() < places[0] - 13 and box.left() >= 200
-    else:
-        assert box.left() > places[1] + 13 and box.right() <= 1200
+@pytest.mark.parametrize("pictures, problem", [
+    ('{"Roof": "<svg onload=x>"}', "SVG path data"), ('{"roof": {"Dome": "M1 1"}}', "no choice 'Dome'"),
+    ('{"height": {"30": "M1 1"}}', "only a choice"), ('["M1 1"]', "must be a dict")])
+def test_pictures_are_checked(script, pictures, problem):
+    script.write_text(SCRIPT.replace("PICTURES = ", f"PICTURES = {pictures}\nOLD = "))
+    assert problem in read_info(script).error
+
+
+def test_parameters_can_share_colours(tmp_path):
+    path = tmp_path / "colours.py"
+    path.write_text('''
+PARAMS = [{"name": "wall", "type": "choice", "default": "Red", "choices": ["Red", "Blue"]},
+          {"name": "edge", "type": "choice", "default": "Red", "choices": ["As the wall", "Red", "Blue"]}]
+PICTURES = {("wall", "edge"): {"Red": "#c81414", "Blue": "#1432c8"}}
+def run(ctx, params): pass
+''')
+    info = read_info(path)
+    assert not info.error and info.pictures["wall"] == info.pictures["edge"] == {"Red": "#c81414", "Blue": "#1432c8"}

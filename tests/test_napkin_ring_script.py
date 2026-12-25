@@ -8,6 +8,7 @@ import shapely
 from PySide6.QtWidgets import QApplication
 
 from omacad.model.document import Document
+from omacad.scripting.loader import read_info
 from omacad.scripting.runner import preview_run, run_script
 
 SCRIPT = Path.home() / ".config/omacad/scripts/servettring_namnspar.py"
@@ -182,14 +183,11 @@ def test_the_strip_is_sunk_into_the_wall(wall, sink):
 
 @pytest.mark.parametrize("view, strip, ring", [("Utskrift", True, True), ("Monterad", True, True), ("Bara ringen", False, True),
                                                ("Bara remsor", True, False)])
-def test_points_sit_on_the_part_whose_settings_they_open(view, strip, ring):
+def test_the_parts_in_view_have_buttons_and_every_setting_one_place(view, strip, ring):
     QApplication.instance() or QApplication([])
-    solid, res = preview_run(SCRIPT, {"names": "EVA", "view": view})
-    spots = {s.label: s for s in res.spots}
-    assert ("Namn och text" in spots, "Ringen" in spots) == (strip, ring)
-    names = [n for s in res.spots for n in s.names]
-    assert len(names) == len(set(names))                 # every setting in one place
-    for s in res.spots:
-        way = s.normal / np.linalg.norm(s.normal)
-        hits = solid.ray_cast(s.at + 2 * way, s.at - 2 * way)
-        assert hits and abs(hits[0].distance * 4 - 2) < 0.75, s.label      # on the surface, facing the way it says
+    parts = {p.label: p.names for p in preview_run(SCRIPT, {"names": "EVA", "view": view})[1].parts}
+    assert ("Namn" in parts, "Ringen" in parts) == (strip, ring)
+    names = [n for part in parts.values() for n in part]
+    assert len(names) == len(set(names))
+    pictures = read_info(SCRIPT).pictures
+    assert all(label in pictures for label in parts)

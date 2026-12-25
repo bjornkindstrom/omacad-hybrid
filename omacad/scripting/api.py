@@ -262,12 +262,10 @@ ProfileChoice = Union[None, int, str, Tuple[float, float], Sequence[int]]
 
 
 @dataclass
-class Spot:
-    """A point on the live preview that opens the settings of the part it sits on (`ctx.spot`)."""
+class Part:
+    """A part of the model with a button of its own beside the live preview (`ctx.part`)."""
     label: str
-    at: np.ndarray
     names: List[str]
-    normal: Optional[np.ndarray] = None      # which way the part faces: hidden while it is turned away
 
 
 class ScriptContext:
@@ -292,7 +290,7 @@ class ScriptContext:
         self.adjusted: Dict[str, Any] = {}   # values the script changed itself with adjust()
         self.notes: List[str] = []    # why it changed them, for the person
         self._sizes: Dict[str, Any] = {}     # dimension(): {parameter: (places, centre, label)}
-        self.spots: List[Spot] = []
+        self.parts: List[Part] = []
         self.toolbar_names: Optional[List[str]] = None
         self.toolbar_point: Optional[Point3] = None
         self._log_fn = log
@@ -357,15 +355,16 @@ class ScriptContext:
                                None if centre is None else np.asarray(centre, dtype=float))
                 for name, (places, centre, label) in self._sizes.items()]
 
-    def spot(self, label: str, at, names: Sequence[str], normal=None) -> None:
-        """A point at `at` (x, y, z) on the live preview; a click on it shows the parameters `names` right there. Give
-        each part of the model its own. `normal` is the way that side faces: the point hides when it is turned away."""
+    def part(self, label: str, names: Sequence[str]) -> None:
+        """A button in the bar beside the live preview that shows the parameters `names` of one part of the model. Its
+        picture is `PICTURES[label]`."""
         names = [names] if isinstance(names, str) else [str(n) for n in names]
         unknown = [n for n in names if n not in (self._params or {})]
         if unknown or not names:
-            raise ScriptError(f"ctx.spot({str(label)!r}) needs names from PARAMS" + (f", not {unknown}." if unknown else "."))
-        self.spots.append(Spot(str(label), np.asarray(_pt3(at, "at"), dtype=float), names,
-                               None if normal is None else np.asarray(_pt3(normal, "normal"), dtype=float)))
+            raise ScriptError(f"ctx.part({str(label)!r}) needs names from PARAMS" + (f", not {unknown}." if unknown else "."))
+        if any(p.label == str(label) for p in self.parts):
+            raise ScriptError(f"ctx.part({str(label)!r}): that part is there already.")
+        self.parts.append(Part(str(label), names))
 
     def toolbar(self, names: Optional[Sequence[str]] = None, at=None) -> None:
         """The small bar of settings beside the live preview: show only these of the script's QUICK settings now, and

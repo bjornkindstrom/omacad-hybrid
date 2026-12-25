@@ -73,7 +73,6 @@ class ModelDimensionsMixin:
         self.model_badges = []
         if self.script_overlay is not None:
             self.script_overlay.follow_camera()
-            self.script_overlay.draw_spots(painter)
         dims, from_sketch = self.shown_model_dimensions()
         if from_sketch is not None:
             self.draw_sketch_dimensions(painter, *from_sketch)
@@ -144,9 +143,6 @@ class ModelDimensionsMixin:
         """(step, parameter) or (sketch, dimension) of the box under the pointer, None in a sketch or beside them."""
         if self.doc.active_sketch is not None:
             return None
-        spot = self.script_overlay.spot_at(x, y) if self.script_overlay is not None else None
-        if spot is not None:
-            return "spot", spot
         for rect, dim in reversed(self.model_badges):
             if rect.contains(x, y):
                 return dim.feature_id, dim.key
@@ -161,8 +157,7 @@ class ModelDimensionsMixin:
             if hit:
                 self.hover_edge = self.hover_face = self.hover_surface = None
                 self.setCursor(Qt.CursorShape.PointingHandCursor)
-                self.status_message.emit("Click to change the settings of this part." if hit[0] == "spot" else
-                                         "Click to type a new size, a formula or a parameter name.")
+                self.status_message.emit("Click to type a new size, a formula or a parameter name.")
             else:
                 self.unsetCursor()
             self.update()
@@ -172,7 +167,7 @@ class ModelDimensionsMixin:
         """Type a new value for a box that was clicked. The body stays selected, so the next size can follow."""
         doc = self.doc
         if self.script_overlay is not None:
-            (self.script_overlay.open_spot if hit[0] == "spot" else self.script_overlay.type_dimension)(hit[1])
+            self.script_overlay.type_dimension(hit[1])
             self._hover_model_dim = None
             self.update()
             return

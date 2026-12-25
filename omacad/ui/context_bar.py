@@ -21,10 +21,11 @@ class ContextBar(QFrame):
             QFrame#ContextBar { background-color: rgba(30, 34, 40, 240); border: 1px solid #4B5563; border-radius: 6px; }
             QToolButton { border: none; border-radius: 4px; padding: 3px; color: #E0E3E7; background: transparent; }
             QToolButton:hover { background-color: #E26D28; }
+            QToolButton:checked { background-color: #4B5563; }
         """, """
             QFrame#ContextBar { background-color: @surface; border: 1px solid @border; border-radius: 6px; }
             QToolButton { border: none; border-radius: 4px; padding: 3px; color: @text; background: transparent; }
-            QToolButton:hover { background-color: @selection; }
+            QToolButton:hover, QToolButton:checked { background-color: @selection; }
         """)
         self.row = QHBoxLayout(self)
         self.row.setContentsMargins(4, 3, 4, 3)

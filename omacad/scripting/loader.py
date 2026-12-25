@@ -1,6 +1,7 @@
 """Reading user scripts: their NAME / DESCRIPTION / PARAMS without running them, loading the module, and turning the
 values typed in the parameter panel into the dict `run(ctx, params)` gets."""
 import ast
+import re
 import importlib.util
 import itertools
 from dataclasses import dataclass, field
@@ -69,6 +70,7 @@ class ScriptInfo:
     presets: List[Dict[str, Any]] = field(default_factory=list)
     groups: List[Dict[str, Any]] = field(default_factory=list)     # GROUPS: the panel's setting buttons
 
+    pictures: Dict[str, Any] = field(default_factory=dict)         # PICTURES: drawings of the parts and the choices
     quick: List[Dict[str, Any]] = field(default_factory=list)      # QUICK: the settings in the bar beside the model
 
     @property
@@ -179,6 +181,41 @@ QUICK_KEYS = ("param", "label", "step", "of")
 QUICK_DEFAULT = 5        # settings in the bar of a script that has no QUICK
 
 
+PATH_DATA = re.compile(r"[MmLlHhVvCcSsQqTtAaZz0-9eE\s.,+-]+")
+COLOUR = re.compile(r"#[0-9A-Fa-f]{6}")
+
+
+def parse_pictures(raw: Any, params: List[Param]) -> Dict[str, Any]:
+    """PICTURES: {part or yes/no parameter: picture, choice parameter: {choice: picture}}. A tuple of parameters shares
+    one dict. A picture is SVG path data in a 24 x 24 box or a colour, "#rrggbb"."""
+    by_name, out = {p.name: p for p in params}, {}
+    if raw is None:
+        return out
+    if not isinstance(raw, dict):
+        raise ScriptError("PICTURES must be a dict, e.g. {\"Roof\": \"M2 13L12 4l10 9\"}.")
+
+    def checked(picture, where):
+        if not isinstance(picture, str) or not (COLOUR.fullmatch(picture) or PATH_DATA.fullmatch(picture)):
+            raise ScriptError(f"PICTURES[{where!r}] must be SVG path data like \"M2 13L12 4l10 9\" or a colour like \"#c81414\".")
+        return picture
+    for key, value in raw.items():
+        names = key if isinstance(key, tuple) else (key,)
+        if not isinstance(value, dict):
+            out.update({str(name): checked(value, name) for name in names})
+            continue
+        for name in names:
+            if name not in by_name or by_name[name].type != "choice":
+                raise ScriptError(f"PICTURES[{name!r}]: only a choice parameter has a picture for each choice.")
+        known = {c for name in names for c in by_name[name].choices}
+        for choice, picture in value.items():
+            if choice not in known:
+                raise ScriptError(f"PICTURES[{key!r}]: there is no choice {choice!r}.")
+            checked(picture, choice)
+        for name in names:
+            out[name] = {c: value[c] for c in by_name[name].choices if c in value}
+    return out
+
+
 def parse_quick(raw: Any, params: List[Param], easy: Optional[List[str]] = None) -> List[Dict[str, Any]]:
     """QUICK (names, or dicts with param, label, step and of) validated against `params`, every key filled in. Without
     QUICK: the first Easy settings."""
@@ -257,6 +294,7 @@ def read_info(path) -> ScriptInfo:
         info.presets = parse_presets(_literal(tree, "PRESETS"), info.params)
         info.groups = parse_groups(_literal(tree, "GROUPS"), info.params)
         info.quick = parse_quick(_literal(tree, "QUICK"), info.params, easy)
+        info.pictures = parse_pictures(_literal(tree, "PICTURES"), info.params)
         img = _literal(tree, "IMAGE")
         if isinstance(img, str) and img.strip():
             candidate = (path.parent / img.strip()).resolve()

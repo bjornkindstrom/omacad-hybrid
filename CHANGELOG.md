@@ -1,4 +1,9 @@
-# Hybrid-experiment — 0.9.9.80.316
+# Hybrid-experiment — 0.9.9.80.317
+
+## 0.9.9.80.317 - 2026-12-25
+
+### Changed
+- **Picture buttons for a script's parts.** The bar above a script's live preview has a button with a picture for each part of the model (`ctx.part`), and the part's choices are pictures too (`PICTURES`: line drawings or colour samples) instead of lists. They replace the points on the model (`ctx.spot`), and the settings open at the side of the view so that the model stays in sight.
 
 ## 0.9.9.80.316 - 2026-12-25
 

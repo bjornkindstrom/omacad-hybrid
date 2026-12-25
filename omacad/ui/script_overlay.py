@@ -1,30 +1,38 @@
-"""A script's settings beside its live preview while its panel is open: a small bar with the few that matter most (QUICK),
-the sizes the script draws on the model (`ctx.dimension`) and points that open the settings of one part (`ctx.spot`). The panel's fields stay the source of truth."""
+"""A script's settings beside its live preview while its panel is open: a small bar with the few that matter most (QUICK)
+and a button for each part of the model (`ctx.part`), and the sizes the script draws on the model (`ctx.dimension`).
+The panel's fields stay the source of truth."""
 from __future__ import annotations
 
 from dataclasses import replace
 
 import numpy as np
-from PySide6.QtCore import QEvent, QPointF, QRectF, Qt, QTimer
-from PySide6.QtGui import QAction, QBrush, QFont, QIcon, QPen
+from PySide6.QtCore import QEvent, QSize, Qt, QTimer
+from PySide6.QtGui import QAction, QIcon
 from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QFrame, QLabel, QLineEdit, QMenu, QToolButton, QVBoxLayout,
                                QWidget)
 
 from omacad.ui import theme
 from omacad.ui.context_bar import ContextBar
+from omacad.ui.script_pictures import PictureChoice, picture_icon
 from omacad.ui.settings import get_settings
 
 ABOVE_PX = 22                # between the bar and the top of what it belongs to
 EDGE_PX = 8
-
-
-SPOT_PX = 8                  # radius of a point on the model
-BESIDE_PX = 40               # from the outermost point to the settings that open
-SPOT_REACH_PX = 13           # how near the pointer must be
+PART_PX = 30                 # a part's picture in the bar
+PART = "part/"               # its button's name: this and its label
 
 
 def _plain(text: str) -> str:
     return text.replace("&", "&&")
+
+
+def _short_titles(params) -> list:
+    """The titles without what they all begin with ("House: Roof", "House: Tiles")."""
+    titles = [p.title for p in params]
+    starts = {t.split(": ", 1)[0] if ": " in t else None for t in titles}
+    if len(starts) == 1 and None not in starts:
+        titles = [t.split(": ", 1)[1] for t in titles]
+    return titles
 
 
 def _number(value) -> str:
@@ -32,8 +40,8 @@ def _number(value) -> str:
 
 
 class ValuePopup(QFrame):
-    """One or more settings where they belong, under a button of the bar or beside a point on the model: the same fields
-    as in the panel, with sliders for numbers. Enter, Esc or a click elsewhere closes it; a value counts at once."""
+    """One or more settings where they belong, under a button of the bar or beside the model: the same fields as
+    in the panel, but with pictures for the choices that have them and sliders for numbers. Enter, Esc or a click elsewhere closes it; a value counts at once."""
 
     def __init__(self, overlay, title: str, params, values):
         super().__init__(overlay.view)
@@ -44,9 +52,15 @@ class ValuePopup(QFrame):
         theme.style(self, """
             QFrame#ScriptValuePopup { background-color: rgba(30, 34, 40, 240); border: 1px solid #4B5563; border-radius: 6px; }
             QLabel, QCheckBox { color: #E0E3E7; background: transparent; }
+            QToolButton { border: 1px solid transparent; border-radius: 4px; padding: 3px; color: #E0E3E7; background: transparent; }
+            QToolButton:hover, QToolButton:focus { border-color: #E26D28; }
+            QToolButton:checked { background-color: #4B5563; border-color: #E26D28; }
         """, """
             QFrame#ScriptValuePopup { background-color: @surface; border: 1px solid @border; border-radius: 6px; }
             QLabel, QCheckBox { color: @text; background: transparent; }
+            QToolButton { border: 1px solid transparent; border-radius: 4px; padding: 3px; color: @text; background: transparent; }
+            QToolButton:hover, QToolButton:focus { border-color: @accent; }
+            QToolButton:checked { background-color: @selection; border-color: @accent; }
         """)
         lay = QVBoxLayout(self)
         lay.setContentsMargins(10, 8, 10, 10)
@@ -56,15 +70,25 @@ class ValuePopup(QFrame):
         heading.setFont(font)
         lay.addWidget(heading)
         self.fields = {}
-        for p in params:
+        pictures = overlay.dlg.info.pictures
+        for p, name in zip(params, _short_titles(params)):
+            if p.type == "choice" and p.name in pictures:
+                field = self.fields[p.name] = PictureChoice(name, p.choices, pictures[p.name], values[p.name], self)
+                field.caption.setToolTip(p.help)
+                field.changed.connect(lambda name=p.name: overlay.edit(name, self.value(name)))
+                lay.addWidget(field)
+                continue
             field = self.fields[p.name] = overlay.dlg._field(p, values[p.name])
             field.setToolTip(p.help)
             if isinstance(field, QCheckBox):
-                field.setText(_plain(p.title))
+                field.setText(_plain(name))
+                if p.name in pictures:
+                    field.setIcon(picture_icon(pictures[p.name], PART_PX))
+                    field.setIconSize(QSize(PART_PX, PART_PX))
                 changed = field.toggled
             else:
                 if len(params) > 1:
-                    lay.addWidget(QLabel(_plain(p.title)))
+                    lay.addWidget(QLabel(_plain(name)))
                 field.setMinimumWidth(200)
                 if p.unit and hasattr(field, "setSuffix"):
                     field.setSuffix(f" {p.unit}")
@@ -80,14 +104,17 @@ class ValuePopup(QFrame):
 
     def value(self, name: str):
         w = self.fields[name]
-        return (w.isChecked() if isinstance(w, QCheckBox) else w.currentData() if isinstance(w, QComboBox) else
+        return (w.value() if isinstance(w, PictureChoice) else w.isChecked() if isinstance(w, QCheckBox) else w.currentData() if isinstance(w, QComboBox) else
                 w.text() if isinstance(w, QLineEdit) else w.value())
 
     def follow(self, values) -> None:
         """The panel or the script itself changed something."""
         for name, w in self.fields.items():
             if self.value(name) != values[name]:
-                self.overlay.dlg.show_value(w, values[name])
+                if isinstance(w, PictureChoice):
+                    w.set_value(values[name])
+                else:
+                    self.overlay.dlg.show_value(w, values[name])
 
     def eventFilter(self, obj, event):
         if event.type() in (QEvent.Type.ShortcutOverride, QEvent.Type.KeyPress) and event.key() in (
@@ -111,6 +138,9 @@ class ValuePopup(QFrame):
 
     def take_focus(self) -> None:
         first = next(iter(self.fields.values()))
+        if isinstance(first, PictureChoice):
+            first.take_focus()
+            return
         first.setFocus()
         if hasattr(first, "selectAll"):
             first.selectAll()
@@ -124,9 +154,8 @@ class ScriptOverlay(ContextBar):
         self.popup = None
         self._result = None            # the last preview that worked
         self._sizes = []
-        self._spots = []               # ctx.spot, without the settings hidden in the panel
-        self.spot_places = []          # [(x, y, index)] drawn in this frame, the nearest last
-        self._open_spot = None         # the point the open popup belongs to
+        self._parts = {}               # what parts() gave last
+        self._open_part = None         # the part whose settings are open
         self._spot = None              # where follow_camera last put the bar
         view.script_overlay = self
         dlg.changed.connect(self.refresh)
@@ -143,10 +172,6 @@ class ScriptOverlay(ContextBar):
     def show_result(self, result) -> None:
         """A new live preview (None: the script stopped; the bar stays so that the value can be changed back)."""
         self._sizes = result.dimensions if result is not None else []
-        if result is not None:                  # a point stays while its settings are open, also if the run failed
-            hidden = set(self.dlg.layout_data["hidden"])
-            left = [replace(s, names=[n for n in s.names if n not in hidden]) for s in result.spots]
-            self._spots = [s for s in left if s.names]
         if result is not None and result.bounds is not None:
             self._result = result
         self.refresh()
@@ -165,18 +190,24 @@ class ScriptOverlay(ContextBar):
         by_name = {q["param"]: q for q in self.dlg.info.quick if q["param"] not in hidden}
         return [by_name[n] for n in (by_name if wanted is None else dict.fromkeys(wanted)) if n in by_name]
 
+    def parts(self) -> dict:
+        """{part: its settings}, without the ones hidden in the panel."""
+        hidden = set(self.dlg.layout_data["hidden"])
+        parts = self._result.parts if self._result is not None else []
+        left = {part.label: [n for n in part.names if n not in hidden] for part in parts}
+        return {label: names for label, names in left.items() if names}
+
     def refresh(self) -> None:
-        items = self.items()
+        items, self._parts = self.items(), self.parts()
         if self.popup is not None:
             self.popup.follow(self.dlg.values())
-        if self._result is None or not items or not get_settings().get("solid_context_bar", True):
-            if self._open_spot is None:
-                self.close_popup()
+        if self._result is None or not (items or self._parts) or not get_settings().get("solid_context_bar", True):
+            self.close_popup()
             self.hide()
             return
-        kinds = tuple(q["param"] for q in items)
+        kinds = (*(q["param"] for q in items), *(PART + label for label in self._parts))
         if kinds != self.kinds:
-            if self._open_spot is None:
+            if self._open_part not in self._parts:
                 self.close_popup()              # its button goes away
             self._rebuild(items)
             self.kinds = kinds
@@ -203,8 +234,13 @@ class ScriptOverlay(ContextBar):
         btn.setToolTip(tip)
 
     def _rebuild(self, items) -> None:
+        """The setting with arrows (which house, say) first, then the parts, then the rest, which gives way first."""
         self._clear()
-        for q in items:
+        items = sorted(items, key=lambda q: not q["step"]) if self._parts else items
+        steps = sum(q["step"] for q in items)
+        for i, q in enumerate(items):
+            if i == steps:
+                self._add_parts()
             name, p = q["param"], self.params[q["param"]]
             if q["step"]:
                 self._text_button(f"{name}:previous", "◀", lambda q=q: self.step(q, -1), f"{q['label']}: previous")
@@ -213,6 +249,21 @@ class ScriptOverlay(ContextBar):
                 btn.setCheckable(True)
             if q["step"]:
                 self._text_button(f"{name}:next", "▶", lambda q=q: self.step(q, 1), f"{q['label']}: next")
+
+        if steps == len(items):
+            self._add_parts()
+
+    def _add_parts(self) -> None:
+        for label, names in self._parts.items():
+            btn = self._text_button(PART + label, _plain(label), lambda label=label: self.open_part(label),
+                                    ", ".join(_short_titles([self.params[n] for n in names])))
+            btn.setCheckable(True)
+            btn.setChecked(label == self._open_part)
+            picture = self.dlg.info.pictures.get(label)
+            if isinstance(picture, str):
+                btn.setIcon(picture_icon(picture, PART_PX))
+                btn.setIconSize(QSize(PART_PX, PART_PX))
+                btn.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextUnderIcon)
 
     def _text_button(self, name, text, slot, tip="") -> QToolButton:
         self._add(name, QIcon(), tip, slot)
@@ -306,15 +357,32 @@ class ScriptOverlay(ContextBar):
     def open_setting(self, name: str) -> None:
         """A yes/no setting changes at once, a choice opens its list and anything else its field."""
         p, value = self.params[name], self.dlg.values()[name]
-        again = self.popup is not None and self._open_spot is None and self.popup.names == [name]
+        again = self.popup is not None and self._open_part is None and self.popup.names == [name]
         self.close_popup()
         if p.type == "bool":
             self.edit(name, not value)
-        elif p.type == "choice":
+        elif p.type == "choice" and name not in self.dlg.info.pictures:
             self._choices(p, value).popup(self._under(name, global_pos=True))
         elif not again:
             at = self._under(name)
             self._open_popup(ValuePopup(self, p.title, [p], {name: value}), at.x(), at.y(), self.y() - 4)
+
+    def open_part(self, label: str) -> None:
+        """The settings of a part, at the side of the view with the most room beside the model, so that what changes
+        stays in sight; a second click closes them."""
+        again = self._open_part == label
+        self.close_popup()
+        if again:
+            self.buttons()[PART + label].setChecked(False)
+            return
+        popup = ValuePopup(self, label, [self.params[n] for n in self._parts[label]], self.dlg.values())
+        left, right = self._room()
+        anchor = self._anchor()
+        middle = anchor[0] if anchor is not None else self.geometry().center().x()
+        x = left if middle - left > right - middle else right - popup.width()
+        self._open_popup(popup, x, self.geometry().bottom() + 4, self.y() - 4)
+        self._open_part = label
+        self.buttons()[PART + label].setChecked(True)
 
     def _open_popup(self, popup, x: float, y: float, else_above: float) -> None:
         """Shows it with its top left corner at (x, y), or ending at `else_above` when there is no room below."""
@@ -347,68 +415,16 @@ class ScriptOverlay(ContextBar):
 
     def close_popup(self) -> None:
         popup, self.popup = self.popup, None
-        self._open_spot = None
+        label, self._open_part = self._open_part, None
         if popup is not None:
+            btn = self.buttons().get(PART + label) if label is not None else None
+            if btn is not None:
+                btn.setChecked(False)
             QApplication.instance().focusChanged.disconnect(popup._focus_moved)
             popup.hide()
             popup.deleteLater()
             self._spot = None
             self.view.update()
-
-    # ---- points on the model --------------------------------------------------------------------------------
-    def draw_spots(self, painter) -> None:
-        """The points that face the viewer; the one under the pointer, or open, is lit and tells its name."""
-        view = self.view
-        self.spot_places = []
-        if not self._spots or not get_settings().get("solid_context_bar", True):
-            return
-        eye = np.linalg.inv(view.get_matrices()[1])[:3, 3]
-        for i, spot in enumerate(self._spots):
-            if spot.normal is not None and spot.normal @ (eye - spot.at) <= 0:
-                continue
-            at = view.world_to_screen(spot.at)
-            if at is not None:
-                self.spot_places.append((float(at[0]), float(at[1]), i))
-        hovered = view._hover_model_dim[1] if view._hover_model_dim and view._hover_model_dim[0] == "spot" else None
-        painter.save()
-        painter.setFont(QFont(theme.font_family(), 9, QFont.Weight.Bold))
-        for x, y, i in self.spot_places:
-            lit = i == hovered or self._spots[i].label == self._open_spot
-            painter.setPen(QPen(theme.qcolor(255, 255, 255), 2.0))
-            painter.setBrush(QBrush(theme.qcolor(226, 109, 40) if lit else theme.qcolor(37, 99, 201)))
-            painter.drawEllipse(QPointF(x, y), SPOT_PX, SPOT_PX)
-        for x, y, i in self.spot_places:
-            if i == hovered:
-                label = self._spots[i].label
-                fm = painter.fontMetrics()
-                rect = QRectF(x + SPOT_PX + 6, y - 11, fm.horizontalAdvance(label) + 20, 22)
-                view.paint_dimension_badge(painter, rect, label, True, None)
-        painter.restore()
-
-    def spot_at(self, x: float, y: float):
-        """Index of the nearest point within reach of the pointer."""
-        near = [((x - sx) ** 2 + (y - sy) ** 2, i) for sx, sy, i in self.spot_places]
-        best = min(near, default=None)
-        return best[1] if best is not None and best[0] <= SPOT_REACH_PX ** 2 else None
-
-    def open_spot(self, index: int) -> None:
-        """The settings of the part, beside its point; a second click closes them."""
-        spot = self._spots[index]
-        again = self._open_spot == spot.label
-        self.close_popup()
-        place = next(((x, y) for x, y, i in self.spot_places if i == index), None)
-        if again or place is None:
-            return
-        self._open_spot = spot.label
-        popup = ValuePopup(self, spot.label, [self.params[n] for n in spot.names], self.dlg.values())
-        across = [x for x, _, _ in self.spot_places]        # beside all the points, so that what changes stays in view
-        (left, right), w = self._room(), popup.width()
-        x = max(across) + BESIDE_PX
-        if x + w > right:
-            x = min(across) - BESIDE_PX - w
-        if x < left:                                        # no room on either side: beside this point only
-            x = place[0] + 24 if place[0] + 24 + w <= right else place[0] - 24 - w
-        self._open_popup(popup, x, place[1] - 20, self.view.height() - EDGE_PX)
 
     def type_dimension(self, name: str) -> None:
         """A click on a size on the model: type a new one."""
