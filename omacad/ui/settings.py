@@ -58,6 +58,7 @@ DEFAULT_SETTINGS: Dict[str, Any] = {
     "display_style": "shaded_edges",
     "print_check": None,                # limits last used in Inspect > Print Check; None = the standard ones
     "build_plate": False,               # the printer's plate under the model (View > Build Plate); its size is in print_check
+    "model_dimensions": True,           # the sizes of the selected body or face, to click and type over
     "timeline_video": None,             # speed and turning last used in Export > Timeline Video
     "slicer": None,                     # the slicer last chosen in Open in Slicer
     "ground_shadow": True,              # a soft contact shadow under a model resting on the ground    # shaded_edges, shaded, wireframe, hidden_line (View > Display Style)           # view presets, Fit and Find glide to the new view instead of jumping

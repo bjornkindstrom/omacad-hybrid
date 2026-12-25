@@ -148,6 +148,11 @@ MORE = {
                     "does not fit, however it is turned on the plate, gets a red box. Click the red text at the top of the "
                     "view to open Split Body with a cut already placed. Each body is judged on its own, as it stands.",
                     "printer bed size volume fit too large big 256 bambu prusa ender split"),
+    "model_dimensions": ("Select a body to see the sizes of the step it began with: a box, cylinder, cone, prism, sphere or "
+                         "extrusion, with the dimensions of its sketch (up to 12). Select a face to see those of the hole or "
+                         "extrusion that made it. Click a size and type a number, a formula or a parameter name; Esc leaves "
+                         "it as it was. Blue sizes follow a formula. This switches them on and off.",
+                         "edit size length radius diameter height depth direct on model type value"),
     "command_search": ("Press S and type: fil, hole, pat … Enter runs the marked command, the arrow keys choose another. "
                        "With nothing typed the last used commands come first, then those that take the selection.",
                        "find command palette shortcut toolbox search"),

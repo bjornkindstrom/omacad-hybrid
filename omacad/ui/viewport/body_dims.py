@@ -6,6 +6,7 @@ from PySide6.QtGui import QPainter, QPen, QFont, QPolygonF
 from omacad.ui import theme
 
 GAP = 26.0      # px from the box edge out to the dimension line
+FAR_GAP = 62.0  # the same when sizes that can be typed over run nearer (ModelDimensionsMixin)
 
 
 def box_corners(lo, hi) -> np.ndarray:
@@ -44,12 +45,14 @@ def draw_body_dimensions(vp, painter: QPainter) -> None:
     font = QFont(painter.font())
     font.setPixelSize(13)
     painter.setFont(font)
+    said = vp.model_sizes()                     # a size that is there to be typed over is not said twice
     for a, b, value in dimension_edges(screen, lo, hi):
-        _draw_dimension(painter, screen[a], screen[b], centre, f"{value:.2f}")
+        if not any(abs(value - v) < 0.005 for v in said):
+            _draw_dimension(painter, screen[a], screen[b], centre, f"{value:.2f}", FAR_GAP if said else GAP)
     painter.restore()
 
 
-def _draw_dimension(painter: QPainter, a, b, centre, label: str) -> None:
+def _draw_dimension(painter: QPainter, a, b, centre, label: str, gap: float = GAP) -> None:
     d = b - a
     length = float(np.hypot(*d))
     if length < 12:
@@ -58,7 +61,7 @@ def _draw_dimension(painter: QPainter, a, b, centre, label: str) -> None:
     n = np.array([-u[1], u[0]])
     if np.dot(n, (a + b) / 2 - centre) < 0:      # outwards, away from the body
         n = -n
-    p, q = a + n * GAP, b + n * GAP
+    p, q = a + n * gap, b + n * gap
     line = theme.qcolor(224, 227, 231, 220)
     painter.setPen(QPen(line, 1.2))
     for s, t in ((a, p), (b, q)):                 # extension lines from the corners

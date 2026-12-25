@@ -85,6 +85,10 @@ class PointerMixin:
             else:
                 self.show_free_sketch_menu(event.globalPosition().toPoint())
             return
+        if event.button() == Qt.MouseButton.LeftButton:
+            self._pressed_model_dim = self.model_dimension_at(x, y)
+            if self._pressed_model_dim is not None:
+                return                                # typed when the button is let go
         if self._constraint_guide is not None:
             if event.button() == Qt.MouseButton.RightButton:
                 self.constraint_help.dismiss()
@@ -521,6 +525,8 @@ class PointerMixin:
             self.last_mouse_pos = event.position().toPoint()
 
         if event.buttons() == Qt.MouseButton.NoButton and self.hover_status_chip(x, y):
+            return
+        if event.buttons() == Qt.MouseButton.NoButton and self.hover_model_dimension(x, y):
             return
 
         if self.hole_place_mode:

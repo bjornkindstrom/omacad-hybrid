@@ -24,9 +24,10 @@ class DimensionOverlayMixin:
         if not self.doc.active_sketch or not self.sketch_palette.chk_show_dims.isChecked():
             self.dim_badges.clear()
             return
+        self.draw_sketch_dimensions(painter, self.doc.active_sketch, self.doc.active_sketch.plane)
 
-        sketch = self.doc.active_sketch
-        plane = sketch.plane
+    def draw_sketch_dimensions(self, painter: QPainter, sketch, plane) -> None:
+        """The dimensions of a sketch, on `plane` (its own, or where its body has been moved)."""
         self.dim_badges.clear()
 
         font_dim = QFont(theme.font_family(), 9, QFont.Weight.Bold)
@@ -314,24 +315,8 @@ class DimensionOverlayMixin:
                     self.dim_badges[dim.dim_id] = (badge_rect, sketch.sketch_id, dim.dim_id, dim.value)
 
                     is_hovered = (self.hovered_dim_id == dim.dim_id)
-                    if is_hovered:
-                        painter.setPen(QPen(qcolor(255, 255, 255), 1.5))
-                        painter.setBrush(QBrush(qcolor(226, 109, 40, 245)))
-                        painter.drawRoundedRect(badge_rect, 4, 4)
-                        painter.setPen(QPen(qcolor(255, 255, 255)))
-                        painter.drawText(badge_rect, Qt.AlignmentFlag.AlignCenter, f"✏️ {badge_text}")
-                    elif dim.expr:                   # parameter-driven: blue frame and text
-                        painter.setPen(QPen(qcolor(56, 189, 248, 240), 1.6))
-                        painter.setBrush(QBrush(qcolor(12, 38, 56, 235)))
-                        painter.drawRoundedRect(badge_rect, 4, 4)
-                        painter.setPen(QPen(qcolor(125, 211, 252)))
-                        painter.drawText(badge_rect, Qt.AlignmentFlag.AlignCenter, badge_text)
-                    else:
-                        painter.setPen(QPen(qcolor(70, 115, 160, 210), 1.0))
-                        painter.setBrush(QBrush(qcolor(22, 26, 32, 230)))
-                        painter.drawRoundedRect(badge_rect, 4, 4)
-                        painter.setPen(QPen(qcolor(215, 230, 250)))
-                        painter.drawText(badge_rect, Qt.AlignmentFlag.AlignCenter, badge_text)
+                    self.paint_dimension_badge(painter, badge_rect, f"✏️ {badge_text}" if is_hovered else badge_text,
+                                               is_hovered, dim.expr)
 
     def _draw_arrowheads(self, painter: QPainter, s1: Tuple[float, float], s2: Tuple[float, float]):
         """Draws small CAD arrowheads at the endpoints of a dimension line."""

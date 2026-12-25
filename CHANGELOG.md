@@ -1,4 +1,12 @@
-# Hybrid-experiment — 0.9.9.80.306
+# Hybrid-experiment — 0.9.9.80.307
+
+## 0.9.9.80.307 - 2026-12-25
+
+### Added
+- **Sizes on the model**: a selected body shows the sizes of the step it began with (box, cylinder, cone, prism, sphere or extrusion with its sketch's dimensions), and a selected face those of the hole or extrusion that made it. Click one and type a number, a formula or a parameter name. View > Model Dimensions switches them off.
+
+### Changed
+- The outer sizes beside a selected body are left out where a size that can be typed over already tells them.
 
 ## 0.9.9.80.306 - 2026-12-25
 

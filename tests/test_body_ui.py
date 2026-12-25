@@ -40,7 +40,7 @@ def _view(doc):
         x = 200 + (p[:, 0] + p[:, 1]) * 2.0
         y = 300 + (p[:, 0] - p[:, 1]) * 1.0 - p[:, 2] * 2.0
         return np.c_[x, y], np.ones(len(p), bool)
-    return SimpleNamespace(doc=doc, project_points=project)
+    return SimpleNamespace(model_sizes=set, doc=doc, project_points=project)
 
 
 def test_edges_are_the_front_floor_edges_and_one_upright():

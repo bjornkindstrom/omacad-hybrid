@@ -250,6 +250,7 @@ class MainWindow(QMainWindow, ToolPromptsMixin, TextPromptsMixin, EmbossPromptMi
         self.ribbon.look_at_clicked.connect(lambda: self.viewport.look_at_selection())
         self.ribbon.isolate_clicked.connect(self.viewport.toggle_isolate)
         self.ribbon.build_plate_clicked.connect(self.toggle_build_plate)
+        self.ribbon.model_dimensions_clicked.connect(self.viewport.toggle_model_dimensions)
         self.viewport.split_to_fit_requested.connect(lambda body_id: print_tools.split_to_fit(self, body_id))
         self.ribbon.command_search_clicked.connect(self.show_command_search)
         self.ribbon.repeat_last_clicked.connect(self.repeat_last_command)

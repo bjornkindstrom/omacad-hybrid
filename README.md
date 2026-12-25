@@ -1,5 +1,7 @@
 # Omacad Hybrid — Python/Qt + Rust i viewporten
 
+**Mått direkt på modellen** (0.9.9.80.307): markera en kropp, ett hål eller en yta, klicka på måttet i vyn och skriv ett nytt värde, en formel eller ett parameternamn. Går att stänga av i *View > Model Dimensions*.
+
 **Skrivarens byggplatta** (0.9.9.80.306): *View > Build Plate* visar plattan under modellen och ritar en röd ram runt kroppar som inte får plats. Ett klick på den röda texten öppnar *Split Body* med snittet färdigplacerat. Välj skrivare i *View > Printer*.
 
 **Lugnare paneler** (0.9.9.80.305): verktygen visar bara fält som gäller, trädet visar stegens mått, och högerpanelen visar mått på det valda samt ungefärlig vikt och filamentåtgång.

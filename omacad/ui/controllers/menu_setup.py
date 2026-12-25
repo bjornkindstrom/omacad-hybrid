@@ -141,9 +141,11 @@ class MenuSetupMixin:
         act_fit.setShortcuts([QKeySequence("F"), QKeySequence("Home")])
         add_entries(menu_view, commands.VIEW_MENU)
         menu_view.addSeparator()
-        plate = self.command_actions["build_plate"]
-        plate.setCheckable(True)
-        menu_view.aboutToShow.connect(lambda: plate.setChecked(bool(get_settings().get("build_plate", False))))
+        for cid, default in (("build_plate", False), ("model_dimensions", True)):
+            switch = self.command_actions[cid]
+            switch.setCheckable(True)
+            menu_view.aboutToShow.connect(
+                lambda s=switch, cid=cid, default=default: s.setChecked(bool(get_settings().get(cid, default))))
         menu_printer = menu_view.addMenu("Printer")
         menu_printer.aboutToShow.connect(lambda: print_tools.fill_printer_menu(self, menu_printer))
         print_tools.fill_printer_menu(self, menu_printer)

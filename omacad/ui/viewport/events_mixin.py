@@ -473,6 +473,11 @@ class ViewportEventsMixin:
             self._show_general_menu(event)
 
     def mouseReleaseEvent(self, event):
+        if self._pressed_model_dim is not None and event.button() == Qt.MouseButton.LeftButton:
+            hit, self._pressed_model_dim = self._pressed_model_dim, None
+            if self.model_dimension_at(event.position().x(), event.position().y()) == hit:
+                self.edit_model_dimension(hit)
+            return
         if event.button() == Qt.MouseButton.RightButton and getattr(self, "_rfan_gesture_active", False):
             if hasattr(self, "_rfan_timer") and self._rfan_timer.isActive():
                 self._rfan_timer.stop()

@@ -103,6 +103,15 @@ Kör aldrig tester på den riktiga skärmen (Björns regel, `~/.claude/CLAUDE.md
 
 # Dagbok (senaste först)
 
+## Mått direkt på modellen (0.9.9.80.307, 2026-12-25)
+
+- `model/model_dimensions.py` avgör vilket steg som visas och var måttet ligger. En vald yta jämförs med hålens och extruderingarnas geometri, sista steget först. Annars visas steget som kroppen började med. Senare Move-steg räknas in via `placement_after`.
+- Varje mått har flera möjliga lägen, till exempel fyra kanter för höjden, och `clearest` väljer efter kameran.
+- Skissens mått ritas med samma kod som i skissläget: `draw_sketch_dimensions(painter, skiss, plan)`.
+- Värdet skrivs när musknappen släpps. Annars skulle släppet räknas som ett klick på kroppen och ändra markeringen.
+- De gamla yttermåtten (`body_dims.py`) finns kvar, men hoppar över storlekar som redan visas (`model_sizes`).
+- Ett värde som inte ändrats sparas inte, för rutan visar två decimaler och skulle annars avrunda 8,12345.
+
 ## Skrivarens byggplatta (0.9.9.80.306, 2026-12-25)
 
 - `model/build_plate.py` räknar: `placement` (rakt, vridet 90°, på snedden, får inte plats), plattans läge och `suggest_cut`. Varje kropp bedöms för sig, efter sin låda och så som den står. Liggande prövas inte.

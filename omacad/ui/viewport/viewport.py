@@ -53,11 +53,12 @@ from omacad.ui.viewport.solid_selection_mixin import SolidSelectionMixin
 from omacad.ui.viewport.view_tools_mixin import ViewToolsMixin
 from omacad.ui.viewport.box_select_mixin import BoxSelectMixin
 from omacad.ui.viewport.build_plate_mixin import BuildPlateMixin
+from omacad.ui.viewport.model_dimensions_mixin import ModelDimensionsMixin
 from omacad.ui.constraint_help import ConstraintHelp
 from omacad.ui.constraint_help import GUIDE_STEPS
 from omacad.ui import theme
 
-class Viewport3D(NavigationMixin, SolidSelectionMixin, ViewToolsMixin, BoxSelectMixin, BuildPlateMixin, DimensionOverlayMixin, ViewportEventsMixin, MeasureMixin, ContextMenuMixin, SketchToolsMixin, PointerMixin, ProfileMixin, SketchMoveMixin, SketchDimensionsMixin, SketchOperationMixin, QOpenGLWidget, RenderGLMixin, GizmoMixin, PickerMixin, OverlayMixin, TextToolMixin, SketchRotateMixin, SketchScaleMixin,
+class Viewport3D(NavigationMixin, SolidSelectionMixin, ViewToolsMixin, BoxSelectMixin, BuildPlateMixin, ModelDimensionsMixin, DimensionOverlayMixin, ViewportEventsMixin, MeasureMixin, ContextMenuMixin, SketchToolsMixin, PointerMixin, ProfileMixin, SketchMoveMixin, SketchDimensionsMixin, SketchOperationMixin, QOpenGLWidget, RenderGLMixin, GizmoMixin, PickerMixin, OverlayMixin, TextToolMixin, SketchRotateMixin, SketchScaleMixin,
                  PointPickMixin, SketchPatternMixin):
     """Modern OpenGL 3D CAD canvas with Fusion 360 look and feel."""
 
@@ -605,6 +606,7 @@ class Viewport3D(NavigationMixin, SolidSelectionMixin, ViewToolsMixin, BoxSelect
                 self.picked_dim = None
                 self.picked_dim_entities = (None, set())
         self.hover_entity_id = None
+        self.forget_model_dimensions()
         # a hovered edge or face holds the coordinates of the body it was picked on: after a move or a rebuild it
         # would stay lit where the body used to be (Björn #112); the next mouse move picks it again
         if getattr(self, "hover_edge", None) is not None:

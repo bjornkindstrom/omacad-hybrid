@@ -59,7 +59,7 @@ class ContextBar(QFrame):
 
     def _boxes(self) -> list:
         """Rectangles in the view that the bar should rather not cover."""
-        return [b[0] for b in self.view.dim_badges.values()]
+        return self.view._dimension_boxes()
 
     def _show_beside_anchor(self) -> None:
         self.adjustSize()
