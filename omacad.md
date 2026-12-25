@@ -114,6 +114,18 @@ Kör aldrig tester på den riktiga skärmen (Björns regel, `~/.claude/CLAUDE.md
 - **Fälla**: `w.grab()` tar inte med det som ritas ovanpå 3D-vyn (mått, vykub). Använd `viewport.grabFramebuffer()`.
 - Test: `tests/test_script_overlay_ui.py`.
 
+## By-ljuslykta: knapp som slumpar en ny by — 2026-12-25 (rapport 20261225-100850)
+
+- Bara användarskriptet `~/.config/omacad/scripts/by_ljuslykta_hus.py` (backup `.bak-slump`), ingen appkod.
+- **Önskemål**: en slumpknapp där man bara ställer tema, lägsta och högsta hus.
+- **Lösning**: snabbknappen *Slumpa en ny by* sätter `step_action`. `_roll_village` drar nya värden, skriver dem i panelens fält med `ctx.adjust` och nollställer åtgärden, så Run bygger just den by som visades. Tema och de två höjderna ligger överst i panelen. Ljusets mått, väggar, fönstertyp, bågvinkel och färg rörs inte.
+- Det temat bestämmer står kvar på "efter stil" (`_random_village`), så byn håller sig till temat även om det byts efteråt.
+- Nya parametrar: `height_pattern`, `width_variation`, `depth_variation`. Med standardvärdena blir byn som förut.
+- *Förra byn* går tillbaka upp till tio steg, även till egna hus. Historiken ligger i `houses_state`. Övriga snabbknappar tömmer den.
+- **Ändrat**: när `min_height` är satt blir lägsta och högsta hus exakt de angivna höjderna. Förut kunde landmärket bli 4 % högre och porthuset flytta den lägsta höjden.
+- **Fälla**: `PRESETS` läses med `literal_eval`, så `**konstant` går inte.
+- Test: `tests/test_village_lantern_script.py`.
+
 ## Skiss-fillet säger vilken radie som ryms (0.9.9.80.313, 2026-12-25, rapport 20261225-093959)
 
 - **Orsak**: radierutan började med den senast använda radien (30,9 mm). I hacket ryms drygt 28 mm, så ingen båge ritades och inget förklarade varför.
