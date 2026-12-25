@@ -1,4 +1,9 @@
-# Hybrid-experiment — 0.9.9.80.319
+# Hybrid-experiment — 0.9.9.80.320
+
+## 0.9.9.80.320 - 2026-12-25
+
+### Fixed
+- The picture buttons in a script part's settings work with a real mouse click. The click moved the focus to the 3D view, which closed the settings before anything was chosen. Enter in an open list now picks from the list instead of closing the settings.
 
 ## 0.9.9.80.319 - 2026-12-25
 

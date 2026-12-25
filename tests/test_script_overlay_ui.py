@@ -368,3 +368,74 @@ def test_a_side_to_view_from_must_point_sideways(script):
     script.write_text(SCRIPT.replace('ctx.part("Door", "door")', "ctx.view_from((0, 0, 1))"))
     with pytest.raises(ScriptRunError, match="sideways"):
         preview_run(script)
+
+
+def test_real_mouse_clicks_on_picture_buttons_change_the_value_and_keep_the_popup_open(panel):
+    """Report 20261225-130549: a tool button takes no focus from a click, so a real mouse press on a picture moved the
+    focus to the 3D view underneath, which closed the popup before the release could choose anything."""
+    from PySide6.QtCore import QPoint
+    win, dlg, bar = panel
+    QApplication.setActiveWindow(win)
+    qwin = win.windowHandle()
+
+    def click(widget, pt=None):
+        pos = widget.mapTo(win, pt or widget.rect().center())
+        QTest.mousePress(qwin, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, pos)
+        QTest.qWait(20)
+        QTest.mouseRelease(qwin, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, pos)
+        QTest.qWait(20)
+
+    before = None                                      # the bar moves to its place just after the panel opens
+    while before != bar.pos():
+        before = bar.pos()
+        QTest.qWait(200)
+    click(bar.buttons()["part/Roof"])
+    assert bar.popup is not None and bar.buttons()["part/Roof"].isChecked()
+
+    # Even when a picture takes no focus at all, clicking a tile must change the value and keep the popup open
+    gable = bar.popup.fields["roof"].tiles["Gable"]
+    gable.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+    click(gable)
+    assert bar.popup is not None and dlg.values()["roof"] == "Gable" and gable.isChecked()
+
+    # Clicking a label or empty frame inside the popup must not pass through to the 3D view and close it
+    click(bar.popup.fields["roof"].caption)
+    assert bar.popup is not None
+
+    # A second real click on the part's button in the bar toggles the popup closed
+    click(bar.buttons()["part/Roof"])
+    assert bar.popup is None and not bar.buttons()["part/Roof"].isChecked()
+
+    # Clicking outside on the 3D view closes an open popup
+    click(bar.buttons()["part/Door"])
+    assert bar.popup is not None
+    click(win.viewport, QPoint(40, 200))
+    assert bar.popup is None and not bar.buttons()["part/Door"].isChecked()
+
+
+def test_enter_in_a_choices_open_list_picks_instead_of_closing_the_popup(panel):
+    """The popup watches the whole application for clicks, but only the keys typed in the popup itself are its own."""
+    from PySide6.QtWidgets import QComboBox, QLineEdit
+    from omacad.ui.script_overlay import ValuePopup
+    win, dlg, bar = panel
+    QApplication.setActiveWindow(win)
+    dlg.info.pictures.pop("roof")                      # a choice without pictures is a list
+    bar._open_popup(ValuePopup(bar, "Roof", [bar.params["roof"], bar.params["height"]], dlg.values()), 300, 200, 100)
+    combo = bar.popup.fields["roof"]
+    assert isinstance(combo, QComboBox)
+    combo.showPopup()
+    QTest.qWait(50)
+    QTest.keyClick(combo.view(), Qt.Key.Key_Down)
+    QTest.keyClick(combo.view(), Qt.Key.Key_Return)
+    QTest.qWait(50)
+    assert bar.popup is not None and dlg.values()["roof"] == "Gable"
+
+    other = QLineEdit(win)                             # a field elsewhere in the window keeps its Enter
+    other.show()
+    pressed = []
+    other.returnPressed.connect(lambda: pressed.append(True))
+    QTest.keyClick(other, Qt.Key.Key_Return)
+    assert pressed and bar.popup is not None
+
+    QTest.keyClick(bar.popup.fields["height"], Qt.Key.Key_Escape)
+    assert bar.popup is None

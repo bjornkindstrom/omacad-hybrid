@@ -54,6 +54,7 @@ class ValuePopup(QFrame):
         from omacad.ui.numeric_slider import add_numeric_sliders
         self.overlay, self.names, self.without = overlay, [p.name for p in params], without or {}
         self.setObjectName("ScriptValuePopup")
+        self.setFocusPolicy(Qt.FocusPolicy.ClickFocus)
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         theme.style(self, """
             QFrame#ScriptValuePopup { background-color: rgba(30, 34, 40, 240); border: 1px solid #4B5563; border-radius: 6px; }
@@ -104,9 +105,7 @@ class ValuePopup(QFrame):
             changed.connect(lambda *_, name=p.name: overlay.edit(name, self.value(name)))
             lay.addWidget(field)
         add_numeric_sliders(self)
-        for w in (self, *self.findChildren(QWidget)):
-            w.installEventFilter(self)
-        QApplication.instance().focusChanged.connect(self._focus_moved)
+        QApplication.instance().installEventFilter(self)
         self.adjustSize()
 
     def _choices(self, p, value) -> list:
@@ -127,9 +126,17 @@ class ValuePopup(QFrame):
                 else:
                     self.overlay.dlg.show_value(w, values[name])
 
+    def mousePressEvent(self, event):
+        event.accept()                          # a click on the frame or a label must not pass through to the 3D view
+
     def eventFilter(self, obj, event):
+        if event.type() == QEvent.Type.MouseButtonPress and isinstance(obj, QWidget):
+            if not self._inside(obj) and obj is not self.overlay._open_button():
+                self.overlay.close_popup()
+            return False
         if event.type() in (QEvent.Type.ShortcutOverride, QEvent.Type.KeyPress) and event.key() in (
-                Qt.Key.Key_Escape, Qt.Key.Key_Return, Qt.Key.Key_Enter):
+                Qt.Key.Key_Escape, Qt.Key.Key_Return, Qt.Key.Key_Enter) and (
+                obj is self or isinstance(obj, QWidget) and self.isAncestorOf(obj)):    # not a choice's open list
             event.accept()                      # before the window's Esc, which would close the whole script
             if event.type() == QEvent.Type.KeyPress:
                 for w in self.fields.values():
@@ -140,12 +147,11 @@ class ValuePopup(QFrame):
             return True
         return super().eventFilter(obj, event)
 
-    def _focus_moved(self, _old, new) -> None:
-        w = new
-        while w is not None and w is not self:      # also out of a choice's open list, a window of its own
+    def _inside(self, obj) -> bool:
+        w = obj if isinstance(obj, QWidget) else None
+        while w is not None and w is not self:      # also inside a choice's open list, a window of its own
             w = w.parentWidget()
-        if new is not None and w is None:
-            self.overlay.close_popup()
+        return w is self
 
     def take_focus(self) -> None:
         first = next(iter(self.fields.values()))
@@ -448,6 +454,14 @@ class ScriptOverlay(ContextBar):
             menu.addAction(act)
         return menu
 
+    def _open_button(self):
+        """The button in the bar that opened the popup, if any (clicking it again closes the popup there)."""
+        if self._open_part is not None:
+            return self.buttons().get(PART + self._open_part)
+        if self.popup is not None and len(self.popup.names) == 1:
+            return self.buttons().get(self.popup.names[0])
+        return None
+
     def close_popup(self) -> None:
         popup, self.popup = self.popup, None
         label, self._open_part = self._open_part, None
@@ -455,7 +469,7 @@ class ScriptOverlay(ContextBar):
             btn = self.buttons().get(PART + label) if label is not None else None
             if btn is not None:
                 btn.setChecked(False)
-            QApplication.instance().focusChanged.disconnect(popup._focus_moved)
+            QApplication.instance().removeEventFilter(popup)
             popup.hide()
             popup.deleteLater()
             self._spot = None

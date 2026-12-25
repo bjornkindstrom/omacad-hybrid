@@ -48,6 +48,7 @@ class PictureChoice(QWidget):
         for choice in choices:
             btn = self.tiles[choice] = QToolButton(self)
             btn.setCheckable(True)
+            btn.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
             btn.setAccessibleName(str(choice))
             btn.setToolTip(str(choice))
             span = 1
