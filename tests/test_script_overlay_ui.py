@@ -15,7 +15,7 @@ PARAMS = [
     {"name": "houses", "type": "int", "default": 3, "min": 1, "max": 9},
     {"name": "active", "type": "int", "default": 1, "min": 1, "max": 9},
     {"name": "height", "type": "float", "default": 30.0, "min": 10.0, "max": 80.0, "unit": "mm"},
-    {"name": "roof", "type": "choice", "default": "Flat", "choices": ["Flat", "Gable"]},
+    {"name": "roof", "type": "choice", "default": "Flat", "choices": ["Flat", "Gable", "Dome"]},
     {"name": "door", "type": "bool", "default": True},
     {"name": "sign", "type": "str", "default": "Inn"},
     {"name": "secret", "type": "float", "default": 1.0},
@@ -28,7 +28,8 @@ def run(ctx, params):
     h, x = params["height"], 20.0 * params["active"]
     ctx.box(10, 10, h, at=(x, 0, 0))
     ctx.dimension("height", (x - 5, -5, 0), (x - 5, -5, h))
-    ctx.part("Roof", ["roof", "height", "secret"])
+    ctx.part("Roof", ["roof", "height", "secret"] if params["sign"] != "Gate" else ["roof"],
+             {"roof": ["Dome"]} if params["height"] < 50 else {})
     ctx.part("Door", "door")
     if params["secret"] > 5:
         ctx.toolbar(["height"], at=(x, 0, h))
@@ -287,7 +288,7 @@ def test_a_part_needs_settings_that_exist(script):
 
 
 @pytest.mark.parametrize("pictures, problem", [
-    ('{"Roof": "<svg onload=x>"}', "SVG path data"), ('{"roof": {"Dome": "M1 1"}}', "no choice 'Dome'"),
+    ('{"Roof": "<svg onload=x>"}', "SVG path data"), ('{"roof": {"Tent": "M1 1"}}', "no choice 'Tent'"),
     ('{"height": {"30": "M1 1"}}', "only a choice"), ('["M1 1"]', "must be a dict")])
 def test_pictures_are_checked(script, pictures, problem):
     script.write_text(SCRIPT.replace("PICTURES = ", f"PICTURES = {pictures}\nOLD = "))
@@ -304,3 +305,28 @@ def run(ctx, params): pass
 ''')
     info = read_info(path)
     assert not info.error and info.pictures["wall"] == info.pictures["edge"] == {"Red": "#c81414", "Blue": "#1432c8"}
+
+
+def test_choices_without_effect_are_left_out_and_the_open_part_follows(panel):
+    """Several buttons did nothing on the house being made, e.g. doors on a town gate."""
+    win, dlg, bar = panel
+    bar.open_part("Roof")
+    place = bar.popup.pos()
+    assert list(bar.popup.fields["roof"].tiles) == ["Flat", "Gable"]
+    bar.popup.fields["height"].setValue(60)       # now a dome makes a difference
+    QTest.qWait(500)
+    assert list(bar.popup.fields["roof"].tiles) == ["Flat", "Gable", "Dome"] and bar.popup.value("height") == 60
+    bar.popup.fields["roof"].tiles["Dome"].click()
+    dlg.edit_value("height", 30.0)
+    QTest.qWait(500)
+    assert "Dome" in bar.popup.fields["roof"].tiles         # the choice made is always shown
+    dlg.edit_value("sign", "Gate")
+    QTest.qWait(1600)
+    assert list(bar.popup.fields) == ["roof"] and bar.buttons()["part/Roof"].isChecked()
+    assert abs(bar.popup.x() - place.x()) < 200
+
+
+def test_choices_can_only_be_left_out_of_the_parts_own_settings(script):
+    script.write_text(SCRIPT.replace('ctx.part("Door", "door")', 'ctx.part("Door", "door", {"roof": ["Flat"]})'))
+    with pytest.raises(ScriptRunError, match="not in the part"):
+        preview_run(script)

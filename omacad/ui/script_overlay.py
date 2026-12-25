@@ -43,10 +43,10 @@ class ValuePopup(QFrame):
     """One or more settings where they belong, under a button of the bar or beside the model: the same fields as
     in the panel, but with pictures for the choices that have them and sliders for numbers. Enter, Esc or a click elsewhere closes it; a value counts at once."""
 
-    def __init__(self, overlay, title: str, params, values):
+    def __init__(self, overlay, title: str, params, values, without=None):
         super().__init__(overlay.view)
         from omacad.ui.numeric_slider import add_numeric_sliders
-        self.overlay, self.names = overlay, [p.name for p in params]
+        self.overlay, self.names, self.without = overlay, [p.name for p in params], without or {}
         self.setObjectName("ScriptValuePopup")
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         theme.style(self, """
@@ -73,12 +73,13 @@ class ValuePopup(QFrame):
         pictures = overlay.dlg.info.pictures
         for p, name in zip(params, _short_titles(params)):
             if p.type == "choice" and p.name in pictures:
-                field = self.fields[p.name] = PictureChoice(name, p.choices, pictures[p.name], values[p.name], self)
+                field = self.fields[p.name] = PictureChoice(name, self._choices(p, values[p.name]), pictures[p.name], values[p.name], self)
                 field.caption.setToolTip(p.help)
                 field.changed.connect(lambda name=p.name: overlay.edit(name, self.value(name)))
                 lay.addWidget(field)
                 continue
-            field = self.fields[p.name] = overlay.dlg._field(p, values[p.name])
+            field = self.fields[p.name] = overlay.dlg._field(
+                replace(p, choices=self._choices(p, values[p.name])) if p.type == "choice" else p, values[p.name])
             field.setToolTip(p.help)
             if isinstance(field, QCheckBox):
                 field.setText(_plain(name))
@@ -101,6 +102,10 @@ class ValuePopup(QFrame):
             w.installEventFilter(self)
         QApplication.instance().focusChanged.connect(self._focus_moved)
         self.adjustSize()
+
+    def _choices(self, p, value) -> list:
+        """Those that make a difference, and the one made."""
+        return [c for c in p.choices if c == value or c not in self.without.get(p.name, ())]
 
     def value(self, name: str):
         w = self.fields[name]
@@ -191,14 +196,16 @@ class ScriptOverlay(ContextBar):
         return [by_name[n] for n in (by_name if wanted is None else dict.fromkeys(wanted)) if n in by_name]
 
     def parts(self) -> dict:
-        """{part: its settings}, without the ones hidden in the panel."""
+        """{part: (its settings, choices to leave out)}, without the settings hidden in the panel."""
         hidden = set(self.dlg.layout_data["hidden"])
         parts = self._result.parts if self._result is not None else []
-        left = {part.label: [n for n in part.names if n not in hidden] for part in parts}
-        return {label: names for label, names in left.items() if names}
+        left = {part.label: ([n for n in part.names if n not in hidden], part.without) for part in parts}
+        return {label: part for label, part in left.items() if part[0]}
 
     def refresh(self) -> None:
         items, self._parts = self.items(), self.parts()
+        if self._open_part in self._parts and self._parts[self._open_part] != (self.popup.names, self.popup.without):
+            self._refill_part()                 # e.g. a tower was chosen, and now it can have stairs
         if self.popup is not None:
             self.popup.follow(self.dlg.values())
         if self._result is None or not (items or self._parts) or not get_settings().get("solid_context_bar", True):
@@ -254,7 +261,7 @@ class ScriptOverlay(ContextBar):
             self._add_parts()
 
     def _add_parts(self) -> None:
-        for label, names in self._parts.items():
+        for label, (names, _without) in self._parts.items():
             btn = self._text_button(PART + label, _plain(label), lambda label=label: self.open_part(label),
                                     ", ".join(_short_titles([self.params[n] for n in names])))
             btn.setCheckable(True)
@@ -375,7 +382,7 @@ class ScriptOverlay(ContextBar):
         if again:
             self.buttons()[PART + label].setChecked(False)
             return
-        popup = ValuePopup(self, label, [self.params[n] for n in self._parts[label]], self.dlg.values())
+        popup = self._part_popup(label)
         left, right = self._room()
         anchor = self._anchor()
         middle = anchor[0] if anchor is not None else self.geometry().center().x()
@@ -383,6 +390,21 @@ class ScriptOverlay(ContextBar):
         self._open_popup(popup, x, self.geometry().bottom() + 4, self.y() - 4)
         self._open_part = label
         self.buttons()[PART + label].setChecked(True)
+
+    def _part_popup(self, label: str) -> ValuePopup:
+        names, without = self._parts[label]
+        return ValuePopup(self, label, [self.params[n] for n in names], self.dlg.values(), without)
+
+    def _refill_part(self) -> None:
+        """Other settings in the open part: a new popup in the same place."""
+        label, at, right = self._open_part, self.popup.pos(), self.popup.geometry().right()
+        self.close_popup()
+        popup = self._part_popup(label)
+        x = at.x() if at.x() <= self._room()[0] else right + 1 - popup.width()
+        self._open_popup(popup, x, at.y(), self.y() - 4)
+        self._open_part = label
+        if PART + label in self.buttons():
+            self.buttons()[PART + label].setChecked(True)
 
     def _open_popup(self, popup, x: float, y: float, else_above: float) -> None:
         """Shows it with its top left corner at (x, y), or ending at `else_above` when there is no room below."""

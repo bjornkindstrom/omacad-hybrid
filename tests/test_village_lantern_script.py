@@ -150,3 +150,41 @@ def test_every_part_and_choice_of_a_house_has_a_picture():
         assert label in info.pictures
         for name in names:
             assert params[name].type == "bool" and name in info.pictures or list(info.pictures[name]) == params[name].choices
+
+
+ONE = {"build_mode": "Ett hus i taget (steg för steg)", "step_preview": "Bara aktuellt hus (framifrån)"}
+
+
+@pytest.mark.parametrize("house, change", [
+    (6, {"cur_role": "Stadsport / valvgång"}), (6, {"cur_role": "Rådhus med urtavla"}), (3, {"cur_turret": "Hörntorn – kupol"})])
+def test_every_button_shown_for_a_house_changes_it(house, change):
+    """Many did nothing: doors and signs on a town gate, roofs and towers on a landmark, stairs without a tower."""
+    params = {p.name: p for p in read_info(SCRIPT).params}
+    values = {**ONE, "active_house": house}
+    values.update(preview_run(SCRIPT, values, changed="active_house")[1].adjusted)
+    (name, choice), = change.items()
+    solid, res = preview_run(SCRIPT, {**values, **change}, changed=name)
+    values = res.values
+    for part in res.parts:
+        for n in part.names:
+            for c in params[n].choices or [not values[n]]:
+                if c != values[n] and c not in part.without.get(n, ()):
+                    changed = preview_run(SCRIPT, {**values, n: c}, changed=n)[0].volume()
+                    assert abs(changed - solid.volume()) > 0.02, (part.label, n, c)
+
+
+def test_the_first_change_to_a_house_leaves_the_rest_of_it_alone():
+    """The panel's whole percent were saved, so every house in the ring moved a little; flat roofs changed height."""
+    script, info = load_module(SCRIPT), read_info(SCRIPT)
+    values = resolve_values(info.params, {})
+    for style in ("Klassisk julby", "Harry Potter-stil", "Vikingaby"):
+        values["village_style"] = style
+        for spec in script._village_specs(values):
+            shown = {**values, **script._spec_to_cur_params(spec, values["house_depth"])}
+            saved = script._cur_params_to_override(shown, spec)
+            assert saved["w_weight"] == spec["w_weight"]
+            if spec["roof_shape"] in ("dome", "parapet"):
+                assert saved["radial_ridge"] == spec["radial_ridge"]
+            if spec["has_door"] and saved["stair_kind"] == spec["stair_kind"]:
+                assert saved["stair_steps"] == spec["stair_steps"]
+        assert script._cur_params_to_override({**shown, "cur_width_pct": 130.0}, spec)["w_weight"] == 1.3

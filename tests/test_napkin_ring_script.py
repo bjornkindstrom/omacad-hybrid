@@ -191,3 +191,12 @@ def test_the_parts_in_view_have_buttons_and_every_setting_one_place(view, strip,
     assert len(names) == len(set(names))
     pictures = read_info(SCRIPT).pictures
     assert all(label in pictures for label in parts)
+
+
+def test_settings_without_effect_have_no_button():
+    QApplication.instance() or QApplication([])
+
+    def shown(**values):
+        return {n for p in preview_run(SCRIPT, {"names": "EVA", **values})[1].parts for n in p.names}
+    assert not shown(motif="Ingen") & {"layout", "motif_colour", "detail_colour", "edge_h", "lines"}
+    assert shown(motif="Jul", names="EVA MARIA", edge_colour="Guld") >= {"layout", "motif_colour", "detail_colour", "edge_h", "lines"}

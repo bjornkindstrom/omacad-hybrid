@@ -266,6 +266,7 @@ class Part:
     """A part of the model with a button of its own beside the live preview (`ctx.part`)."""
     label: str
     names: List[str]
+    without: Dict[str, List[str]]       # {parameter: choices that make no difference now}
 
 
 class ScriptContext:
@@ -355,16 +356,20 @@ class ScriptContext:
                                None if centre is None else np.asarray(centre, dtype=float))
                 for name, (places, centre, label) in self._sizes.items()]
 
-    def part(self, label: str, names: Sequence[str]) -> None:
+    def part(self, label: str, names: Sequence[str], without: Optional[Dict[str, Sequence[str]]] = None) -> None:
         """A button in the bar beside the live preview that shows the parameters `names` of one part of the model. Its
-        picture is `PICTURES[label]`."""
+        picture is `PICTURES[label]`. Leave out the parameters that make no difference to the model as it is now, and
+        give single choices that make none in `without`, e.g. {"roof": ["Dome"]}; the choice made is always shown."""
         names = [names] if isinstance(names, str) else [str(n) for n in names]
         unknown = [n for n in names if n not in (self._params or {})]
         if unknown or not names:
             raise ScriptError(f"ctx.part({str(label)!r}) needs names from PARAMS" + (f", not {unknown}." if unknown else "."))
         if any(p.label == str(label) for p in self.parts):
             raise ScriptError(f"ctx.part({str(label)!r}): that part is there already.")
-        self.parts.append(Part(str(label), names))
+        without = {n: [str(c) for c in choices] for n, choices in (without or {}).items()}
+        if set(without) - set(names):
+            raise ScriptError(f"ctx.part({str(label)!r}): 'without' names {sorted(set(without) - set(names))}, not in the part.")
+        self.parts.append(Part(str(label), names, without))
 
     def toolbar(self, names: Optional[Sequence[str]] = None, at=None) -> None:
         """The small bar of settings beside the live preview: show only these of the script's QUICK settings now, and

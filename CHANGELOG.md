@@ -1,4 +1,9 @@
-# Hybrid-experiment — 0.9.9.80.317
+# Hybrid-experiment — 0.9.9.80.318
+
+## 0.9.9.80.318 - 2026-12-25
+
+### Fixed
+- A script can leave out the picture choices that make no difference to the model as it is now (`ctx.part(..., without=...)`), and the settings of an open part follow when that changes. Before, several buttons did nothing, e.g. doors on a town gate.
 
 ## 0.9.9.80.317 - 2026-12-25
 
