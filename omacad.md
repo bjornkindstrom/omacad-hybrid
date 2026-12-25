@@ -103,6 +103,17 @@ Kör aldrig tester på den riktiga skärmen (Björns regel, `~/.claude/CLAUDE.md
 
 # Dagbok (senaste först)
 
+## Skriptens inställningar vid modellen (0.9.9.80.314, 2026-12-25, rapport 20261225-101430)
+
+- Björn valde variant A + B av fyra skisser: en rad ovanför förhandsvisningen och mått på modellen. Punkter på delarna (variant C) kan byggas senare ovanpå A.
+- `ui/script_overlay.py` (`ScriptOverlay`, en `ContextBar`) finns så länge skriptpanelen är öppen (`viewport.script_overlay`). Panelens fält är sanningen: allt går via `ScriptParamsDialog.edit_value`, som även klarar fält som inte visas i panelen.
+- Skriptet väljer med `QUICK` (utan `QUICK`: de fem första i Easy), `ctx.toolbar(names, at=)` och `ctx.dimension(namn, start, slut, center=, also=)`. Måtten är vanliga `ModelDimension` med `feature_id` "script" och ritas av samma kod som kropparnas mått.
+- Raden flyttas från `draw_model_dimensions` (`follow_camera`) med en nolltimer, aldrig mitt i ritningen. Den står still medan ett värde ställs in. Knappar som inte ryms mellan panelerna utelämnas från slutet.
+- `ValuePopup` tar `ShortcutOverride` för Esc, annars stänger fönstrets genväg hela skriptet.
+- `by_ljuslykta_hus.py` (backup `.bak-rad`): raden visar husets inställningar i stegläget, annars byns. ◀ ▶ i *Hela byn* byter till stegläget. Run ger samma modell som förut.
+- **Fälla**: `w.grab()` tar inte med det som ritas ovanpå 3D-vyn (mått, vykub). Använd `viewport.grabFramebuffer()`.
+- Test: `tests/test_script_overlay_ui.py`.
+
 ## Skiss-fillet säger vilken radie som ryms (0.9.9.80.313, 2026-12-25, rapport 20261225-093959)
 
 - **Orsak**: radierutan började med den senast använda radien (30,9 mm). I hacket ryms drygt 28 mm, så ingen båge ritades och inget förklarade varför.
