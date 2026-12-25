@@ -103,6 +103,15 @@ Kör aldrig tester på den riktiga skärmen (Björns regel, `~/.claude/CLAUDE.md
 
 # Dagbok (senaste först)
 
+## Bildknappar för skriptens delar och val (0.9.9.80.317, 2026-12-25, Björn)
+
+- **Önskemål**: enklare knappar med bilder i stället för punkterna på modellen. `ctx.spot` är borttagen och ersatt av `ctx.part(namn, parametrar)`: en bildknapp per del i raden ovanför förhandsvisningen.
+- `PICTURES` i skriptet ger bilderna: SVG-streck i en ruta 24 × 24 eller en färg `#rrggbb`. Nyckeln är delens namn, en ja/nej-parameter eller ett val med en bild per alternativ; en tupel delar bilder mellan flera val. Kontrolleras i `loader.parse_pictures`.
+- `ui/script_pictures.py` (`PictureChoice`) är raden med bilder; det valda namnet, eller det under musen, står ovanför. Rutan läggs vid den sida av vyn där det är längst till modellen, så att den skymmer så lite som möjligt.
+- Ordning i raden: steget med pilar, delarna, resten. Det sista faller bort först när det blir trångt.
+- `by_ljuslykta_hus.py` och `servettring_namnspar.py` har bilder (backup `.bak-bildknappar`). Samma modeller som förut.
+- Test: `tests/test_script_overlay_ui.py`, `tests/test_village_lantern_script.py`, `tests/test_napkin_ring_script.py`.
+
 ## By-ljuslykta: spröjs som inte syntes — 2026-12-25 (Björn)
 
 - Bara användarskriptet `by_ljuslykta_hus.py` (backup `.bak-sprojs`), ingen appkod.
