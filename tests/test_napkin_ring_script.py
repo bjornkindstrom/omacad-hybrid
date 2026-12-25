@@ -8,7 +8,7 @@ import shapely
 from PySide6.QtWidgets import QApplication
 
 from omacad.model.document import Document
-from omacad.scripting.runner import run_script
+from omacad.scripting.runner import preview_run, run_script
 
 SCRIPT = Path.home() / ".config/omacad/scripts/servettring_namnspar.py"
 WALL = 0.8                       # no thicker than what is always left behind the strip, so the slot lies on the wall
@@ -178,3 +178,18 @@ def test_the_strip_is_sunk_into_the_wall(wall, sink):
     assert (ring ^ strip).volume() < 1e-3
     x0, y0, z0, x1, y1, z1 = bodies(view="Bara remsor", wall=wall, card_t=0.6)["Textremsa EVA"].bounding_box()
     assert (x1 - x0, y1 - y0) == pytest.approx((37.0, 11.41), abs=0.1)
+
+
+@pytest.mark.parametrize("view, strip, ring", [("Utskrift", True, True), ("Monterad", True, True), ("Bara ringen", False, True),
+                                               ("Bara remsor", True, False)])
+def test_points_sit_on_the_part_whose_settings_they_open(view, strip, ring):
+    QApplication.instance() or QApplication([])
+    solid, res = preview_run(SCRIPT, {"names": "EVA", "view": view})
+    spots = {s.label: s for s in res.spots}
+    assert ("Namn och text" in spots, "Ringen" in spots) == (strip, ring)
+    names = [n for s in res.spots for n in s.names]
+    assert len(names) == len(set(names))                 # every setting in one place
+    for s in res.spots:
+        way = s.normal / np.linalg.norm(s.normal)
+        hits = solid.ray_cast(s.at + 2 * way, s.at - 2 * way)
+        assert hits and abs(hits[0].distance * 4 - 2) < 0.75, s.label      # on the surface, facing the way it says

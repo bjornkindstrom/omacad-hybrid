@@ -19,6 +19,7 @@ EDGE_PX = 8
 
 
 SPOT_PX = 8                  # radius of a point on the model
+BESIDE_PX = 40               # from the outermost point to the settings that open
 SPOT_REACH_PX = 13           # how near the pointer must be
 
 
@@ -400,9 +401,13 @@ class ScriptOverlay(ContextBar):
             return
         self._open_spot = spot.label
         popup = ValuePopup(self, spot.label, [self.params[n] for n in spot.names], self.dlg.values())
-        x = place[0] + 24
-        if x + popup.width() > self._room()[1]:             # not over the part it belongs to
-            x = place[0] - 24 - popup.width()
+        across = [x for x, _, _ in self.spot_places]        # beside all the points, so that what changes stays in view
+        (left, right), w = self._room(), popup.width()
+        x = max(across) + BESIDE_PX
+        if x + w > right:
+            x = min(across) - BESIDE_PX - w
+        if x < left:                                        # no room on either side: beside this point only
+            x = place[0] + 24 if place[0] + 24 + w <= right else place[0] - 24 - w
         self._open_popup(popup, x, place[1] - 20, self.view.height() - EDGE_PX)
 
     def type_dimension(self, name: str) -> None:

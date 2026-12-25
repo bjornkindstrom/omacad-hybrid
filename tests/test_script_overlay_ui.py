@@ -253,3 +253,20 @@ def test_a_point_needs_settings_that_exist(script):
     script.write_text(SCRIPT.replace('"door", normal', '"doors", normal'))
     with pytest.raises(ScriptRunError, match="doors"):
         preview_run(script)
+
+
+@pytest.mark.parametrize("places, side", [([500, 600, 700], "right"), ([800, 1000, 1100], "left"), ([250, 700, 1150], "point")])
+def test_the_settings_open_beside_all_the_points(panel, monkeypatch, places, side):
+    """Close to the point they hid what was being changed (the text on the napkin ring)."""
+    win, dlg, bar = panel
+    paint(win.viewport)
+    monkeypatch.setattr(bar, "_room", lambda: (200, 1200))
+    bar.spot_places = [(float(x), 300.0, i) for x, i in zip(places, (1, 0, 2))]
+    bar.open_spot(0)
+    box = bar.popup.geometry()
+    if side == "right":
+        assert box.left() > places[-1] + 13 and box.right() <= 1200
+    elif side == "left":
+        assert box.right() < places[0] - 13 and box.left() >= 200
+    else:
+        assert box.left() > places[1] + 13 and box.right() <= 1200

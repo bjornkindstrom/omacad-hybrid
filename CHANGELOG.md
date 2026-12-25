@@ -1,4 +1,9 @@
-# Hybrid-experiment — 0.9.9.80.315
+# Hybrid-experiment — 0.9.9.80.316
+
+## 0.9.9.80.316 - 2026-12-25
+
+### Fixed
+- The settings that a point on a script's model opens are placed beside the part with the points. Before, they opened close to the point and could hide what was being changed, e.g. the text on a napkin ring.
 
 ## 0.9.9.80.315 - 2026-12-25
 
