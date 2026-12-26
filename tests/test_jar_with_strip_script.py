@@ -41,6 +41,8 @@ def steep(manifold, limit=44):
 
 @pytest.mark.parametrize("style", STYLES)
 @pytest.mark.parametrize("size", [{}, {"diameter": 50, "height": 55, "lid_height": 13, "holes": 19},
+                                  {"diameter": 38, "height": 26, "wall": 1.2, "lid_height": 11, "strip_h": 13.7},
+                                  {"diameter": 36, "height": 24, "wall": 1.2, "lid_height": 11, "strip_h": 13.7},
                                   {"diameter": 110, "height": 140, "lid_height": 20, "shift": 30}])
 def test_every_style_fits_together_and_prints_without_support(style, size):
     parts = bodies(style=style, view="Monterad", **size)
@@ -55,6 +57,22 @@ def test_every_style_fits_together_and_prints_without_support(style, size):
         assert (jar ^ strip.translate(move)).volume() > 0.1, move
     assert steep(jar) < 5.0
     assert steep(lid.rotate((180, 0, 0)).translate((0, 0, lid.bounding_box()[5]))) < 5.0
+
+
+@pytest.mark.parametrize("style", STYLES)
+def test_the_smallest_jar_has_no_thin_wall_and_its_lid_turns(style):
+    parts = bodies(view="Monterad", style=style, diameter=36, height=24, wall=1.2, lid_height=11, strip_h=13.7)
+    jar, lid = parts["Burk monterad Kaffe"], parts["Burk monterad Kaffe lock"]
+    size = np.subtract(jar.bounding_box()[3:5], jar.bounding_box()[:2])
+    assert size == pytest.approx(36, abs=0.8)                           # the strip did not make it bigger
+    assert jar.bounding_box()[5] == pytest.approx(24 + 11 - (4.7 if style == "Art déco" else 2.9), abs=0.01)
+    for up in np.arange(0, 9, 1.0):
+        assert (jar ^ lid.translate((0, 0, up)).rotate((0, 0, 30 * up))).volume() < 0.01, up
+    for z in np.arange(3.1, 30, 0.8):
+        for a in np.radians(np.arange(0, 360, 10)):
+            hits = sorted(h.distance * 40 for h in jar.ray_cast((0, 0, z), (40 * math.sin(a), -40 * math.cos(a), z)))
+            if len(hits) > 1:
+                assert hits[1] - hits[0] > 1.0, (z, math.degrees(a))
 
 
 @pytest.mark.parametrize("starts, lead", [("Tre", 12), ("En", 4)])

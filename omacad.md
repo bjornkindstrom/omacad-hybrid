@@ -104,6 +104,13 @@ Kör aldrig tester på den riktiga skärmen (Björns regel, `~/.claude/CLAUDE.md
 
 # Dagbok (senaste först)
 
+## Burk med textremsa: mindre burkar, ned till 36 × 24 mm — 2026-12-26 (Björn)
+
+- Bara användarskriptet `burk_med_remsa.py` (backup `.bak-storre`). Minsta diameter 45 → 36 mm och minsta höjd 30 → 24 mm. Remsan 37 × 13,7 mm får plats i den minsta burken. Ny snabbknapp *Liten kryddburk* (38 × 26 mm).
+- `low` (minsta avstånd från spåret till burkens botten och skuldra) är 4 mm i stället för 7. *Fönstret upp/ned* når därför 3 mm längre även på stora burkar.
+- **Orsak till att locket tog i burken** (Facetterad och Lantlig): den släta plattan runt fönstret nådde upp förbi skuldran på en låg burk. Den skärs nu mot burkens släta ytterform.
+- Test: alla sju stilar i 38 × 26 och 36 × 24 mm, och `test_the_smallest_jar_has_no_thin_wall_and_its_lid_turns`. Inte provutskriven.
+
 ## Burk med textremsa: nagelspåret borttaget — 2026-12-26 (Björn)
 
 - Bara användarskriptet `burk_med_remsa.py` (backup `.bak-nagelspar`). Urtaget under remsan behövdes inte. Valet *Nagelspår* är borta och standard är *Ingen hjälp*; *Hål från insidan* finns kvar. Sparade värden med *Nagelspår* blir standardvalet.
