@@ -1,0 +1,109 @@
+"""The user script burk_med_remsa.py (report 20261226-123938): a screw jar in several styles with a window for the
+same text strip as the napkin ring, and holes in the lid for spices."""
+import math
+from pathlib import Path
+
+import numpy as np
+import pytest
+from PySide6.QtWidgets import QApplication
+
+from omacad.model.document import Document
+from omacad.scripting.loader import read_info
+from omacad.scripting.runner import preview_run, run_script
+
+SCRIPT = Path.home() / ".config/omacad/scripts/burk_med_remsa.py"
+RING = SCRIPT.with_name("servettring_namnspar.py")
+pytestmark = pytest.mark.skipif(not SCRIPT.exists(), reason="the user script is not installed")
+STYLES = ["Japandi", "Japandi räfflad", "Minimal", "Art déco", "Wabi-sabi", "Lantlig", "Facetterad"]
+
+
+def bodies(script=SCRIPT, **values):
+    QApplication.instance() or QApplication([])          # the letters come from Qt
+    doc = Document()
+    run_script(doc, script, values)
+    return {b.name: b.manifold for b in doc.bodies.values()}
+
+
+def one_piece(manifold):
+    return len([p for p in manifold.decompose() if abs(p.volume()) > 1e-3]) == 1
+
+
+def steep(manifold, limit=44):
+    """mm2 of downward faces flatter than `limit` degrees, above the bed."""
+    mesh = manifold.to_mesh64()
+    v, t = np.array(mesh.vert_properties)[:, :3], np.array(mesh.tri_verts)
+    n = np.cross(v[t[:, 1]] - v[t[:, 0]], v[t[:, 2]] - v[t[:, 0]])
+    size = np.linalg.norm(n, axis=1)
+    k = (size > 1e-9) & (v[t][:, :, 2].mean(axis=1) > 0.05)
+    return size[k][n[k, 2] / size[k] < -math.cos(math.radians(limit))].sum() / 2
+
+
+@pytest.mark.parametrize("style", STYLES)
+@pytest.mark.parametrize("size", [{}, {"diameter": 50, "height": 55, "lid_height": 13, "holes": 19},
+                                  {"diameter": 110, "height": 140, "lid_height": 20, "shift": 30}])
+def test_every_style_fits_together_and_prints_without_support(style, size):
+    parts = bodies(style=style, view="Monterad", **size)
+    jar, lid = parts["Burk monterad Kaffe"], parts["Burk monterad Kaffe lock"]
+    strip = parts["Textremsa Kaffe monterad"]
+    assert one_piece(jar) and one_piece(lid)
+    assert jar.bounding_box()[2] == pytest.approx(0) and jar.genus() == 0        # nothing goes through the wall
+    assert (jar ^ lid).volume() < 0.01
+    assert (jar ^ strip).volume() < 0.01
+    # it is caught: neither sideways, outwards nor down
+    for move in ((2, 0, 0), (-2, 0, 0), (0, -1, 0), (0, 0, -0.5)):
+        assert (jar ^ strip.translate(move)).volume() > 0.1, move
+    assert steep(jar) < 5.0
+    assert steep(lid.rotate((180, 0, 0)).translate((0, 0, lid.bounding_box()[5]))) < 5.0
+
+
+def test_the_strip_is_the_same_as_the_napkin_rings():
+    if not RING.exists():
+        pytest.skip("the napkin ring script is not installed")
+    text = {"names": "Happy New Year", "font": "Serif", "lines": "Två rader", "motif": "Nyår", "view": "Bara remsor"}
+    ring = bodies(RING, height=24, wall=1.6, card_t=0.6, **text)
+    jar = bodies(**text)
+    assert set(ring) == set(jar) and len(jar) == 4
+    for name in ring:
+        a, b = ring[name], jar[name]
+        assert np.subtract(a.bounding_box(), a.bounding_box()[:3] * 2) == pytest.approx(
+            np.subtract(b.bounding_box(), b.bounding_box()[:3] * 2), abs=0.01)
+        assert b.volume() == pytest.approx(a.volume(), rel=0.01)
+
+
+@pytest.mark.parametrize("count", [1, 7, 19, 40])
+def test_spice_holes(count):
+    plain, holed = (bodies(style="Minimal", holes=n, hole_d=2.5)["Burk lock"] for n in (0, count))
+    assert holed.genus() - plain.genus() == count
+    disc = 16 * math.sin(math.pi / 16) * 1.25 ** 2       # a 32-sided circle
+    assert plain.volume() - holed.volume() == pytest.approx(count * disc * 2.6, rel=0.002)
+
+
+def test_too_many_holes_get_smaller_but_stay_apart():
+    lid = bodies(diameter=45, holes=61, hole_d=6)["Burk lock"]
+    assert one_piece(lid) and lid.genus() == 61
+
+
+@pytest.mark.parametrize("release", ["Hål från insidan", "Ingen hjälp"])
+def test_the_other_ways_to_change_the_strip(release):
+    jar = bodies(release=release)["Burk"]
+    assert one_piece(jar) and jar.genus() == (1 if release == "Hål från insidan" else 0)
+
+
+def test_a_long_strip_makes_the_jar_bigger():
+    parts = bodies(strip_w=100, strip_h=40)
+    x0, _, _, x1, _, _ = parts["Burk"].bounding_box()
+    assert x1 - x0 >= 90 and one_piece(parts["Burk"])
+
+
+def test_own_svg(tmp_path):
+    svg = tmp_path / "ruta.svg"
+    svg.write_text('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10"/></svg>')
+    assert "Textremsa Kaffe motiv 1" in bodies(svg=str(svg))
+
+
+def test_the_buttons_and_presets_work():
+    QApplication.instance() or QApplication([])
+    info = read_info(SCRIPT)
+    assert info.family == "jar"
+    for preset in info.presets:
+        assert preview_run(SCRIPT, preset["values"])[1].colored

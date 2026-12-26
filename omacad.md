@@ -104,6 +104,17 @@ Kör aldrig tester på den riktiga skärmen (Björns regel, `~/.claude/CLAUDE.md
 
 # Dagbok (senaste först)
 
+## Burk med lock och textremsa — 2026-12-26 (rapport 20261226-123938)
+
+- Nytt fristående användarskript `~/.config/omacad/scripts/burk_med_remsa.py` (`FAMILY = "jar"`), ingen appkod. Sju stilar: Japandi, Japandi räfflad, Minimal, Art déco, Wabi-sabi, Lantlig, Facetterad.
+- Remsan är 37,0 × 17,32 × 0,6 mm: servettringens remsa med Björns sparade mått (höjd 24, vägg 1,6, remsa 0,6), inte skriptets standardvärden. Testet jämför remsorna från båda skripten. Motiv- och textkoden är en kopia, så ändra den i båda.
+- En stil är en rad i `_style`: fot, mönster (djup som funktion av vinkel och höjd) för burk och lock, lockets kant och ovansida, färger. Fönstret ligger i burkens yta, på en slät platta där stilen har mönster. Väggen är tjockare på insidan bakom spåret (`POCKET_BACK`).
+- Remsan byts med ett nagelspår under den, så att burken är tät. *Hål från insidan* finns som val.
+- *Kryddhål i locket* (Björn): antal, diameter och spridning. Hålen hålls innanför halsen och minst 1,3 mm isär.
+- **Fällor**: ett gängspår som förstoras lika mycket åt alla håll får flankerna 39° i stället för 45°. Mönster ovanpå en 45°-rundning lutar för mycket, så `_skin` fryser mönstret där profilen inte är lodrät. `genus() == 0` visar om nagelspåret går igenom väggen.
+- **Ej rättat**: `_find_svg` och `_svg` försvann ur `servettring_namnspar.py` den 24 december (finns i `.bak-enkla`), så *Egen SVG* kraschar där.
+- Test: `tests/test_jar_with_strip_script.py`. Inte provutskriven.
+
 ## Rundning intill en rund vägg lämnade flisor (0.9.9.80.322, 2026-12-25, rapport 20261225-165859)
 
 - **Orsak**: `CadKernel.edge_round_tool` räknar med två plana ytor. Där ett rakt snitt möter ett runt hål hamnade tangentpunkten bredvid väggen (0,3 mm vid R7,5 och radie 2), och en flisa av det gamla hörnet blev kvar. Inåtgående hörn hade redan `_circular_neighbor_tool`.
