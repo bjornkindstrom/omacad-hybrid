@@ -104,6 +104,12 @@ Kör aldrig tester på den riktiga skärmen (Björns regel, `~/.claude/CLAUDE.md
 
 # Dagbok (senaste först)
 
+## Burk med textremsa: nagelspåret borttaget — 2026-12-26 (Björn)
+
+- Bara användarskriptet `burk_med_remsa.py` (backup `.bak-nagelspar`). Urtaget under remsan behövdes inte. Valet *Nagelspår* är borta och standard är *Ingen hjälp*; *Hål från insidan* finns kvar. Sparade värden med *Nagelspår* blir standardvalet.
+- Remsan, spåret och gängan har samma mått som förut.
+- Test: `test_there_is_no_recess_under_the_strip`.
+
 ## Burk med textremsa: locket gick inte att skruva på — 2026-12-26 (rapport 20261226-191035)
 
 - Bara användarskriptet `burk_med_remsa.py` (backup `.bak-ganga`), ingen appkod.

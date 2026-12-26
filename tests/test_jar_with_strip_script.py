@@ -71,7 +71,7 @@ def test_the_lid_screws_on_all_the_way(size, starts, lead):
         assert (jar ^ lid.rotate((0, 0, 120))).volume() < 0.01
 
 
-@pytest.mark.parametrize("release", ["Nagelspår", "Hål från insidan", "Ingen hjälp"])
+@pytest.mark.parametrize("release", ["Hål från insidan", "Ingen hjälp"])
 def test_the_wall_behind_the_strip_has_no_stray_lines(release):
     """Report 20261226-130637: the slot's cuts had different facets, and the slivers between them got drawn edges."""
     lines = CadKernel.extract_render_mesh(bodies(release=release)["Burk"]).tangent_lines().reshape(-1, 2, 3)
@@ -121,10 +121,17 @@ def test_too_many_holes_get_smaller_but_stay_apart():
     assert one_piece(lid) and lid.genus() == 61
 
 
-@pytest.mark.parametrize("release", ["Hål från insidan", "Ingen hjälp"])
-def test_the_other_ways_to_change_the_strip(release):
-    jar = bodies(release=release)["Burk"]
-    assert one_piece(jar) and jar.genus() == (1 if release == "Hål från insidan" else 0)
+def test_the_hole_to_push_the_strip_out():
+    jar = bodies(release="Hål från insidan")["Burk"]
+    assert one_piece(jar) and jar.genus() == 1
+
+
+def test_there_is_no_recess_under_the_strip():
+    """Björn 2026-12-26: the nail groove is not needed. A panel that still has it saved gets the plain jar."""
+    jar = bodies(release="Nagelspår")["Burk"]
+    z = (75 - 17.62) / 2 - 1.5                          # just below the slot's floor
+    front = min(h.distance for h in jar.ray_cast((0, -40, z), (0, 0, z)))
+    assert 40 - 40 * front == pytest.approx(35, abs=0.02)
 
 
 def test_a_long_strip_makes_the_jar_bigger():
