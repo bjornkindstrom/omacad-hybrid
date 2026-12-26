@@ -57,6 +57,20 @@ def test_every_style_fits_together_and_prints_without_support(style, size):
     assert steep(lid.rotate((180, 0, 0)).translate((0, 0, lid.bounding_box()[5]))) < 5.0
 
 
+@pytest.mark.parametrize("starts, lead", [("Tre", 12), ("En", 4)])
+@pytest.mark.parametrize("size", [{"diameter": 45, "height": 30, "wall": 1.2, "lid_height": 11, "strip_h": 13.7}, {},
+                                  {"style": "Art déco", "diameter": 100, "height": 130, "lid_height": 18}])
+def test_the_lid_screws_on_all_the_way(size, starts, lead):
+    """Report 20261226-191035: the lid's grooves faded out at its mouth, and the jar's thread ran into solid plastic."""
+    parts = bodies(view="Monterad", starts=starts, **size)
+    jar, lid = parts["Burk monterad Kaffe"], parts["Burk monterad Kaffe lock"]
+    for up in np.arange(0, 18, 0.75):
+        assert (jar ^ lid.translate((0, 0, up)).rotate((0, 0, 360 * up / lead))).volume() < 0.01, up
+    assert (jar ^ lid.translate((0, 0, 1))).volume() > 10                # it does not come off without turning
+    if starts == "Tre":                                                 # and starts in three places
+        assert (jar ^ lid.rotate((0, 0, 120))).volume() < 0.01
+
+
 @pytest.mark.parametrize("release", ["Nagelspår", "Hål från insidan", "Ingen hjälp"])
 def test_the_wall_behind_the_strip_has_no_stray_lines(release):
     """Report 20261226-130637: the slot's cuts had different facets, and the slivers between them got drawn edges."""

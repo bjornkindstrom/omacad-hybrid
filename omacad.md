@@ -104,6 +104,15 @@ Kör aldrig tester på den riktiga skärmen (Björns regel, `~/.claude/CLAUDE.md
 
 # Dagbok (senaste först)
 
+## Burk med textremsa: locket gick inte att skruva på — 2026-12-26 (rapport 20261226-191035)
+
+- Bara användarskriptet `burk_med_remsa.py` (backup `.bak-ganga`), ingen appkod.
+- **Orsak**: lockets spår var burkens gänga plus spel, med samma uttoning i ändarna. Spåren tog alltså slut innan de nådde mynningen, och burkens tänder gick i plast (upp till 48 mm³ överlapp på vägen ned i rapportens burk). Stängt var överlappet 0, så testet märkte inget.
+- **Lösning**: lockets spår går i fullt djup ut genom mynningen (`_thread(slack=)`). Gängan har tre ingångar (*Gängans ingångar*), så att locket hittar den inom ett tredjedels varv och bärs på tre sidor. Burkens tänder når full höjd snabbare.
+- *En* ingång ger ett lock som passar burkar som redan är utskrivna (kontrollerat mot det gamla skriptets burk i rapportens mått).
+- **Lärdom**: prova en gänga hela vägen: lyft locket `up`, vrid `360 * up / stigning` och mät överlappet.
+- Test: `test_the_lid_screws_on_all_the_way`. Inte provutskriven.
+
 ## Burk med textremsa: tunnare gods och inga streck bakom remsan — 2026-12-26 (rapport 20261226-130637)
 
 - Bara användarskriptet `burk_med_remsa.py` (backup `.bak-urgropt`), ingen appkod. Rapportens burk: 12 975 → 10 261 mm³ (−21 %).
