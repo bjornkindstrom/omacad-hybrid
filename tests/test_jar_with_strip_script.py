@@ -100,6 +100,20 @@ def test_the_wall_behind_the_strip_has_no_stray_lines(release):
     assert not upright.any()
 
 
+@pytest.mark.parametrize("style", ["Japandi", "Wabi-sabi", "Lantlig"])
+@pytest.mark.parametrize("size", [{"diameter": 38, "height": 26, "wall": 1.2, "lid_height": 11, "strip_h": 13.7},
+                                  {"wall": 1.2}])
+def test_the_thicker_wall_behind_the_strip_has_a_clean_edge(style, size):
+    """Björn 2026-12-26: bent from a flat mesh, its long thin triangles gave a saw-toothed line under the neck."""
+    lines = CadKernel.extract_render_mesh(bodies(style=style, **size)["Burk"]).sharp_lines
+    lines = np.asarray(lines).reshape(-1, 2, 3)
+    pad = size.get("diameter", 70) / 2 - 0.8 - 0.8 - 1.3
+    on = ((abs(np.hypot(lines[:, :, 0], lines[:, :, 1]) - pad) < 0.02) & (lines[:, :, 1] < 0)
+          & (abs(lines[:, :, 0]) < 12)).all(axis=1)
+    assert on.any()                                                     # the edge itself, level all along
+    assert abs(lines[on][:, 0, 2] - lines[on][:, 1, 2]).max() < 0.002
+
+
 def test_a_thin_jar_is_hollowed_out():
     """The report's spice jar was 12 975 mm3: 4.5 mm thick at the rounded foot and wide lumps beside the slot."""
     jar = bodies(diameter=45, height=30, wall=1.2, lid_height=11, strip_h=13.7, names="SALT")["Burk"]

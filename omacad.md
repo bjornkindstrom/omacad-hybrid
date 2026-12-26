@@ -104,6 +104,15 @@ Kör aldrig tester på den riktiga skärmen (Björns regel, `~/.claude/CLAUDE.md
 
 # Dagbok (senaste först)
 
+## Burk med textremsa: sågtandslinje på insidan under halsen — 2026-12-26 (Björns skärmbild)
+
+- Bara användarskriptet `burk_med_remsa.py` (backup `.bak-facetter`).
+- **Orsak**: förtjockningen bakom remsan var ett platt hölje som böjdes med `refine_to_length` + `warp`. Höljets trianglar var upp till 34 mm långa och 0,03 mm höga, och de fick olika facetter när de böjdes. Samma sak gav strecket bredvid fönstret i Lantlig.
+- **Lösning**: `plate` byggs direkt som ett nät ur två ringar (`_outline`) med punkter vid burkens egna facettkanter (`SEG`), så att varje facett är plan och snitten mot burken blir rena.
+- Når förtjockningen nästan upp till skuldrans fas går den ända dit. Förut blev det en smal skåra mellan dem.
+- **Lärdom**: att böja kolumner var för sig och slå ihop dem med union lämnar hinnor utan volym i skarvarna (fel `genus`).
+- Test: `test_the_thicker_wall_behind_the_strip_has_a_clean_edge` (faller på den gamla versionen).
+
 ## Burk med textremsa: mindre burkar, ned till 36 × 24 mm — 2026-12-26 (Björn)
 
 - Bara användarskriptet `burk_med_remsa.py` (backup `.bak-storre`). Minsta diameter 45 → 36 mm och minsta höjd 30 → 24 mm. Remsan 37 × 13,7 mm får plats i den minsta burken. Ny snabbknapp *Liten kryddburk* (38 × 26 mm).
