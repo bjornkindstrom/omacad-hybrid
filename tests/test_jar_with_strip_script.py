@@ -126,6 +126,20 @@ def test_a_thin_jar_is_hollowed_out():
     assert hits[1] - hits[0] == pytest.approx(1.2, abs=0.03)
 
 
+@pytest.mark.parametrize("style", ["Japandi räfflad", "Art déco", "Wabi-sabi", "Lantlig", "Facetterad"])
+def test_the_frame_is_narrow_beside_the_strip(style):
+    """Report 20261226-192539: the smooth frame went 4 mm past the slot's ends and stood out as a lump on each side."""
+    jar = bodies(style=style, diameter=38, height=26, wall=1.2, lid_height=11, strip_h=13.7)["Burk"]
+    slot_end = (37 / 2 + 0.3) / (19 - 0.8 - 0.4)        # radians from the front, along the middle of the slot
+    edge = slot_end + 1.0 / (19 - 0.8 - 0.4)            # the frame's own edge
+    for side in (-1, 1):
+        def radius(a):
+            hit = jar.ray_cast((30 * side * math.sin(a), -30 * math.cos(a), 13), (0, 0, 13))
+            return 30 * (1 - min(h.distance for h in hit))
+        assert radius(edge - 0.02) == pytest.approx(19, abs=0.02)       # still smooth past the slot
+        assert radius(edge + 0.13) < 18.9                               # and then down to the pattern
+
+
 def test_the_strip_is_the_same_as_the_napkin_rings():
     if not RING.exists():
         pytest.skip("the napkin ring script is not installed")

@@ -104,6 +104,13 @@ Kör aldrig tester på den riktiga skärmen (Björns regel, `~/.claude/CLAUDE.md
 
 # Dagbok (senaste först)
 
+## Burk med textremsa: smalare ram bredvid remsan — 2026-12-26 (rapport 20261226-192539)
+
+- Bara användarskriptet `burk_med_remsa.py` (backup `.bak-ram`), ingen appkod.
+- **Orsak**: den släta plattan runt fönstret gick `FRAME` 4 mm utanför spåret åt alla håll. I sidled blev det en klump på var sida i stilar med mönster.
+- **Lösning**: `FRAME_SIDE` 1 mm i sidled. Uppåt och nedåt är det fortfarande 4 mm, för där tar fönstrets fasade kant upp till 1,7 mm. Godset runt spårets ändar, remsan, spåret och locket är som förut.
+- Test: `test_the_frame_is_narrow_beside_the_strip`. Inte provutskriven.
+
 ## Burk med textremsa: sågtandslinje på insidan under halsen — 2026-12-26 (Björns skärmbild)
 
 - Bara användarskriptet `burk_med_remsa.py` (backup `.bak-facetter`).
