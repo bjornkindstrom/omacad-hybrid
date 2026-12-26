@@ -104,6 +104,15 @@ Kör aldrig tester på den riktiga skärmen (Björns regel, `~/.claude/CLAUDE.md
 
 # Dagbok (senaste först)
 
+## Burk med textremsa: tunnare gods och inga streck bakom remsan — 2026-12-26 (rapport 20261226-130637)
+
+- Bara användarskriptet `burk_med_remsa.py` (backup `.bak-urgropt`), ingen appkod. Rapportens burk: 12 975 → 10 261 mm³ (−21 %).
+- **Streck**: spårets tre svep hade olika facetter på samma bakvägg. Det gav smala flisor, och appen ritade tangentlinjer runt dem. `sector` sveper nu alltid lika långt med `SWEEP` facetter och kapar sedan.
+- **Gods**: insidans hörn följer fotens rundning (förut en fas, 4,5 mm tjockt vid 1,2 mm vägg). Förtjockningen bakom remsan slutar `POCKET_EDGE` 0,6 mm utanför spåret (förut 3,2) och går bara längre ned när nagelspåret finns. Botten är vägg + 0,4 mm, 1,6–2,4 mm.
+- Remsan, spåret, gängan och locket har samma mått som förut. Fasen under förtjockningen lutar 1,08, eftersom facetterna annars hamnar strax under 45°.
+- **Lärdom**: strecken syns i `RenderMesh.tangent_lines()`, inte i `sharp_lines`.
+- Test: `tests/test_jar_with_strip_script.py`. Inte provutskriven.
+
 ## Burk med lock och textremsa — 2026-12-26 (rapport 20261226-123938)
 
 - Nytt fristående användarskript `~/.config/omacad/scripts/burk_med_remsa.py` (`FAMILY = "jar"`), ingen appkod. Sju stilar: Japandi, Japandi räfflad, Minimal, Art déco, Wabi-sabi, Lantlig, Facetterad.

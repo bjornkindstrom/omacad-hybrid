@@ -8,6 +8,7 @@ import pytest
 from PySide6.QtWidgets import QApplication
 
 from omacad.model.document import Document
+from omacad.model.kernel import CadKernel
 from omacad.scripting.loader import read_info
 from omacad.scripting.runner import preview_run, run_script
 
@@ -54,6 +55,29 @@ def test_every_style_fits_together_and_prints_without_support(style, size):
         assert (jar ^ strip.translate(move)).volume() > 0.1, move
     assert steep(jar) < 5.0
     assert steep(lid.rotate((180, 0, 0)).translate((0, 0, lid.bounding_box()[5]))) < 5.0
+
+
+@pytest.mark.parametrize("release", ["Nagelspår", "Hål från insidan", "Ingen hjälp"])
+def test_the_wall_behind_the_strip_has_no_stray_lines(release):
+    """Report 20261226-130637: the slot's cuts had different facets, and the slivers between them got drawn edges."""
+    lines = CadKernel.extract_render_mesh(bodies(release=release)["Burk"]).tangent_lines().reshape(-1, 2, 3)
+    # the wall behind the strip is 35 - 0.8 - 0.8 mm from the middle; its upper part is clear of the groove and the hole
+    inside = ((abs(np.hypot(lines[:, :, 0], lines[:, :, 1]) - 33.4) < 0.05) & (lines[:, :, 1] < 0)
+              & (abs(lines[:, :, 0]) < 16.5)).all(axis=1)
+    upright = inside & (abs(lines[:, 0, 2] - lines[:, 1, 2]) > 4) & (lines[:, :, 2].max(axis=1) > 45)
+    assert not upright.any()
+
+
+def test_a_thin_jar_is_hollowed_out():
+    """The report's spice jar was 12 975 mm3: 4.5 mm thick at the rounded foot and wide lumps beside the slot."""
+    jar = bodies(diameter=45, height=30, wall=1.2, lid_height=11, strip_h=13.7, names="SALT")["Burk"]
+    assert jar.volume() < 10400 and one_piece(jar) and jar.genus() == 0
+    # the foot follows the outside: 1.2 mm along its 45 degree normal
+    c, s = 13.5, 9 * math.sin(math.pi / 4)              # the middle of the rounding, radius 9
+    d = math.cos(math.radians(20)), -math.sin(math.radians(20))
+    at = [(0.0, c + q * d[0], s + q * d[1]) for q in (12.0, 5.0)]
+    hits = sorted(h.distance * 7.0 for h in jar.ray_cast(*at))
+    assert hits[1] - hits[0] == pytest.approx(1.2, abs=0.03)
 
 
 def test_the_strip_is_the_same_as_the_napkin_rings():
