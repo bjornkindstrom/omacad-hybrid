@@ -1,4 +1,13 @@
-# Hybrid-experiment — 0.9.9.80.322
+# Hybrid-experiment — 0.9.9.80.323
+
+## 0.9.9.80.323 - 2026-12-28
+
+### Fixed
+- **AI agents work on Windows** (New Script with AI, Modify with AI). An installed Claude Code, Codex CLI, Gemini CLI, Antigravity, Cursor Agent or OpenCode is found by itself, also when npm installed it, and opens in a terminal window of its own that stays so that messages can be read. Before, only Omarchy's own agent and Antigravity were looked for, and what was started had no window.
+- On Linux without Omarchy the first installed agent is used instead of none. OpenCode gets the instructions as its first message.
+
+### Changed
+- Report Problem in the Windows app saves the report without offering an AI fix: the program's source code is not on that computer. Request a Change still sends to GitHub.
 
 ## 0.9.9.80.322 - 2026-12-25
 

@@ -229,7 +229,7 @@ class FeedbackDialog(QDialog):
         lay.addWidget(self.note)
 
         from omacad.ui.settings import get_settings
-        from omacad import feedback
+        from omacad import ai_agents, feedback
         self.settings = get_settings()
 
         self.chk_fix = QCheckBox("Let the AI fix it now:")
@@ -239,7 +239,7 @@ class FeedbackDialog(QDialog):
         from PySide6.QtWidgets import QComboBox
         self.cmb_agent = QComboBox()
         cur_agent = self.settings.get("ai_agent", "omarchy")
-        for key, name in feedback.available_agents():
+        for key, name in ai_agents.available_agents():
             self.cmb_agent.addItem(name, key)
         idx = self.cmb_agent.findData(cur_agent)
         if idx >= 0:
@@ -250,6 +250,11 @@ class FeedbackDialog(QDialog):
         fix_row.addWidget(self.chk_fix)
         fix_row.addWidget(self.cmb_agent)
         fix_row.addStretch()
+
+        if not feedback.can_fix_here():
+            self.chk_fix.setChecked(False)
+            self.chk_fix.setVisible(False)
+            self.cmb_agent.setVisible(False)
 
         self.edt_name = QLineEdit()
         if mode == "request":

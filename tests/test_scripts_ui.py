@@ -110,11 +110,11 @@ def test_a_failing_script_shows_the_error_and_changes_nothing(win, folder, monke
 
 
 def test_new_script_with_ai_starts_the_agent_in_the_scripts_folder(win, folder, monkeypatch):
-    from omacad import feedback
+    from omacad import ai_agents
     from omacad.ui import scripts_ui
     started = []
     monkeypatch.setattr(win, "_agent_name", lambda: "Claude Code")
-    monkeypatch.setattr(feedback, "launch_agent_text", lambda text, cwd, choice=None: started.append((text, cwd)) or True)
+    monkeypatch.setattr(ai_agents, "launch", lambda text, cwd, choice=None: started.append((text, cwd)) or True)
 
     def fake_exec(dlg):
         dlg.edt_wish.setPlainText("A gear rack with adjustable tooth count")
@@ -221,11 +221,11 @@ def test_ribbon_dropdown_and_create_menu_have_the_submenus(win, folder):
 
 
 def test_modify_with_ai_copies_and_leaves_the_original(win, folder, monkeypatch):
-    from omacad import feedback
+    from omacad import ai_agents
     from omacad.ui import scripts_ui
     started = []
     monkeypatch.setattr(win, "_agent_name", lambda: "Claude Code")
-    monkeypatch.setattr(feedback, "launch_agent_text", lambda text, cwd, choice=None: started.append(text) or True)
+    monkeypatch.setattr(ai_agents, "launch", lambda text, cwd, choice=None: started.append(text) or True)
     original = (folder / "star_brackets.py").read_text(encoding="utf-8")
 
     def fake_exec(dlg):

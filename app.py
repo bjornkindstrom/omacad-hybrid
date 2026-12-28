@@ -53,6 +53,9 @@ def _selftest_checks(importlib, pathlib) -> None:
     unpacked = getattr(sys, "_MEIPASS", None)
     assert not unpacked or pathlib.Path(unpacked) not in STATE_DIR.parents, "settings would be lost when the app closes"
     _selftest_brep()
+    if sys.platform == "win32":
+        from omacad import ai_agents
+        ai_agents.selftest_windows()
 
 
 def _selftest_brep() -> None:

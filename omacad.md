@@ -48,7 +48,7 @@ Ett native parametriskt 3D-CAD för Omarchy Linux (Python 3.14, PySide6/Qt6 + Op
 - Commit-meddelanden slutar med de attribueringsrader som sessionen anger.
 
 ## Problemrapporter från appen
-Användaren trycker **F10 / "Report problem"** (F9 hör till Omarchy) i appen. `omacad/feedback.py` skriver en mapp i `.state/data/feedback/<tid>/` med skärmbilder, `document.omacad` + `document.json`, `report.json`, `log.txt` och `PROMPT.md`, och startar Omarchys standardagent via `omarchy agent prompt`. Gör så: titta på bilderna, reproducera från dokumentet, hitta rotorsaken, rätta, lägg ett regressionstest i `tests/`, kör testerna, skriv i lösningsloggen, commita.
+Användaren trycker **F10 / "Report problem"** (F9 hör till Omarchy) i appen. `omacad/feedback.py` skriver en mapp i `.state/data/feedback/<tid>/` med skärmbilder, `document.omacad` + `document.json`, `report.json`, `log.txt` och `PROMPT.md`, och startar den valda AI-agenten (`omacad/ai_agents.py`; Omarchys standardagent som förval, ingen agent i exe:n). Gör så: titta på bilderna, reproducera från dokumentet, hitta rotorsaken, rätta, lägg ett regressionstest i `tests/`, kör testerna, skriv i lösningsloggen, commita.
 
 ## Omstart på ny version
 `omacad/session.py` + `MainWindow.start_restart_watch/restart_app/restore_session` (startas i `app.py`, inte i byggda versioner): appen jämför var 3:e sekund git-hashen för `omacad/` och `app.py` i HEAD; ändrad appkod => sparar dokument, öppen skiss och kamera i `.state/data/session.json`, startar `app.py --resume` och stänger sig. Dagboks- och testcommits startar inte om. Väntar medan ett verktyg eller en dialog är öppen. **Commita först när testerna är gröna**. Inställningen `auto_restart` stänger av det.
@@ -103,6 +103,12 @@ Bildguiderna är borttagna (Björns beslut). Hjälpen är `ui/help_dialog.py` (`
 Kör aldrig tester på den riktiga skärmen (Björns regel, `~/.claude/CLAUDE.md`): `QT_QPA_PLATFORM=offscreen` för tester utan GL, annars `xvfb-run -a env -u WAYLAND_DISPLAY QT_QPA_PLATFORM=xcb LIBGL_ALWAYS_SOFTWARE=1 .venv/bin/python -m pytest …`; skärmbilder via `viewport.grabFramebuffer()` med `QT_XCB_GL_INTEGRATION=xcb_egl PYOPENGL_PLATFORM=egl` (eller `glx`). Sätt `QSurfaceFormat` (3.3 Core, depth 24) före `QApplication`, rikta vyn med `align_to_plane` före musklick och anropa `mouseMoveEvent` direkt i stället för `QTest.mouseMove`. Ändra aldrig det riktiga temat i tester (peka `theme.COLORS_FILE` på en tema-fil). Modal dialog som blockerar: ersätt `prompt_dimension_value` med en lambda. Isolerad profil: `OMACAD_HYBRID_STATE_DIR`. Användarskript provas med `app.py --check-script <fil>` (skriver `<fil>.check.txt`).
 
 # Dagbok (senaste först)
+
+## AI-agenter på Windows — 2026-12-28 (0.9.9.80.323)
+- **Problem**: New Script with AI hittade ingen agent på Windows, eller startade en utan fönster.
+- **Orsaker**: förvalet `omarchy` föll bara tillbaka på `agy`; npm lägger agenter som `.cmd`, som `Popen(["codex"])` inte startar; exe:n saknar konsol.
+- **Lösning**: `omacad/ai_agents.py` äger allt: `find` (`.exe`/`.cmd` samt installationsmapparna), `command`, `launch`. På Windows `cmd.exe /k` i ny konsol, med miljön rensad från PyInstallers variabler och DLL-mapp. Ny agent = en rad i `AGENTS`.
+- **Kontroll**: `tests/test_ai_agents.py`, och `Omacad.exe --selftest` startar en låtsasagent (`codex.cmd`) på riktigt i CI:s Windows-bygge. Riktiga agenter är inte provade på Windows.
 
 ## Burk med textremsa: smalare ram bredvid remsan — 2026-12-26 (rapport 20261226-192539)
 

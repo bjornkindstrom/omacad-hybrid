@@ -287,16 +287,16 @@ class ScriptPromptsMixin:
     # ---- New Script with AI ---------------------------------------------------------------------------------------
     def _agent_name(self) -> Optional[str]:
         """The name of the AI agent New Script with AI would start, or None if none can be started here."""
-        from omacad import feedback
+        from omacad import ai_agents
         from omacad.ui.settings import get_settings
         choice = get_settings().get("ai_agent", "omarchy")
-        if feedback.agent_command_for_text("x", choice) is None:
+        if ai_agents.command("x", choice) is None:
             return None
-        names = dict(feedback.available_agents())
-        return names.get(choice) or names.get("omarchy")
+        names = dict(ai_agents.available_agents())
+        return names.get(choice) or names[ai_agents.AUTO]
 
     def prompt_new_script_ai(self) -> None:
-        from omacad import feedback
+        from omacad import ai_agents
         from omacad.scripting.prompt import agent_instruction, build_prompt, write_agent_prompt
         from omacad.ui.scripts_ui import AiScriptDialog
         folder = self.scripts_folder()
@@ -309,7 +309,7 @@ class ScriptPromptsMixin:
         watcher = self.script_watcher
         if dlg.mode == "agent":
             prompt = write_agent_prompt(wish, folder, name, images=images)
-            if feedback.launch_agent_text(agent_instruction(prompt), folder):
+            if ai_agents.launch(agent_instruction(prompt), folder):
                 watcher.arm()
                 self.status_label.setText(f"The AI agent is writing {name}. Omacad tests it as soon as it is saved; "
                                           "then it is under Scripts (Shift+S).")
@@ -381,7 +381,7 @@ class ScriptPromptsMixin:
 
     def prompt_modify_script(self, family: str = "", base=None) -> None:
         """Modify with AI…: copy a script (a tool's script or the one picked), let an AI change the copy."""
-        from omacad import feedback
+        from omacad import ai_agents
         from omacad.scripting.folder import family_scripts, list_scripts
         from omacad.scripting.prompt import agent_instruction, build_modify_prompt, make_copy, write_agent_prompt
         from omacad.ui.scripts_ui import AiScriptDialog
@@ -403,7 +403,7 @@ class ScriptPromptsMixin:
             target = make_copy(src, folder, name, wish)
             prompt = write_agent_prompt(wish, folder, name,
                                         text=build_modify_prompt(wish, folder, src, target, True, images=images))
-            if feedback.launch_agent_text(agent_instruction(prompt), folder):
+            if ai_agents.launch(agent_instruction(prompt), folder):
                 watcher.arm()
                 watcher.check(str(target))           # the unchanged copy works: shows up as tested at once
                 self.status_label.setText(f"The AI agent is changing {target.name} (a copy of {src.name}). Omacad "

@@ -187,7 +187,7 @@ def test_script_screenshot_creation_and_dialog_display(win, folder, monkeypatch)
         return True
 
     monkeypatch.setattr(AiScriptDialog, "exec", fake_ai_exec)
-    monkeypatch.setattr("omacad.feedback.launch_agent_text", lambda *a, **k: True)
+    monkeypatch.setattr("omacad.ai_agents.launch", lambda *a, **k: True)
     win.prompt_new_script_ai()
 
     auto_img = folder / "auto_widget.png"

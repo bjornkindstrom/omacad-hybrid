@@ -650,18 +650,18 @@ class SettingsDialog(QDialog):
         lay_general.addLayout(lip_row)
 
         # AI Agent for fixing errors / reporting problems
-        from omacad import feedback
+        from omacad import ai_agents
         agent_row = QHBoxLayout()
-        lbl_agent = QLabel("AI agent for fixing errors (F10):")
+        lbl_agent = QLabel("AI agent for scripts and errors:")
         lbl_agent.setMinimumWidth(200)
         self.cmb_ai_agent = QComboBox()
         cur_agent = self.settings.get("ai_agent", "omarchy")
-        for key, name in feedback.available_agents():
+        for key, name in ai_agents.available_agents():
             self.cmb_ai_agent.addItem(name, key)
         idx_agent = self.cmb_ai_agent.findData(cur_agent)
         if idx_agent >= 0:
             self.cmb_ai_agent.setCurrentIndex(idx_agent)
-        self.cmb_ai_agent.setToolTip("Choose which coding agent to open when reporting a problem (F10) to fix it.")
+        self.cmb_ai_agent.setToolTip("The coding agent that New Script with AI, Modify with AI and Report problem open.")
         agent_row.addWidget(lbl_agent)
         agent_row.addWidget(self.cmb_ai_agent)
         agent_row.addStretch()

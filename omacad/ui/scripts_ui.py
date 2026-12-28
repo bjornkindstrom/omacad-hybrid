@@ -1075,7 +1075,8 @@ class AiScriptDialog(QDialog):
         lay.addWidget(where)
         agent_text = (f"AI agent: {agent_name} (change it in Settings › General)." if agent_name else
                       "No AI agent program was found on this computer: copy the instructions and paste them into an "
-                      "AI chat (ChatGPT, Claude …) in your browser.")
+                      "AI chat (ChatGPT, Claude …) in your browser. To have the script written for you here, install "
+                      "for example Claude Code, Codex CLI or Gemini CLI and start Omacad again.")
         lbl_agent = QLabel(agent_text)
         lbl_agent.setWordWrap(True)
         lay.addWidget(lbl_agent)

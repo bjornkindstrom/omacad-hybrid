@@ -2,13 +2,12 @@
 to the default coding agent of Omarchy (`omarchy agent prompt`), which reproduces the problem, fixes the code and adds a test."""
 import json
 import platform
-import shutil
-import subprocess
+import sys
 import time
 from pathlib import Path
 from typing import Dict, Optional
 
-from omacad import __version__, applog
+from omacad import __version__, ai_agents, applog
 
 from omacad.hybrid_paths import DATA_DIR
 FEEDBACK_DIR = DATA_DIR / "feedback"
@@ -83,93 +82,12 @@ def build_bundle(doc, note: str, images: Optional[Dict[str, bytes]] = None, extr
     return folder
 
 
-def available_agents() -> list:
-    """Returns a list of available AI agents found on the system."""
-    agents = [("omarchy", "Omarchy default agent")]
-    known = [
-        ("agy", "Antigravity (agy)"),
-        ("claude", "Claude Code"),
-        ("gemini", "Gemini CLI"),
-        ("codex", "Codex CLI"),
-        ("cursor-agent", "Cursor Agent"),
-        ("opencode", "OpenCode"),
-    ]
-    for key, name in known:
-        if shutil.which(key):
-            agents.append((key, name))
-    return agents
-
-
-def agent_command(folder: Path, agent_choice: Optional[str] = None) -> Optional[list]:
-    """The command that opens the selected coding agent on this report, or None if the launcher is missing."""
-    return agent_command_for_text(f"Read {folder}/PROMPT.md and follow it. It is a problem report from the running Omacad app.",
-                                  agent_choice)
-
-
-def agent_command_for_text(text: str, agent_choice: Optional[str] = None) -> Optional[list]:
-    """The command that opens the selected coding agent with `text` as its first message, or None if none is found."""
-    if agent_choice is None:
-        try:
-            from omacad.ui.settings import get_settings
-            agent_choice = get_settings().get("ai_agent", "omarchy")
-        except Exception:
-            agent_choice = "omarchy"
-
-    # 1. Antigravity CLI (agy)
-    if agent_choice == "agy" and shutil.which("agy"):
-        term = shutil.which("xdg-terminal-exec") or shutil.which("foot") or shutil.which("kitty")
-        if term:
-            return [term, "--", "agy", "-i", text]
-        return ["agy", "-i", text]
-
-    # 2. Specific standalone agents
-    if agent_choice != "omarchy" and shutil.which(agent_choice):
-        term = shutil.which("xdg-terminal-exec") or shutil.which("foot") or shutil.which("kitty")
-        cmd_args = [agent_choice]
-        if agent_choice == "claude":
-            cmd_args.extend(["--permission-mode", "auto", "--", text])
-        elif agent_choice == "gemini":
-            cmd_args.extend(["--yolo", "--prompt-interactive", text])
-        elif agent_choice == "codex":
-            cmd_args.extend(["--approve-for-me", "--", text])
-        else:
-            cmd_args.append(text)
-        if term:
-            return [term, "--"] + cmd_args
-        return cmd_args
-
-    # 3. Default: Omarchy agent prompt
-    if shutil.which("omarchy") is not None:
-        return ["omarchy", "agent", "prompt", text]
-
-    # Fallback to agy if installed and omarchy wasn't found
-    if shutil.which("agy"):
-        term = shutil.which("xdg-terminal-exec") or shutil.which("foot") or shutil.which("kitty")
-        if term:
-            return [term, "--", "agy", "-i", text]
-        return ["agy", "-i", text]
-
-    return None
-
-
-def launch_agent_text(text: str, cwd: Path, agent_choice: Optional[str] = None) -> bool:
-    """Opens the selected coding agent in `cwd` with `text` as its first message (New Script with AI)."""
-    cmd = agent_command_for_text(text, agent_choice)
-    if cmd is None:
-        applog.log("scripts", "no AI agent launcher found")
-        return False
-    subprocess.Popen(cmd, cwd=str(cwd), start_new_session=True,
-                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    applog.log("scripts", f"agent ({agent_choice or 'default'}) launched in {cwd}")
-    return True
+def can_fix_here() -> bool:
+    """An agent can only mend the app where its source code is, not in the packaged exe."""
+    return not getattr(sys, "frozen", False)
 
 
 def launch_agent(folder: Path, agent_choice: Optional[str] = None) -> bool:
-    cmd = agent_command(folder, agent_choice)
-    if cmd is None:
-        applog.log("feedback", "no AI agent launcher found; report saved only")
-        return False
-    subprocess.Popen(cmd, cwd=str(repo_root()), start_new_session=True,
-                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    applog.log("feedback", f"agent ({agent_choice or 'default'}) launched on {folder}")
-    return True
+    """Opens the coding agent on this report."""
+    return ai_agents.launch(f"Read {folder}/PROMPT.md and follow it. It is a problem report from the running Omacad app.",
+                            repo_root(), agent_choice)
