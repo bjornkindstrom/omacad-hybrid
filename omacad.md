@@ -104,6 +104,10 @@ Kör aldrig tester på den riktiga skärmen (Björns regel, `~/.claude/CLAUDE.md
 
 # Dagbok (senaste först)
 
+## Skriptets inställningsruta hoppade i sidled — 2026-12-28 (0.9.9.80.324)
+- **Orsak**: `_refill_part` räknade om vänsterkanten; en kortare ruta ryms under browsern och flyttades dit. Beror på typsnittets höjd, så det syntes bara i CI (bygget av .322 och .323 föll).
+- **Lösning**: rutan behåller sin vänsterkant så länge den får plats där. Test: `test_a_popup_that_shrinks_stays_where_it_is`.
+
 ## AI-agenter på Windows — 2026-12-28 (0.9.9.80.323)
 - **Problem**: New Script with AI hittade ingen agent på Windows, eller startade en utan fönster.
 - **Orsaker**: förvalet `omarchy` föll bara tillbaka på `agy`; npm lägger agenter som `.cmd`, som `Popen(["codex"])` inte startar; exe:n saknar konsol.

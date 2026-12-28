@@ -351,6 +351,19 @@ def test_choices_without_effect_are_left_out_and_the_open_part_follows(panel):
     assert abs(bar.popup.x() - place.x()) < 200
 
 
+def test_a_popup_that_shrinks_stays_where_it_is(panel, monkeypatch):
+    """With fewer settings it could fit below the browser, and jumped to the left edge of the view."""
+    win, dlg, bar = panel
+    monkeypatch.setattr(bar, "_far_left", lambda popup: bar._room()[0])
+    bar.open_part("Roof")
+    bar.popup.move(bar._room()[0], bar.popup.y())
+    place = bar.popup.x()
+    monkeypatch.setattr(bar, "_far_left", lambda popup: 8)
+    dlg.edit_value("sign", "Gate")
+    QTest.qWait(1600)
+    assert list(bar.popup.fields) == ["roof"] and bar.popup.x() == place > 8
+
+
 def test_choices_can_only_be_left_out_of_the_parts_own_settings(script):
     script.write_text(SCRIPT.replace('ctx.part("Door", "door")', 'ctx.part("Door", "door", {"roof": ["Flat"]})'))
     with pytest.raises(ScriptRunError, match="not in the part"):

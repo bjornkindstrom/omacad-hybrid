@@ -430,7 +430,7 @@ class ScriptOverlay(ContextBar):
         label, old = self._open_part, self.popup.geometry()
         self.close_popup()
         popup = self._part_popup(label)
-        x = self._far_left(popup) if old.x() <= self._room()[0] else old.right() + 1 - popup.width()
+        x = max(old.x(), self._far_left(popup)) if old.x() <= self._room()[0] else old.right() + 1 - popup.width()
         self._open_popup(popup, x, old.bottom() + 1)
         self._open_part = label
         if PART + label in self.buttons():

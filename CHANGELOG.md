@@ -1,4 +1,9 @@
-# Hybrid-experiment — 0.9.9.80.323
+# Hybrid-experiment — 0.9.9.80.324
+
+## 0.9.9.80.324 - 2026-12-28
+
+### Fixed
+- The open settings of a script's part stay where they are when they get shorter. They could jump to the left edge of the view while a value was being changed.
 
 ## 0.9.9.80.323 - 2026-12-28
 
