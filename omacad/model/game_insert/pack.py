@@ -2,6 +2,8 @@
 
 A seeded search over which shape each tray gets, how one player's copies are stacked, what stands on what and the order of the
 rows; the same plan always gives the same answer."""
+import copy
+import itertools
 import random
 from typing import List, Optional
 
@@ -18,23 +20,86 @@ NEST = 25.0                 # a tray may grow by this much to stand on another o
 SPACER_LOW = 12.0           # height of a frame nothing stands on
 
 
-def options(plan, tray) -> List[tuple]:
-    """(w, d, h) the tray can be made in, without those another beats in every way."""
-    found = set()
-    room = P.usable(plan)[2] - 0.5
+def _shapes(plan, tray, inside) -> List[tuple]:
+    """(w, d, h) of the tray with this height inside, as small as it can be, that can be printed."""
     if tray.get("layout"):
         from omacad.model.game_insert import design
-        for inside in HEIGHTS + (P.headroom(plan, tray, room),):
-            found.update(o for o in design.smallest(plan, tray, inside) if o[2] <= room)
-        return _best(tray, found, room)
+        return list(design.smallest(plan, tray, inside))
     fixed = any(c["kind"] in ("cards", "stack") for c in tray["cells"])
-    for inside in HEIGHTS + (P.headroom(plan, tray, room),):
-        for depth in ((None,) if fixed else DEPTHS):
-            for turned, rows in ((False, 1), (True, 1), (False, 2), (True, 2)):
-                got = P.smallest(plan, tray, inside, depth, turned, rows)
-                if got and got[2] <= room and max(got[:2]) <= P.BED:
-                    found.add(tuple(round(v + 0.04, 1) for v in got))
+    got = (P.smallest(plan, tray, inside, depth, turned, rows) for depth in ((None,) if fixed else DEPTHS)
+           for turned, rows in ((False, 1), (True, 1), (False, 2), (True, 2)))
+    return [tuple(round(v + 0.04, 1) for v in g) for g in got if g and max(g[:2]) <= P.BED]
+
+
+def options(plan, tray) -> List[tuple]:
+    """(w, d, h) the tray can be made in, without those another beats in every way."""
+    room = P.usable(plan)[2] - 0.5
+    found = {o for inside in HEIGHTS + (P.headroom(plan, tray, room),) for o in _shapes(plan, tray, inside) if o[2] <= room}
     return _best(tray, found, room)
+
+
+def lowest(plan, tray) -> Optional[float]:
+    """The height of the lowest tray that holds the contents, however high the box is. None: too large at any height."""
+    low, high = 0.0, 400.0
+    if not _shapes(plan, tray, high):
+        return None
+    while high - low > 0.05:
+        mid = (low + high) / 2
+        low, high = (low, mid) if _shapes(plan, tray, mid) else (mid, high)
+    return min(o[2] for o in _shapes(plan, tray, high))
+
+
+def _no_lid(tray) -> bool:
+    was, tray["lid"] = tray["lid"], False
+    return was
+
+
+def _flat(tray) -> bool:
+    cells = [c for c in tray["cells"] if c.get("standing")]
+    for c in cells:
+        c["standing"] = False
+    return bool(cells)
+
+
+def _more_piles(tray) -> bool:
+    cells = [c for c in tray["cells"] if c["kind"] in ("cards", "stack") and c["piles"]]
+    for c in cells:
+        c["piles"] = 0
+    return bool(cells)
+
+
+LOWER = (("no lid", _no_lid), ("cards laid flat", _flat), ("more piles", _more_piles))
+
+
+def _helps(plan, tray) -> List[str]:
+    """The fewest changes that make a tray low enough: ["no lid", "more piles"] are two ways, each enough by itself."""
+    for many in range(1, len(LOWER) + 1):
+        ways = []
+        for some in itertools.combinations(LOWER, many):
+            trial = copy.deepcopy(tray)
+            if all([change(trial) for _text, change in some]) and _blocks(plan, trial, options(plan, trial)):
+                ways.append(" and ".join(text for text, _change in some))
+        if ways:
+            return ways
+    return []
+
+
+def _too_large(plan, trays) -> str:
+    """Why these trays have no shape that fits in the box, in mm, and what would help each of them."""
+    lx, ly, lz = P.usable(plan)
+    room, said = lz - 0.5, {}
+    for tray in trays:
+        high = lowest(plan, tray)
+        if high is None or high <= room:
+            why = "too long or too wide for the box"
+        else:
+            why = f"{high:.1f} mm high, {high - room:.1f} mm too much"
+        said.setdefault((why, ", or ".join(_helps(plan, tray))), []).append(tray["name"])
+    under = " under the boards" if plan["top"] else ""
+    text = [f"{len(trays)} tray{'s do' if len(trays) > 1 else ' does'} not fit: there is {room:.1f} mm of height{under}."]
+    for (why, helps), names in list(said.items())[:3]:
+        text.append(f"{', '.join(names)}: {why}." + (f" What helps: {helps}." if helps else ""))
+    return " ".join(text)
 
 
 def _best(tray, found, room) -> List[tuple]:
@@ -401,7 +466,7 @@ def _arrange(plan, tries: int) -> Optional[str]:
     inner = (lx - 2 * side, ly - 2 * side, lz - 0.5)
     if min(inner) <= 5:
         return "The box has no room left for trays: check its size and the height of the boards."
-    blocks = {}
+    blocks, large = {}, []
     for tray in plan["trays"]:
         if tray.get("pile"):
             w, d, h = tray["size"]
@@ -415,7 +480,9 @@ def _arrange(plan, tries: int) -> Optional[str]:
             return f"{tray['name']} has no contents yet."
         blocks[tray["id"]] = _blocks(plan, tray, options(plan, tray))
         if not blocks[tray["id"]]:
-            return f"{tray['name']} does not fit in the box in any shape."
+            large.append(tray)
+    if large:
+        return _too_large(plan, large)
     if not any(not t["spacer"] and not t.get("bag") for t in plan["trays"]):
         return "Add some contents first."
     trial = _search(plan, blocks, inner, {t["id"] for t in plan["trays"] if t.get("pile")}, tries)

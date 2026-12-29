@@ -10,7 +10,7 @@ from PySide6.QtWidgets import QApplication
 from omacad.model.document import Document
 from omacad.model.game_insert import lookup
 from omacad.model.game_insert import plan as P
-from omacad.ui.insert_planner import InsertPlanner, guide
+from omacad.ui.insert_planner import InsertPlanner, box_view, guide
 from omacad.ui.insert_planner.pictures import PICTURES, TOOLS, Picture
 
 
@@ -320,8 +320,7 @@ def test_piles_of_boards_are_measured_one_by_one(planner):
     page.load()
     planner.refresh()
     assert planner.plan["top"] == 28 and "2 layers" in page.lbl_sum.text()       # the small ones beside each other
-    planner.chk_boards.setChecked(True)
-    assert sum(b.name.startswith("Boards") for b in planner.view.doc.bodies.values()) == 3
+    assert planner.view.preview_mesh is not None and len(box_view.on_top(planner.plan, planner.placed)) == 3
     page.spn["w"].setValue(400)
     assert "larger than the box" in page.lbl_sum.text()
     page.spn["w"].setValue(100)
@@ -378,3 +377,40 @@ def test_small_trays_or_a_full_box(planner):
     assert high() > small + 10 and "Everything fits" in planner.lbl_status.text()
     planner.undo()
     assert high() == small and planner.cmb_size.currentIndex() == 0
+
+
+def test_boards_stay_in_sight_when_trays_are_added(planner):
+    """On top of the trays or among them: a pile that was typed is always in the preview."""
+    def seen():
+        solid = sum(b.name.startswith("Boards") for b in planner.view.doc.bodies.values())
+        above = len(box_view.on_top(planner.plan, planner.placed))
+        assert (planner.view.preview_mesh is not None) == (above > 0)
+        return solid + above
+    plan = P.default_plan()
+    plan.update(box=[268.0, 268.0, 69.0], top=0.0, players=1)
+    plan["boards"] = [{"name": "Map", "w": 0, "d": 0, "h": 12}, {"name": "Strips", "w": 220, "d": 70, "h": 16}]
+    planner.replace_plan(plan)
+    assert seen() == 2                                      # nothing else in the box yet
+    for i in range(4):
+        P.new_tray(planner.plan, f"Deck {i}", [P.new_cell("cards", name=str(i), count=60)])
+        planner.refresh()
+        assert seen() == 2
+    planner.chk_filled.setChecked(False)
+    assert seen() == 2
+    P.new_tray(planner.plan, "Too much", [P.new_cell("cards", name="x", count=5000)])
+    planner.refresh()
+    assert planner.problem and seen() == 2                  # also when it does not fit
+    planner.show()
+    QTest.qWait(200)
+    from OpenGL.platform import GetCurrentContext
+    planner.view.makeCurrent()
+    if not GetCurrentContext():
+        pytest.skip("the pixels need an OpenGL context that PyOpenGL knows (PYOPENGL_PLATFORM=egl under Xvfb)")
+    with_boards = planner.view.grabFramebuffer()
+    planner.chk_boards.setChecked(False)
+    assert planner.view.preview_mesh is None
+    QTest.qWait(100)
+    without = planner.view.grabFramebuffer()
+    w, h = without.width(), without.height()                # they are really drawn, and large
+    spots = [(x, y) for x in range(0, w, 8) for y in range(0, h, 8)]
+    assert sum(with_boards.pixel(x, y) != without.pixel(x, y) for x, y in spots) > len(spots) * 0.05

@@ -145,6 +145,8 @@ class RenderGLMixin:
             self._render_preview_mesh(mvp, mesh2, op2)
         self._render_preview_mesh(mvp, self.preview_mesh, self.preview_op)
 
+    PREVIEW_LOOK = None         # (rgb, opacity, edge rgba, edge px) for a view that does not follow the settings
+
     def _render_preview_mesh(self, mvp: np.ndarray, mesh, op: str):
         if mesh is None or len(mesh.vertices) == 0 or not self.prog_flat:
             return
@@ -152,7 +154,7 @@ class RenderGLMixin:
             "cut": (0.92, 0.25, 0.20), "intersect": (0.95, 0.80, 0.20),
             "join": (0.30, 0.78, 0.50), "new_body": (0.30, 0.65, 0.95),
         }
-        r, g, b = colors.get(op, colors["new_body"])
+        r, g, b = self.PREVIEW_LOOK[0] if self.PREVIEW_LOOK else colors.get(op, colors["new_body"])
         inside = op in ("cut", "intersect")   # these sit inside the body: show them through its surface
         # a solid that is added is lit like a body; a cut, seen through the body, stays one clear flat colour
         lit = (not inside and self.prog_solid is not None
@@ -191,7 +193,7 @@ class RenderGLMixin:
         GL.glUseProgram(prog)
         GL.glUniformMatrix4fv(GL.glGetUniformLocation(prog, "u_mvp"), 1, GL.GL_TRUE, mvp.flatten())
         loc_col = GL.glGetUniformLocation(prog, "u_color")
-        opacity, edge_rgba, edge_px = preview_style()
+        opacity, edge_rgba, edge_px = self.PREVIEW_LOOK[1:] if self.PREVIEW_LOOK else preview_style()
         ranges = getattr(mesh, "color_ranges", None)
         if ranges:          # a script's own colours: opaque, with thin dark edges, so text and patterns can be read
             opacity, edge_rgba, edge_px = 1.0, (0.08, 0.09, 0.11, 0.55), 1.0

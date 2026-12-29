@@ -380,3 +380,41 @@ def test_card_trays_stand_on_low_boards_beside_tall_things(room, sizes):
     for i, (p, a) in enumerate(bodies):
         for q, b in bodies[:i]:
             assert (a ^ b).volume() < (5.0 if p == q else 1e-3)
+
+
+def decks_in_a_low_box(**cell):
+    """Two 28 mm piles of boards in a 55 mm box: 26.5 mm is left for decks that are 23 mm high in one pile."""
+    plan = P.default_plan()
+    plan.update(box=[267.0, 267.0, 55.0], top=0.0, players=1)
+    plan["boards"] = [{"name": n, "w": 179.0, "d": 127.0, "h": 28.0, "lies": "top"} for n in ("One", "Two")]
+    for name in ("Red", "Blue"):
+        P.new_tray(plan, name, [P.new_cell("cards", name=name, count=50, pile50=23.0, piles=1, **cell)], lid=True)
+    return plan
+
+
+def test_a_deck_that_is_too_high_says_by_how_much_and_what_helps():
+    from omacad.model.game_insert import rescue
+    plan = decks_in_a_low_box()
+    said = pack.arrange(plan)
+    assert "2 trays do not fit" in said and "26.5 mm of height under the boards" in said
+    assert "Red, Blue: 29.3 mm high, 2.8 mm too much. What helps: no lid, or more piles." in said
+    for tray in plan["trays"]:
+        tray["lid"] = False                                         # just what it said
+    arranged(plan)
+    assert not [c.text for c in P.checks(plan) if c.level == "error"]
+    for a in P.settle(plan):
+        if a.tray["cells"]:
+            assert len(P.wells(plan, a.tray, a.place["w"], a.place["d"], a.place["h"])) == 1       # one pile
+    standing = decks_in_a_low_box(standing=True)
+    said = pack.arrange(standing)
+    assert "What helps: no lid and cards laid flat, or cards laid flat and more piles." in said
+    texts = [w.text for w in rescue.ways(standing)]
+    assert "Cards laid flat, in more piles" in texts and any(t.startswith("Cards laid flat, and no lids") for t in texts)
+    assert all(c["standing"] and c["piles"] == 1 for t in standing["trays"] for c in t["cells"])   # only tried on a copy
+
+
+def test_a_card_larger_than_the_box_is_not_called_too_high():
+    plan = P.default_plan()
+    plan.update(box=[100.0, 100.0, 60.0], top=0.0)
+    P.new_tray(plan, "Huge", [P.new_cell("cards", name="Huge", count=5, w=200.0, h=120.0)])
+    assert "Huge: too long or too wide for the box." in pack.arrange(plan)

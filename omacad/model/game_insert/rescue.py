@@ -30,6 +30,15 @@ def _no_lids(plan) -> bool:
     return bool(lids)
 
 
+def _lay_flat(plan) -> bool:
+    return any([pack._flat(t) for t in _in_trays(plan)])
+
+
+def _split(plan) -> bool:
+    """Decks in as many piles as the height asks for."""
+    return any([pack._more_piles(t) for t in _in_trays(plan)])
+
+
 def shared(plan) -> bool:
     """What was counted for each player is counted for all, in one tray."""
     own = [t for t in _in_trays(plan) if t["per_player"]] if plan["players"] > 1 else []
@@ -67,11 +76,14 @@ def ways(plan, most: int = 6) -> List[Way]:
     small = [t for t in _in_trays(plan) if all(c["kind"] != "cards" for c in t["cells"])]
     flat = "no lids (then store the box lying flat)"
     tries = [("Let Omacad draw the trays again, as small as they can be", (_redraw,)),
+             ("Cards laid flat instead of on edge", (_lay_flat,)),
+             ("More piles for the cards and tokens", (_split,)),
+             ("Cards laid flat, in more piles", (_lay_flat, _split)),
              ("Shared trays instead of one for each player", (shared,))]
     tries += [(f"Keep {t['name']} in a flat bag on top of the trays", (_bag(t["id"]),)) for t in small]
     mixed = [c["name"] for t in _in_trays(plan) if t not in small for c in t["cells"] if c["kind"] != "cards"]
     tries += [(f"Keep {name} in a flat bag on top of the trays", (_loose_bag(name),)) for name in mixed]
-    tries += [(flat.capitalize(), (_no_lids,)), (f"Shared trays and {flat}", (shared, _no_lids))]
+    tries += [(flat.capitalize(), (_no_lids,)), (f"Cards laid flat, and {flat}", (_lay_flat, _no_lids)), (f"Shared trays and {flat}", (shared, _no_lids))]
     if len(small) > 1:
         every = _bag(*(t["id"] for t in small))
         tries += [("All small parts in flat bags on top of the trays", (every,)), (f"Small parts in bags, and {flat}", (every, _no_lids)),

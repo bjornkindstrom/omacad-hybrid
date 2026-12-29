@@ -1,4 +1,12 @@
-# Hybrid-experiment — 0.9.9.80.329
+# Hybrid-experiment — 0.9.9.80.330
+
+## 0.9.9.80.330 - 2026-12-29
+
+### Added
+- **Game Insert says why a tray does not fit**: how many mm it is too high, and which of no lid, cards laid flat or more piles is enough. "Ways to make it fit" also tries cards laid flat and more piles.
+
+### Fixed
+- **Boards no longer disappear from Game Insert's preview** when they move from among the trays to on top of them. They are always shown: see-through on top of the trays, solid among them, and also before there are any trays. The box "On top" is now called "Boards" and is on from the start.
 
 ## 0.9.9.80.329 - 2026-12-29
 

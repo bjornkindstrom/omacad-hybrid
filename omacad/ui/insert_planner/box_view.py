@@ -14,9 +14,6 @@ def contents(plan, placed) -> list:
     """[(solid, colour, place index)]: the cards, tokens and heaps as blocks lying in their wells."""
     out = []
     for a in placed:
-        if a.tray.get("pile"):
-            block = m3d.Manifold.cube([a.x1 - a.x0 - 0.2, a.y1 - a.y0 - 0.2, a.place["h"] - 0.1])
-            out.append((block.translate([a.x0 + 0.1, a.y0 + 0.1, a.z + 0.05]), tuple(a.tray["color"]), a.index))
         if a.tray["spacer"]:
             continue
         w, d, h = a.place["w"], a.place["d"], a.place["h"]
@@ -45,6 +42,22 @@ def contents(plan, placed) -> list:
     return out
 
 
+def pile_block(a) -> m3d.Manifold:
+    """A pile of boards that lies among the trays."""
+    block = m3d.Manifold.cube([a.x1 - a.x0 - 0.2, a.y1 - a.y0 - 0.2, a.place["h"] - 0.1])
+    return block.translate([a.x0 + 0.1, a.y0 + 0.1, a.z + 0.05])
+
+
+def on_top(plan, placed, up=0.0) -> list:
+    """The boards that lie on the trays, each as a block: right on the highest tray, `up` higher when lifted apart."""
+    z = max((a.top for a in placed), default=0.0) + up
+    lying = boards.lay_out(plan)
+    if not plan.get("boards"):                              # one height for all of it
+        lying = [boards.Lying(0, 0.0, 0.0, 0.0, *plan["box"][:2], plan["top"])]
+    return [m3d.Manifold.cube([b.w - 0.6, b.d - 0.6, b.h - 0.2]).translate([b.x + 0.3, b.y + 0.3, z + b.z + 0.1])
+            for b in lying if min(b.w, b.d) > 1.0 and b.h > 0.3]
+
+
 def frame(plan) -> m3d.Manifold:
     """The box: a thin floor and its edges."""
     lx, ly, lz = plan["box"]
@@ -63,6 +76,7 @@ def frame(plan) -> m3d.Manifold:
 
 class BoxView(Viewport3D):
     """Only turns and zooms: no tool, menu or key of the main view works here."""
+    PREVIEW_LOOK = ((0.86, 0.72, 0.48), 0.18, (0.93, 0.80, 0.56, 1.0), 2.0)      # cardboard; the trays show through it
 
     def __init__(self, parent=None):
         super().__init__(Document("Insert preview"), parent)
@@ -74,7 +88,7 @@ class BoxView(Viewport3D):
         self.azimuth, self.elevation = -60.0, 42.0
         self._from, self._fitted = QPointF(), None
 
-    def show_insert(self, plan, placed, parts, lift=0.0, lids=True, filled=True, current=-1, only=False, on_top=False):
+    def show_insert(self, plan, placed, parts, lift=0.0, lids=True, filled=True, current=-1, only=False, with_boards=True):
         doc = self.doc
         doc.timeline.features.clear()
         doc.timeline.marker_index = 0
@@ -103,14 +117,14 @@ class BoxView(Viewport3D):
                     continue
                 up += gap * 0.6
             add(part.name, solids.in_box(part), part.color, part.place, up)
-        if on_top and not only:
-            z = P.usable(plan)[2] + (levels - 1) * gap * 1.6 + (gap if lift else 0.0)
-            lying = boards.lay_out(plan) or [boards.Lying(0, 0.0, 0.0, 0.0, *plan["box"][:2], plan["top"])]
-            for b in lying:
-                if min(b.w, b.d, b.h) > 0.1:
-                    shade = 0.62 + 0.09 * (b.index % 4)
-                    add("Boards", m3d.Manifold.cube([b.w - 0.6, b.d - 0.6, b.h - 0.2]).translate([b.x + 0.3, b.y + 0.3, z + b.z]),
-                        (shade, shade * 0.9, shade * 0.68), -1, 0.0)
+        above = []
+        if with_boards and not only:
+            for a in placed:
+                if a.tray.get("pile"):
+                    add("Boards", pile_block(a), a.tray["color"], a.index, level[a.index] * gap * 1.6)
+            above = on_top(plan, placed, (levels - 1) * gap * 1.6 + (gap if lift else 0.0))
+        # see-through: they lie over everything else
+        self.set_preview(m3d.Manifold.batch_boolean(above, m3d.OpType.Add) if above else None)
         if filled:
             for solid, color, place in contents(plan, placed):
                 add("Contents", solid, color, place, level[place] * gap * 1.6)
@@ -119,6 +133,11 @@ class BoxView(Viewport3D):
             self._fitted = size
             self.fit()
         self.update()
+
+    def paintGL(self):
+        super().paintGL()                                   # only the bodies: `capture_model_only`
+        _proj, _view, mvp = self.get_matrices()
+        self.render_preview(mvp)                            # the boards on top
 
     def fit(self):
         self.zoom_fit()
