@@ -108,6 +108,7 @@ Kör aldrig tester på den riktiga skärmen (Björns regel, `~/.claude/CLAUDE.md
 - **Delar**: `model/game_insert/` (`plan.py` planen som ren JSON, mått och kontroller; `pack.py` automatisk placering; `solids.py` geometrin; `group.py` objektgruppen `kind="game_insert"` som bär planen) och `ui/insert_planner/` (`guide.py` sidorna, `pictures.py` ritade mätbilder, `map_view.py` planen uppifrån, `box_view.py` 3D, `planner.py` fönstret).
 - **Stapling**: lådans fot går in 45° (`step`, `sink`) och ner i kanten på lådan under. Lock = en mycket låg låda med samma fot, plus klämribbor. En fot som korsar en kant står ovanpå den; `settle` räknar ut höjden och om lådan står stadigt (minst två kanter, annars vippar den).
 - **Packaren** är slumpsökning med fast frö; den tar det billigaste förslaget där `checks` inte ger fel. Tomrum över `SPACER_FROM` får en bottenlös ram i stället för större lådor.
+- **Lådornas form, mätt i Bambu Studio (P1S, 0,20 Standard)**: vägg 0,8 blir två linjer 0,42 utan gap infill; 0,88 ger 0,11 mm gap infill. Bara en vägg per hög öppnas (två = två halvor på en tunn botten). Högar som är mer än `LIFT_FROM` lägre än facket ligger på 45°-konsoler strax under locket.
 - Utkastet sparas i `.state/data/game_insert_draft.json` vid varje ändring. El Dorado-exemplets lådmått och brickmått är gissningar tills de är uppmätta. Passningen (`FIT` 0,25, `RIB` 0,05) är inte provutskriven.
 
 ## Skriptets inställningsruta hoppade i sidled — 2026-12-28 (0.9.9.80.324)

@@ -21,20 +21,23 @@ def contents(plan, placed) -> list:
         for well in P.wells(plan, a.tray, w, d, h) or []:
             kind = a.tray["cells"][well.cell]["kind"]
             if well.fixed:
-                size = (well.w - P.CARD_PLAY, well.d - P.CARD_PLAY, well.h - P.HEAD)
+                pw, pd = P.pile_size(plan, well)
+                size = (pw - P.CARD_PLAY, pd - P.CARD_PLAY, well.h - P.HEAD)
                 color = (0.95, 0.92, 0.84) if kind == "cards" else (0.80, 0.72, 0.55)
+                rooms = P.pile_places(plan, well)
             else:
                 cell = a.tray["cells"][well.cell]
                 size = (well.width - 2, well.depth - 2, 0.0)
                 deep = P.heap_volume(cell) / (size[0] * size[1])
                 size = (*size[:2], max(1.0, min(deep, P.headroom(plan, a.tray, h) - 1.0)))
                 color = (0.86, 0.55, 0.45)
-            block = m3d.Manifold.cube(list(size)).translate(
-                [well.x + (well.width - size[0]) / 2, s + (well.depth - size[1]) / 2, plan["floor"] + 0.02])
-            part = solids.Part("", block, color, (a.x0, a.y0, a.z), a.place["turned"], False, a.index)
-            if part.turned:                 # turned about the tray's corner, not the block's own
-                block = block.rotate([0, 0, 90]).translate([d, 0, 0])
-            out.append((block.translate(list(part.at)), color, a.index))
+                rooms = [(well.x, s, well.x + well.width, s + well.depth)]
+            for x0, y0, x1, y1 in rooms:
+                block = m3d.Manifold.cube(list(size)).translate(
+                    [(x0 + x1 - size[0]) / 2, (y0 + y1 - size[1]) / 2, plan["floor"] + P.lift(plan, a.tray, h, well) + 0.02])
+                if a.place["turned"]:           # turned about the tray's corner, not the block's own
+                    block = block.rotate([0, 0, 90]).translate([d, 0, 0])
+                out.append((block.translate([a.x0, a.y0, a.z]), color, a.index))
     return out
 
 

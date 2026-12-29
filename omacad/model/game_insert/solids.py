@@ -58,12 +58,78 @@ def _shell(w, d, h, wall, floor, foot) -> Tuple[m3d.Manifold, m3d.Manifold]:
     return outside, hollow
 
 
-def _notch(x, half, y_in, y_out, z) -> m3d.Manifold:
-    """An opening from outside the wall (y_out) to y_in with a round end, from z and up."""
+def _notch(x, half, y_in, y_out, z, top, wall) -> m3d.Manifold:
+    """An opening from outside the wall (y_out) to y_in with a round end, from z and up, wider at the wall's top edge."""
     way = 1 if y_in > y_out else -1
     round_end = m3d.CrossSection.circle(half, 40).translate([x, y_in - way * half])
     lo, hi = sorted((y_out, y_in - way * half))
-    return (round_end + m3d.CrossSection.square([2 * half, hi - lo]).translate([x - half, lo])).extrude(500).translate([0, 0, z])
+    opening = round_end + m3d.CrossSection.square([2 * half, hi - lo]).translate([x - half, lo])
+    if z > 0:                                                   # only the wall: nothing inside is in the way
+        opening = m3d.CrossSection.square([2 * half, 2 * wall + 4]).translate([x - half, min(y_out, y_out + way * (2 * wall + 4))])
+    lead = min(3.0, half / 2)                                   # no sharp corners for sleeves to catch on
+    y0, y1 = sorted((y_out, y_out + way * (1 + 2 * wall)))
+    funnel = m3d.CrossSection([[(x - half, top - lead), (x + half, top - lead), (x + half + lead + 1, top + 1),
+                                (x - half - lead - 1, top + 1)]]).extrude(y1 - y0).rotate([90, 0, 0]).translate([0, y1, 0])
+    return opening.extrude(500).translate([0, 0, z]) + funnel
+
+
+def _bracket(at, way, along_x, reach, play, lift, top, wall) -> m3d.Manifold:
+    """A thin plate out from the wall at 45°, with the pile on its end: `reach` is how far it goes in under the pile's room,
+    `play` what it fills beside the pile."""
+    ends = [(0.0, lift - reach), (reach, lift), (play, lift), (play, top), (0.0, top)] if play > 0 else [
+        (0.0, lift - reach), (reach, lift), (0.0, lift)]
+    plate = m3d.CrossSection([ends]).extrude(wall).translate([0, 0, -wall / 2]).rotate([90, 0, 0])      # u along x, z up
+    turn = (0 if way > 0 else 180) if along_x else (90 if way > 0 else -90)
+    return plate.rotate([0, 0, turn]).translate([at[0], at[1], 0])
+
+
+def _pile(plan, keep, cut, room, walls, need, lift, top, low, open_y, notch, closed):
+    """What holds one pile: fins that take up the play around it, or brackets when it lies higher than the floor; the
+    finger notch in the wall at `open_y`, and the hole in its floor.
+    Only one wall is opened: with both open the tray is two halves on a thin floor."""
+    wall, floor = plan["wall"], plan["floor"]
+    x0, y0, x1, y1 = room
+    mid_x, mid_y = (x0 + x1) / 2, (y0 + y1) / 2
+    play_x, play_y = (x1 - x0 - need[0]) / 2, (y1 - y0 - need[1]) / 2
+    half = min(P.NOTCH, need[0] * 0.5) / 2
+    beside = max(need[0] * 0.38, half + 1.0 + wall)             # clear of the notch
+    along = need[1] * 0.3
+    if lift:
+        for sx in (-1, 1):
+            for x, way in ((walls[0], 1), (walls[2], -1)):
+                play = (x0 - walls[0] if way > 0 else walls[2] - x1) + play_x
+                keep.append(_bracket((x, mid_y + sx * along), way, True, play + min(8.0, need[0] / 4),
+                                     play if play_x > P.FIN_FROM else 0.0, floor + lift, top, wall))
+            for y, way in ((walls[1], 1), (walls[3], -1)):
+                play = (y0 - walls[1] if way > 0 else walls[3] - y1) + play_y
+                keep.append(_bracket((mid_x + sx * beside, y), way, False, play + min(8.0, need[1] / 4),
+                                     play if play_y > P.FIN_FROM else 0.0, floor + lift, top, wall))
+    else:
+        if play_x > P.FIN_FROM:
+            for y in (mid_y - along, mid_y + along):
+                keep.append(_box(walls[0], y - wall / 2, low, x0 + play_x, y + wall / 2, top))
+                keep.append(_box(x1 - play_x, y - wall / 2, low, walls[2], y + wall / 2, top))
+        if play_y > P.FIN_FROM:
+            for x in (mid_x - beside, mid_x + beside):
+                keep.append(_box(x - wall / 2, walls[1], low, x + wall / 2, y0 + play_y, top))
+                keep.append(_box(x - wall / 2, y1 - play_y, low, x + wall / 2, walls[3], top))
+    if not notch:
+        return
+    way = 1 if open_y < mid_y else -1                           # from the open wall inwards
+    edge = y0 if way > 0 else y1
+    reach = min(play_y + 11.0, (y1 - y0) / 2)
+    foot = P.FOOT + P.step(plan)
+    z = max(foot, floor + lift - 12.0) if lift or closed else -1.0      # whole wall and floor below a lifted pile, and
+    if z < top - 2.0:                                                   # above loose parts that could come up
+        cut.append(_notch(mid_x, half, edge + way * reach, open_y - way, z, top=walls[4], wall=wall))
+    longest = max(x0 - walls[0], walls[2] - x1, y0 - walls[1], walls[3] - y1) + max(play_x, play_y) + 8.0
+    if plan["light"] and not closed and (not lift or lift > longest):      # low brackets stand on the floor
+        reach = 0.0 if z > floor else reach
+        deep, wide = y1 - y0 - reach - (play_y if reach else 0.0) - 14.0, (x1 - x0 if lift else need[0]) - 14.0
+        if min(deep, wide) > 10.0:
+            middle = edge + way * (reach + 7.0 + deep / 2)
+            cut.append(m3d.CrossSection.square([wide - 6, deep - 6], True).offset(3.0, m3d.JoinType.Round, 2.0, 24)
+                       .extrude(floor + 1).translate([mid_x, middle, -1]))
 
 
 @lru_cache(maxsize=256)
@@ -85,42 +151,34 @@ def _tray(key: str) -> m3d.Manifold:
         keep.append(_box(x, 0, low, x + wall, d, high))
     y0, y1 = wall + P.step(plan), d - wall - P.step(plan)
     for i, well in enumerate(wells):
-        x0, x1 = well.x, well.x + well.width
-        mid_x, mid_y = (x0 + x1) / 2, (y0 + y1) / 2
         if not well.fixed:
             r = min(8.0, (high - floor) * 0.6, (y1 - y0) / 4)       # scoop: small parts slide up to the finger
-            if r > 2.0:
+            if r > 2.0 and tray["cells"][well.cell]["kind"] == "loose":
                 left, right = (x0 if i else 0.0), (x1 if i < len(wells) - 1 else w)
                 block = _box(left, 0, low, right, y0 + r, floor + r)
                 tube = m3d.Manifold.cylinder(right - left + 2, r, r, 48).rotate([0, 90, 0]).translate([left - 1, y0 + r, floor + r])
                 keep.append(block - tube)
             continue
-        play_x, play_y = (well.width - well.w) / 2, (y1 - y0 - well.d) / 2
-        top = min(high, floor + well.h)
-        half = min(P.NOTCH, well.w * 0.5) / 2
-        outer_left, outer_right = (0.0 if i == 0 else x0), (w if i == len(wells) - 1 else x1)
-        if play_x > P.FIN_FROM:
-            for y in (mid_y - well.d * 0.3, mid_y + well.d * 0.3):
-                keep.append(_box(outer_left, y - wall / 2, low, x0 + play_x, y + wall / 2, top))
-                keep.append(_box(x1 - play_x, y - wall / 2, low, outer_right, y + wall / 2, top))
-        if play_y > P.FIN_FROM:
-            off = max(well.w * 0.38, half + 1.0 + wall)
-            for x in (mid_x - off, mid_x + off):
-                keep.append(_box(x - wall / 2, 0, low, x + wall / 2, y0 + play_y, top))
-                keep.append(_box(x - wall / 2, y1 - play_y, low, x + wall / 2, d, top))
-        if well.notch:
-            z = floor if closed else -1.0                        # with loose parts below, the floor stays whole
-            z = P.FOOT + P.step(plan) if closed else z
-            reach = min(play_y + 9.0, (y1 - y0) / 2 - 5.0)
-            if not closed or z < top - 2.0:
-                cut += [_notch(mid_x, half, y0 + reach, -1, z), _notch(mid_x, half, y1 - reach, d + 1, z)]
-            hole_w, hole_d = well.w - 14.0, y1 - y0 - 2 * reach - 8.0
-            if plan["light"] and not closed and min(hole_w, hole_d) > 10.0:
-                cut.append(m3d.CrossSection.square([hole_w - 6, hole_d - 6], True).offset(3.0, m3d.JoinType.Round, 2.0, 24)
-                           .extrude(floor + 2).translate([mid_x, mid_y, -1]))
+        x0, x1 = well.x, well.x + well.width
+        into = wall / 2                                         # plates go into inner walls, not just up to them
+        ends = (0.0 if i == 0 else x0 - into, w if i == len(wells) - 1 else x1 + into)
+        lift = P.lift(plan, tray, h, well)
+        top = min(high, floor + lift + well.h)
+        for row, room in enumerate(P.pile_places(plan, well)):
+            if row:                                             # the wall between two piles
+                keep.append(_box(ends[0], room[1] - wall, low, ends[1], room[1], high))
+            back = row == well.rows - 1 and row > 0             # the notch is in the tray's nearest wall
+            far = d if row == well.rows - 1 else room[3] + into
+            near = 0.0 if row == 0 else room[1] - into
+            _pile(plan, keep, cut, room, (ends[0], near, ends[1], far, own), P.pile_size(plan, well), lift, top, low, d if back else 0.0,
+                  well.notch, closed)
     if keep:
         hollow = hollow - m3d.Manifold.batch_boolean(keep, m3d.OpType.Add)
     solid = outside - hollow
+    if tray["lid"] and d > 40.0:                                # a nail under the lid: less deep than its foot, so nothing gets out
+        for x in (0.0, w):
+            cut.append(m3d.Manifold.cylinder(2 * wall + 1, 9.0, 9.0, 48).rotate([0, 90, 0]).scale([1, 1, (P.sink(True) - 0.4) / 9.0])
+                       .translate([x - wall - 0.5, d / 2, own]))
     if cut:
         solid = solid - m3d.Manifold.batch_boolean(cut, m3d.OpType.Add)
     return solid
@@ -133,7 +191,11 @@ def _lid(w, d, wall, floor) -> m3d.Manifold:
     s = wall + P.FIT
     out = P.FIT + RIB                               # ribs reach past the play and press against the rim
     ribs = []
-    for x, y, along_x in ((w / 2, s, True), (w / 2, d - s, True), (s, d / 2, False), (w - s, d / 2, False)):
+    ends = lambda size: (12.0, size - 12.0) if size > 40.0 else (size / 2,)     # near the corners: clear of the notches
+    places = [(x, y, True) for x in ends(w) for y in (s, d - s)]
+    if d > 40.0:
+        places += [(x, y, False) for y in ends(d) for x in (s, w - s)]
+    for x, y, along_x in places:
         a, b = (3.0, out) if along_x else (out, 3.0)
         pts = [(x + sx * a * (1 if along_x else k), y + sy * b * (k if along_x else 1), z) for sx in (-1, 1)
                for sy in (-1, 1) for z, k in ((0.0, 0.1), (0.6, 1.0), (P.LID_FOOT, 1.0))]      # comes out slowly: no support

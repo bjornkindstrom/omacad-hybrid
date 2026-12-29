@@ -77,18 +77,18 @@ def test_every_picture_draws(planner):
 
 def test_contents_can_share_a_tray_and_part_again(planner):
     planner.replace_plan(P.el_dorado())
-    page = page_of(planner, guide.PiecesPage)
-    page.lst.setCurrentRow(1)                                       # the blockades
+    page = page_of(planner, guide.TokensPage)
+    page.lst.setCurrentRow(1)                                       # the blockades, in one tray with the caves
     assert page.entry[1]["name"] == "Blockades"
-    page.cmb_tray.setCurrentIndex(page.cmb_tray.findData("t3"))     # with the caves
-    page.move_to_tray()
-    planner.refresh()
-    assert [len(t["cells"]) for t in planner.plan["trays"] if not t["spacer"]] == [2, 1, 2]
-    assert page.entry[1]["name"] == "Blockades"
+    sizes = lambda: [len(t["cells"]) for t in planner.plan["trays"] if not t["spacer"]]
     page.cmb_tray.setCurrentIndex(0)
     page.move_to_tray()
     planner.refresh()
-    assert [len(t["cells"]) for t in planner.plan["trays"] if not t["spacer"]] == [2, 1, 1, 1]
+    assert sizes() == [2, 1, 1, 1] and page.entry[1]["name"] == "Blockades"
+    page.cmb_tray.setCurrentIndex(page.cmb_tray.findData("t2"))     # with the market
+    page.move_to_tray()
+    planner.refresh()
+    assert sizes() == [2, 2, 1] and page.entry[1]["name"] == "Blockades"
 
 
 def test_dragging_moves_a_tray_and_stops_the_automatic(planner):

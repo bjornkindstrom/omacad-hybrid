@@ -14,6 +14,8 @@ RADIUS = 3.0                # outer corners
 CARD_PLAY = 1.0             # a card's well is this much larger than the card
 HEAD = 1.0                  # air above a pile
 FIN_FROM = 2.0              # more play than this beside a pile is taken up by fins
+FINGERS = 28.0              # narrowest deep well one can take loose things out of
+LIFT_FROM = 4.0             # a pile lower than its tray by more than this lies on brackets, up where it is reached
 NOTCH = 22.0                # widest finger notch
 BED = 250.0                 # largest side of a tray (256 mm plate with a margin)
 AIR = 1.15                  # a poured heap settles differently each time
@@ -82,8 +84,8 @@ def el_dorado() -> dict:
     new_tray(plan, "Player", [new_cell("cards", name="Starting cards", count=8, **card),
                               new_cell("pieces", name="Explorers", count=2, w=16.0, h=16.0, l=30.0)], per_player=True)
     new_tray(plan, "Market", [new_cell("cards", name="Expedition cards", count=54, **card)])
-    new_tray(plan, "Caves", [new_cell("stack", name="Cave tokens", count=36, w=25.0, h=25.0, t=2.0)])
-    new_tray(plan, "Blockades", [new_cell("pieces", name="Blockades", count=6, w=20.0, h=2.0, l=70.0)])
+    new_tray(plan, "Board", [new_cell("stack", name="Cave tokens", count=36, w=25.0, h=25.0, t=2.0),
+                             new_cell("stack", name="Blockades", count=6, w=20.0, h=70.0, t=2.0)])
     return plan
 
 
@@ -131,6 +133,7 @@ class Well:
     h: float
     fixed: bool             # a pile that must be held still; otherwise poured and any larger size will do
     notch: bool = False
+    rows: int = 1           # piles behind each other in the well, each with its notch on its own side
     x: float = 0.0          # where the well is in the tray, and how wide (filled in by `wells`)
     width: float = 0.0
     depth: float = 0.0
@@ -160,7 +163,9 @@ def heap_volume(cell) -> float:
     return (a * b * c if min(a, b, c) > 0 else cell["dl"] * 1e5) * AIR
 
 
-def _piles(cell, inside: float, turned: bool) -> Optional[List[Tuple[float, float, float, bool]]]:
+def _piles(cell, inside: float, turned: bool, rows: int, depth: Optional[float],
+           wall: float) -> Optional[List[Tuple[float, float, float, bool, int]]]:
+    """(width, depth, height, notch, rows) of each well. Piles go two deep when `rows` says so or the depth allows it."""
     a, b, t = content_size(cell)
     if turned:
         a, b = b, a
@@ -170,7 +175,7 @@ def _piles(cell, inside: float, turned: bool) -> Optional[List[Tuple[float, floa
         if short + HEAD > inside:
             return None
         piles = max(1, int(cell["piles"]))
-        return [(math.ceil(count / piles) * t * 1.08 + 3.0, long + CARD_PLAY, short + HEAD, False)] * piles
+        return [(math.ceil(count / piles) * t * 1.08 + 3.0, long + CARD_PLAY, short + HEAD, False, 1)] * piles
     most = int((inside - HEAD + 1e-6) / t) if t > 0 else 0
     if most < 1:
         return None
@@ -178,18 +183,21 @@ def _piles(cell, inside: float, turned: bool) -> Optional[List[Tuple[float, floa
     each = math.ceil(count / piles)
     if each > most:
         return None
-    return [(a + CARD_PLAY, b + CARD_PLAY, each * t + HEAD, True)] * piles
+    if depth is not None:
+        rows = 2 if 2 * (b + CARD_PLAY) + wall <= depth + 1e-6 else 1
+    rows = min(rows, piles)
+    return [(a + CARD_PLAY, rows * (b + CARD_PLAY) + (rows - 1) * wall, each * t + HEAD, True, rows)] * math.ceil(piles / rows)
 
 
-def _needs(plan, tray, inside: float, depth: Optional[float], turned: bool) -> Optional[Tuple[List[Well], float]]:
+def _needs(plan, tray, inside: float, depth: Optional[float], turned: bool, rows: int = 1) -> Optional[Tuple[List[Well], float]]:
     """The wells at their smallest for this height (and depth) inside, with the depth used. None: does not fit."""
     out: List[Well] = []
     for i, cell in enumerate(tray["cells"]):
         if cell["kind"] in ("cards", "stack"):
-            piles = _piles(cell, inside, turned)
+            piles = _piles(cell, inside, turned, rows, depth, plan["wall"])
             if piles is None:
                 return None
-            out += [Well(i, w, d, h, True, notch) for w, d, h, notch in piles]
+            out += [Well(i, w, d, h, True, notch, deep) for w, d, h, notch, deep in piles]
     need = max([w.d for w in out], default=0.0)
     for cell in tray["cells"]:
         if cell["kind"] == "pieces":
@@ -200,12 +208,12 @@ def _needs(plan, tray, inside: float, depth: Optional[float], turned: bool) -> O
         return None
     for i, cell in enumerate(tray["cells"]):
         if cell["kind"] in ("loose", "pieces"):
-            wide = 25.0
+            wide = FINGERS if inside > 18.0 else 20.0
             if cell["kind"] == "pieces":
                 b, c, a = content_size(cell)
                 if a + HEAD > inside:
                     return None
-                wide = b + 2.0 if depth >= c + 2.0 else c + 2.0
+                wide = max(wide, b + 2.0 if depth >= c + 2.0 else c + 2.0)
             area = heap_volume(cell) / max(1.0, inside - HEAD)
             out.append(Well(i, max(wide, area / depth), depth, inside, False))
     out.sort(key=lambda w: w.cell)
@@ -216,9 +224,9 @@ def _around(plan) -> float:
     return 2 * (plan["wall"] + step(plan))
 
 
-def smallest(plan, tray, inside: float, depth: Optional[float], turned: bool) -> Optional[Tuple[float, float, float]]:
+def smallest(plan, tray, inside: float, depth: Optional[float], turned: bool, rows: int = 1) -> Optional[Tuple[float, float, float]]:
     """Outer (w, d, h) of the smallest tray with this height inside."""
-    got = _needs(plan, tray, inside, depth, turned)
+    got = _needs(plan, tray, inside, depth, turned, rows)
     if got is None:
         return None
     ws, deep = got
@@ -248,6 +256,26 @@ def wells(plan, tray, w: float, d: float, h: float) -> Optional[List[Well]]:
         well.x, well.depth = x0, inner_d
         x0 += well.width + plan["wall"]
     return ws
+
+
+def lift(plan, tray, h: float, well: Well) -> float:
+    """How high above the floor the pile lies: just under the lid or the tray above, so that it cannot tumble when the box
+    stands on its side."""
+    air = headroom(plan, tray, h) - 0.2 - well.h
+    return air if well.fixed and well.notch and air > LIFT_FROM else 0.0
+
+
+def pile_places(plan, well: Well) -> List[Tuple[float, float, float, float]]:
+    """(x0, y0, x1, y1) of the room of each pile in a fixed well: one, or two behind each other with a wall between."""
+    y0 = plan["wall"] + step(plan)
+    each = (well.depth - (well.rows - 1) * plan["wall"]) / well.rows
+    return [(well.x, y0 + r * (each + plan["wall"]), well.x + well.width, y0 + r * (each + plan["wall"]) + each)
+            for r in range(well.rows)]
+
+
+def pile_size(plan, well: Well) -> Tuple[float, float]:
+    """Width and depth one pile needs, its play included."""
+    return well.w, (well.d - (well.rows - 1) * plan["wall"]) / well.rows
 
 
 # ---- places ---------------------------------------------------------------------------------------------------------

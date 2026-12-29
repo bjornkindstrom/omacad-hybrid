@@ -1,4 +1,12 @@
-# Hybrid-experiment — 0.9.9.80.325
+# Hybrid-experiment — 0.9.9.80.326
+
+## 0.9.9.80.326 - 2026-12-29
+
+### Changed
+- **Game Insert trays are stiffer and easier to use.** Each pile has one finger notch instead of two, so a tray stays one closed piece and not two halves on a thin floor. A low pile lies on small brackets just under the lid, within reach and unable to tumble. Small tokens go in two rows, wells for figures are wide enough for fingers, and a lid has a place for a nail.
+
+### Fixed
+- Fins and brackets at inner walls are part of the wall; some only touched it.
 
 ## 0.9.9.80.325 - 2026-12-29
 

@@ -21,8 +21,8 @@ def _options(plan, tray) -> List[tuple]:
     fixed = any(c["kind"] in ("cards", "stack") for c in tray["cells"])
     for inside in HEIGHTS + (P.headroom(plan, tray, room),):
         for depth in ((None,) if fixed else DEPTHS):
-            for turned in (False, True):
-                got = P.smallest(plan, tray, inside, depth, turned)
+            for turned, rows in ((False, 1), (True, 1), (False, 2), (True, 2)):
+                got = P.smallest(plan, tray, inside, depth, turned, rows)
                 if got and got[2] <= room and max(got[:2]) <= P.BED:
                     found.add(tuple(round(v + 0.04, 1) for v in got))
     return sorted(o for o in found if not any(q != o and all(a <= b for a, b in zip(q, o)) for q in found))

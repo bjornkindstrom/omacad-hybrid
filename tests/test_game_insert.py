@@ -75,6 +75,27 @@ def test_every_well_holds_its_pile(dorado):
             assert (block ^ parts[place]).volume() < 1e-6
 
 
+def test_trays_are_one_ring_not_halves_on_a_thin_floor(dorado):
+    for part in solids.build(dorado):
+        tall = part.solid.bounding_box()[5]
+        z = 0.1
+        while z < tall - 8.0:
+            wide = [c for c in part.solid.slice(z).decompose() if c.area() > 15.0]      # brackets start as small plates
+            assert len(wide) == 1, (part.name, z)
+            z += 1.0
+
+
+def test_a_low_pile_lies_high_and_is_carried(dorado):
+    a = next(a for a in P.settle(dorado) if a.label == "Player 1")
+    well = P.wells(dorado, a.tray, a.place["w"], a.place["d"], a.place["h"])[0]
+    up = P.lift(dorado, a.tray, a.place["h"], well)
+    assert up + well.h == pytest.approx(P.headroom(dorado, a.tray, a.place["h"]) - 0.2) and up > 15
+    from omacad.ui.insert_planner.box_view import contents
+    tray = next(solids.in_box(p) for p in solids.build(dorado) if p.name == "Player 1")
+    pile = next(b for b, _c, place in contents(dorado, P.settle(dorado)) if place == a.index)
+    assert (tray ^ pile).volume() < 1e-6 and (tray ^ pile.translate([0, 0, -0.5])).volume() > 5.0
+
+
 def test_no_supports_needed(dorado):
     """No face looks down flatter than 45°, except on the plate itself."""
     import numpy as np
@@ -171,7 +192,7 @@ def test_no_floor_holes_above_an_open_heap():
     plan = P.default_plan()
     plan.update(box=[80.0, 104.0, 60.0], top=0.0)
     P.new_tray(plan, "Cubes", [P.new_cell("loose", dl=0.5)], lid=False)
-    P.new_tray(plan, "Deck", [P.new_cell("cards", count=30)])
+    P.new_tray(plan, "Deck", [P.new_cell("cards", count=48)])
     plan["places"] = [pack._place("t1", 0, 0, 1, 1, 78, 102, 28, False), pack._place("t2", 0, 1, 1, 1, 78, 102, 28, False)]
 
     def floor_area(index):
@@ -181,7 +202,7 @@ def test_no_floor_holes_above_an_open_heap():
     assert floor_area(1) < closed - 1000
 
 
-@pytest.mark.parametrize("seed", range(6))
+@pytest.mark.parametrize("seed", range(12))
 def test_other_games_arrange_without_errors(seed):
     import random
     rng = random.Random(seed)
@@ -193,6 +214,8 @@ def test_other_games_arrange_without_errors(seed):
     P.new_tray(plan, "Small deck", [P.new_cell("cards", count=rng.randint(20, 60), w=44.0, h=68.0, sleeve="Premium")])
     P.new_tray(plan, "Coins", [P.new_cell("stack", count=rng.randint(10, 60)), P.new_cell("loose", dl=0.4)])
     P.new_tray(plan, "Upright", [P.new_cell("cards", count=40, w=44.0, h=68.0, standing=True)])
+    P.new_tray(plan, "Tiles", [P.new_cell("stack", count=rng.randint(4, 50), w=rng.uniform(14, 45), h=rng.uniform(14, 60),
+                                          t=rng.uniform(1.5, 3))])
     arranged(plan)
     assert [c.text for c in P.checks(plan) if c.level == "error"] == []
     inside = [(p, solids.in_box(p)) for p in solids.build(plan)]
