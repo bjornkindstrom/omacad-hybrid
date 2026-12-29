@@ -482,3 +482,28 @@ def test_the_tokens_page_tells_the_air_around_the_piles(planner):
     page.lbl_air.clear()
     page_of(planner, guide.TokensPage)
     assert " ml" in page.lbl_air.text()                     # also when one only turns to the page
+
+
+def test_the_box_waits_until_a_text_is_written(planner, monkeypatch):
+    page = page_of(planner, guide.TokensPage)
+    page.add("stack")
+    planner.refresh()
+    drawn = []
+    monkeypatch.setattr(planner, "_show", lambda show=planner._show: (drawn.append(1), show()))
+    planner.show()
+    name = page.fields["stack"]["name"]
+    name.setFocus()
+    name.selectAll()
+    for letter in "Gold":
+        QTest.keyClicks(name, letter)
+        QTest.qWait(300)                                    # slower than the pause after a number
+    assert name.text() == "Gold" and not drawn and planner.timer.isActive()
+    assert page.entry[1]["name"] == "Gold"                  # nothing is lost meanwhile
+    QTest.keyClick(name, Qt.Key.Key_Return)
+    QTest.qWait(50)
+    assert len(drawn) == 1 and not planner.timer.isActive() and name.text() == "Gold"
+    QTest.keyClicks(name, "en")
+    assert planner.timer.interval() == 1500                 # one who only stops writing gets it too
+    page.fields["stack"]["count"].setFocus()
+    page.fields["stack"]["count"].setValue(33)
+    assert planner.timer.interval() == 250

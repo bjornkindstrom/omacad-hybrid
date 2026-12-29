@@ -1,4 +1,9 @@
-# Hybrid-experiment — 0.9.9.80.342
+# Hybrid-experiment — 0.9.9.80.343
+
+## 0.9.9.80.343 - 2026-12-30
+
+### Changed
+- **Game Insert waits while you write.** Names, labels and texts for the bottom no longer redraw the box for every letter. It is drawn when you press Enter or leave the field, or 1.5 seconds after the last letter.
 
 ## 0.9.9.80.342 - 2026-12-30
 

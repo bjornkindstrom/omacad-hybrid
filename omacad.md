@@ -104,6 +104,10 @@ Kör aldrig tester på den riktiga skärmen (Björns regel, `~/.claude/CLAUDE.md
 
 # Dagbok (senaste först)
 
+## Game Insert: väntar medan man skriver — 2026-12-30 (0.9.9.80.343, Björn)
+- `InsertPlanner._soon`: 0,25 s efter siffror och val, men 1,5 s (`WRITING`) när fokus ligger i ett textfält som ändrats. Enter eller att lämna fältet ritar direkt. Gäller alla `QLineEdit` i fönstret, även nya, utan egen koppling. Texten sparas i planen för varje tecken; bara packning och ritning väntar.
+- Ångra räknar först in det som väntar.
+
 ## Game Insert: luft i ml, lättare lådor och hela figurer — 2026-12-30 (0.9.9.80.342, Björn)
 - **Figurer**: `figures.py` räknar ut hur alla ligger, i rader och lager och vid behov i två grupper vridna åt olika håll. Både facket (`P.piece_rooms`) och bilden (`meeples.lay`) frågar där, så att alla som räknas också ryms och syns. Upp till `LAID` 12 läggs på plats; fler hälls i och får dessutom 1,4 gånger sin volym som förut.
 - Sparade modeller från .341 och tidigare kan ha för små fack för figurer. Öppnas de i guiden med *Arrange by itself* av visas "too small for its contents"; slå på den.

@@ -5,7 +5,7 @@ from pathlib import Path
 
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QKeySequence, QShortcut
-from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QFileDialog, QHBoxLayout, QLabel, QMenu, QMessageBox, QPushButton,
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QFileDialog, QHBoxLayout, QLabel, QLineEdit, QMenu, QMessageBox, QPushButton,
                                QScrollArea, QSlider, QSplitter, QStackedWidget, QVBoxLayout, QWidget)
 
 from omacad import applog
@@ -22,6 +22,7 @@ from omacad.ui.settings import get_settings
 from omacad.ui.viewport.build_plate_mixin import printer_bed
 
 DRAFT = DATA_DIR / "game_insert_draft.json"
+PAUSE, WRITING = 250, 1500  # ms before the box is drawn again: after a number or a choice, and while a text is written
 
 
 class InsertPlanner(QDialog):
@@ -48,7 +49,6 @@ class InsertPlanner(QDialog):
         self._before_close_up = None                        # how the view was shown before the page with tokens
         self.timer = QTimer(self)
         self.timer.setSingleShot(True)
-        self.timer.setInterval(250)
         self.timer.timeout.connect(self.refresh)
         self._undo, self._redo, self._now = [], [], json.dumps(self.plan)
         for keys, slot in ((QKeySequence.StandardKey.Undo, self.undo), (QKeySequence.StandardKey.Redo, self.redo)):
@@ -267,11 +267,27 @@ class InsertPlanner(QDialog):
     def changed(self):
         """Something was typed in the guide: the box follows after a short pause."""
         self._name_next()
-        self.timer.start()
+        self._soon()
 
     def design_changed(self):
         self._designed = True
-        self.timer.start()
+        self._soon()
+
+    def _soon(self):
+        """Draws the box again after a short pause. While a text is written it waits until that is done: Enter, another field, or
+        a longer pause."""
+        field = self.focusWidget()
+        if not isinstance(field, QLineEdit) or not field.isModified():
+            self.timer.start(PAUSE)
+            return
+        if not field.property("waits"):
+            field.setProperty("waits", True)
+            field.editingFinished.connect(self._written)
+        self.timer.start(WRITING)
+
+    def _written(self):
+        if self.timer.isActive():
+            self.timer.start(0)
 
     def design_edited(self):
         self._designed = True
@@ -303,6 +319,8 @@ class InsertPlanner(QDialog):
     def refresh(self):
         """Arranges (when it does that by itself), checks and builds the plan as it is now, and remembers it."""
         self.timer.stop()
+        if isinstance(self.focusWidget(), QLineEdit):
+            self.focusWidget().setModified(False)           # what is written there is in the box now
         self.problem = None
         boards.measure(self.plan)                           # the box may have another size now
         if any(t["cells"] for t in self.plan["trays"]):
