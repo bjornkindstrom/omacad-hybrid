@@ -11,8 +11,11 @@ from PySide6.QtWidgets import (
     QDoubleSpinBox, QSpinBox, QColorDialog, QFrame, QScrollArea, QListWidget, QSizePolicy,
 )
 
+from omacad.model.build_plate import BED
 from omacad.ui import theme
+from omacad.ui.printer_choice import PrinterChoice
 from omacad.ui.settings import default_settings, finished_sketch_grey, get_settings, preview_style, rgb01_to_hex
+from omacad.ui.viewport.build_plate_mixin import printer_bed
 
 
 ROLE_THEMES = theme.ROLE_THEMES   # Studio, Graphite, Atelier: they come with the Studio line icons
@@ -598,6 +601,24 @@ class SettingsDialog(QDialog):
         fov_row.addStretch()
         lay_sketch.addLayout(fov_row)
 
+        # The printer: the same size and switch as View > Printer and View > Build Plate
+        printer_row = QHBoxLayout()
+        lbl_printer = QLabel("Printer:")
+        lbl_printer.setMinimumWidth(200)
+        self.printer = PrinterChoice(printer_bed())
+        printer_row.addWidget(lbl_printer)
+        printer_row.addWidget(self.printer)
+        printer_row.addStretch()
+        lay_sketch.addLayout(printer_row)
+        self.chk_build_plate = QCheckBox("Shade the printer's build plate in the 3D view, also while sketching")
+        self.chk_build_plate.setChecked(bool(self.settings.get("build_plate", False)))
+        self.chk_build_plate.setToolTip("Shows whether what you draw fits the printer. Also in View > Build Plate")
+        lay_sketch.addWidget(self.chk_build_plate)
+        self.chk_split_printer = QCheckBox("Game Insert: split trays and lids that are too large for the printer")
+        self.chk_split_printer.setChecked(bool(self.settings.get("split_to_printer", True)))
+        self.chk_split_printer.setToolTip("They are made in pieces with a dovetail, to glue together")
+        lay_sketch.addWidget(self.chk_split_printer)
+
         lay_sketch.addStretch()
         self.tabs.addTab(self._make_scrollable(tab_sketch), "📐 Sketch & View")
 
@@ -758,6 +779,7 @@ class SettingsDialog(QDialog):
             (lay_model, [
                 ("Sketching", [grid_row, fillet_row]),
                 ("Primitives & Split Body", [primitive_row, lip_row]),
+                ("3D printer", [printer_row, self.chk_build_plate, self.chk_split_printer]),
                 ("Geometry & quality", [q_row, self.chk_fast_view, self.chk_brep])]),
             (lay_view, [
                 ("Navigation", [self.chk_invert_zoom, self.chk_zoom_to_cursor, self.chk_solid_bar]),
@@ -970,6 +992,9 @@ class SettingsDialog(QDialog):
         self.edt_scripts_folder.clear()
         self.chk_share_scripts.setChecked(True)
         self.chk_split_lip.setChecked(False)
+        self.printer.set_bed(BED)
+        self.chk_build_plate.setChecked(False)
+        self.chk_split_printer.setChecked(True)
         self.cmb_split_lip_style.setCurrentIndex(0)
 
     def _width_row(self, layout, label: str, key: str, default: float, tip: str) -> QDoubleSpinBox:
@@ -1038,6 +1063,9 @@ class SettingsDialog(QDialog):
             "scripts_folder": self.edt_scripts_folder.text().strip(),
             "curve_segments": self.cmb_curves.currentData(),
             "fast_view": self.chk_fast_view.isChecked(),
+            "print_check": {**(self.settings.get("print_check") or {}), "bed": self.printer.bed()},
+            "build_plate": self.chk_build_plate.isChecked(),
+            "split_to_printer": self.chk_split_printer.isChecked(),
             "brep_bodies": self.chk_brep.isChecked(),
             "view_projection": self.cmb_projection.currentData(),
             "view_fov": self.spn_fov.value(),

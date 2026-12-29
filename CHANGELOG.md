@@ -1,4 +1,13 @@
-# Hybrid-experiment — 0.9.9.80.336
+# Hybrid-experiment — 0.9.9.80.337
+
+## 0.9.9.80.337 - 2026-12-29
+
+### Added
+- **Game Insert: names in the bottom of the compartments.** One tick gives every compartment the name of its contents, sunk 0.4 mm into the floor so that everything still lies flat. Under Design the trays a compartment can have words of its own, or none.
+- **Game Insert: tokens of any shape.** Choose Own shape and take a photo of the token from above: Omacad finds its outline and straightens it. Drag the points, or draw the outline by hand. You measure the width, and the hole follows the outline with the same play all around. The play can be changed for every kind of token.
+- **Game Insert keeps to your printer.** Trays are made small enough for the printer chosen in View > Printer, in Settings or in the last step; before, it was always a 256 mm plate. A tray and its lid that still are too large are made in pieces with a dovetail, to glue together. This can be turned off.
+- **The build plate shows while you sketch**, and under the chosen tray in Game Insert.
+- **Settings > Modelling > 3D printer**: the printer, the shaded build plate, and splitting of what is too large.
 
 ## 0.9.9.80.336 - 2026-12-29
 

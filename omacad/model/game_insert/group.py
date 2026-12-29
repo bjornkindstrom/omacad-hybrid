@@ -9,7 +9,7 @@ from omacad.model.game_insert import solids
 from omacad.model.undo import undoable
 
 LAYOUTS = {"box": "In the box", "plates": "On build plates"}
-PLATE_STEP = 300.0          # from one build plate to the next in the model
+PLATE_GAP = 44.0            # between build plates in the model
 
 
 class GameInsertMixin:
@@ -44,8 +44,8 @@ class GameInsertMixin:
         if layout == "box":
             placed = [(p, solids.in_box(p)) for p in parts]
         else:
-            placed = [(p, solid.translate([n * PLATE_STEP, 0, 0]))
-                      for n, plate in enumerate(solids.on_plates(parts)) for p, solid in plate]
+            placed = [(p, solid.translate([n * (P.bed(plan)[0] + PLATE_GAP), 0, 0]))
+                      for n, plate in enumerate(solids.on_plates(parts, P.bed(plan))) for p, solid in plate]
         bodies = [self._add_insert_part(part, solid) for part, solid in placed]
         self.object_history.sync(self)
         objects = self.object_history.objects
@@ -75,7 +75,7 @@ def export_plates(plan: dict, folder, stem: str) -> List[str]:
     from omacad.io.exporter import Exporter
     from omacad.model.document import Document
     out = []
-    for n, plate in enumerate(solids.on_plates(solids.build(plan)), 1):
+    for n, plate in enumerate(solids.on_plates(solids.build(plan), P.bed(plan)), 1):
         doc = Document()
         for part, solid in plate:
             mesh = solid.to_mesh64()

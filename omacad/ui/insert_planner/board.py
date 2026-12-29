@@ -13,6 +13,7 @@ from omacad.ui import theme
 TITLE = 20.0                # pixels above each tray
 SPACE = 16.0
 NEAR = 6.0                  # pixels from a wall that pull it
+LARGEST = 600.0             # mm, a side pulled this far
 NEW = (70.0, 50.0)          # mm of the place where a new tray is dropped
 
 
@@ -200,8 +201,8 @@ class DesignBoard(QWidget):
 
     def pull_side(self, sheet, sides, before, pos):
         x, y = self.to_mm(sheet, pos)
-        w = max(20.0, min(P.BED, x)) if "r" in sides else before[0]
-        d = max(20.0, min(P.BED, y)) if "t" in sides else before[1]
+        w = max(20.0, min(LARGEST, x)) if "r" in sides else before[0]
+        d = max(20.0, min(LARGEST, y)) if "t" in sides else before[1]
         size = (round(w, 1), round(d, 1), before[2])
         if design.rooms(self.plan, sheet.tray, *size) is None:
             self.told.emit("It cannot be smaller with these contents.")
@@ -353,14 +354,14 @@ class DesignBoard(QWidget):
         rooms = P.pile_places(self.plan, well) if well.fixed else [(well.x, well.y, well.x + well.width, well.y + well.depth)]
         for (x0, y0, x1, y1), side in zip(rooms, design.reach(self.plan, s.tray, well, *s.size[:2])):
             if well.fixed:
-                w, d = (v - P.CARD_PLAY for v in P.pile_size(self.plan, well))
+                w, d = (v - P.play_of(cell) for v in P.pile_size(self.plan, well))
                 cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
                 p.setPen(QPen(QColor(140, 130, 110), 1))
                 p.setBrush(QColor(244, 238, 220) if cell["kind"] == "cards" else QColor(214, 196, 156))
                 box = self.to_px(s, cx - w / 2, cy - d / 2, cx + w / 2, cy + d / 2)
-                shape = tokens.shape_of(cell)
-                if shape in ("round", "hex"):
-                    p.drawPolygon(QPolygonF([box.center() + QPointF(x, -y) for x, y in tokens.outline(shape, box.width(), box.height())]))
+                form = tokens.form_of(cell)
+                if tokens.is_held(form):
+                    p.drawPolygon(QPolygonF([box.center() + QPointF(x, -y) for x, y in tokens.outline(form, box.width(), box.height())]))
                 else:
                     p.drawRoundedRect(box, 3, 3)
             if side is None:

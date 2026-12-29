@@ -11,7 +11,7 @@ from typing import Dict, List, NamedTuple, Optional, Tuple
 from omacad.model.game_insert import plan as P
 
 SIDES = ("front", "back", "left", "right")
-OPTIONS = ("reach", "raised", "turn", "hole", "tag", "tag_side")
+OPTIONS = ("reach", "raised", "turn", "hole", "tag", "tag_side", "mark")
 LARGE = 900.0
 SLOT = 0.85                 # room in the wall for a label strip
 TAG_ORDER = ("back", "front", "left", "right")
@@ -332,7 +332,7 @@ def rooms(plan, tray, w: float, d: float, h: float) -> Optional[Rooms]:
     return out
 
 
-def smallest(plan, tray, inside: float) -> List[Tuple[float, float, float]]:
+def smallest(plan, tray, inside: float, whole: bool = True) -> List[Tuple[float, float, float]]:
     """Outer (w, d, h) of small trays with this design, from wide to deep."""
     sizes, root, s = _Sizes(plan, tray, inside), tree(tray), 2 * (plan["wall"] + P.step(plan))
     if root is None:
@@ -346,9 +346,9 @@ def smallest(plan, tray, inside: float) -> List[Tuple[float, float, float]]:
     depths = {low, sizes.need(root, "y", narrow)} | {low * k for k in (1.15, 1.35, 1.6, 2.0, 2.6)} | {45.0, 60.0, 80.0, 105.0}
     out = []
     up = lambda v: math.ceil((v + EPS) * 10) / 10
-    for depth in sorted(v for v in depths if low - 1e-6 <= v <= P.BED - s_y):
+    for depth in sorted(v for v in depths if low - 1e-6 <= v):
         wide = sizes.need(root, "x", depth + EPS)
-        if wide is not None and wide + s_x <= P.BED:
+        if wide is not None and (not whole or P.fits_bed(plan, up(wide + s_x), up(depth + s_y))):
             tall = sizes.tallest(root, up(wide), up(depth))
             out.append((up(wide + s_x), up(depth + s_y), math.ceil(P.height_for(plan, tray, tall) * 100 - 1e-6) / 100))
     return out

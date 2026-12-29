@@ -145,7 +145,7 @@ MORE = {
     "isolate": ("Select a body (or a face or edge of it) and press Shift+I. The other bodies turn faint and clicks go "
                 "through them. Shift+I or Esc brings them back. Nothing in the model changes.",
                 "hide others solo focus transparent ghost show only"),
-    "build_plate": ("Shows the plate of your printer under the model; choose the printer in View > Printer. A body that "
+    "build_plate": ("Shows the plate of your printer under the model, also while you sketch; choose the printer in View > Printer or in Settings. A body that "
                     "does not fit, however it is turned on the plate, gets a red box. Click the red text at the top of the "
                     "view to open Split Body with a cut already placed. Each body is judged on its own, as it stands.",
                     "printer bed size volume fit too large big 256 bambu prusa ender split"),

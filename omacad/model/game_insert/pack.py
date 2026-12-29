@@ -20,21 +20,25 @@ NEST = 25.0                 # a tray may grow by this much to stand on another o
 SPACER_LOW = 12.0           # height of a frame nothing stands on
 
 
-def _shapes(plan, tray, inside) -> List[tuple]:
-    """(w, d, h) of the tray with this height inside, as small as it can be, that can be printed."""
+def _shapes(plan, tray, inside, whole=True) -> List[tuple]:
+    """(w, d, h) of the tray with this height inside, as small as it can be; `whole`: that lies on the build plate in one piece."""
     if tray.get("layout"):
         from omacad.model.game_insert import design
-        return list(design.smallest(plan, tray, inside))
+        return list(design.smallest(plan, tray, inside, whole))
     fixed = any(c["kind"] in ("cards", "stack") for c in tray["cells"])
     got = (P.smallest(plan, tray, inside, depth, turned, rows) for depth in ((None,) if fixed else DEPTHS)
            for turned, rows in ((False, 1), (True, 1), (False, 2), (True, 2)))
-    return [tuple(round(v + 0.04, 1) for v in g) for g in got if g and max(g[:2]) <= P.BED]
+    return [tuple(round(v + 0.04, 1) for v in g) for g in got if g and (not whole or P.fits_bed(plan, *g[:2]))]
 
 
 def options(plan, tray) -> List[tuple]:
     """(w, d, h) the tray can be made in, without those another beats in every way."""
     room = P.usable(plan)[2] - 0.5
-    found = {o for inside in HEIGHTS + (P.headroom(plan, tray, room),) for o in _shapes(plan, tray, inside) if o[2] <= room}
+    heights = HEIGHTS + (P.headroom(plan, tray, room),)
+    found = {o for inside in heights for o in _shapes(plan, tray, inside)}
+    if not found and P.splits(plan) and P.too_long(plan, tray):     # it cannot be made in one piece
+        found = {o for inside in heights for o in _shapes(plan, tray, inside, whole=False)}
+    found = {o for o in found if o[2] <= room}
     return _best(tray, found, room)
 
 
@@ -91,7 +95,7 @@ def _too_large(plan, trays) -> str:
     for tray in trays:
         high = lowest(plan, tray)
         if high is None or high <= room:
-            why = "too long or too wide for the box"
+            why = "too long or too wide for the box" + (f" or the printer ({P.bed(plan)[0]:g} × {P.bed(plan)[1]:g} mm)" if high is None else "")
         else:
             why = f"{high:.1f} mm high, {high - room:.1f} mm too much"
         said.setdefault((why, ", or ".join(_helps(plan, tray))), []).append(tray["name"])
@@ -257,14 +261,14 @@ def _search(plan, blocks, inner, piles, tries) -> Optional[dict]:
     rng, tested, answer = random.Random(1), {}, None
 
     def test(cost, layers):
-        """(what is wrong: 0 nothing, 1 a pile nobody reaches, 2 an error; the plan with places)."""
+        """(what is wrong: 0 nothing, 1 a pile nobody reaches or a tray in pieces, 2 an error; the plan with places)."""
         key = round(cost, 1)
         if key not in tested:
             trial = {**plan, "trays": list(plan["trays"])}
             trial["places"] = _fill(trial, layers, inner)
             level_out(trial)
             wrong = P.checks(trial)
-            tested[key] = 2 if any(c.level == "error" for c in wrong) else int(any(c.shut for c in wrong)), trial
+            tested[key] = 2 if any(c.level == "error" for c in wrong) else int(any(c.shut or c.cut for c in wrong)), trial
         return tested[key]
 
     for _ in range(STARTS):
@@ -341,7 +345,7 @@ def _fill(plan, layers, inner) -> List[dict]:
         if min(w, d) < 8.0 or h < 4.0:
             return
         parts = [(x, y, w, d)]
-        while max(max(p[2], p[3]) for p in parts) > P.BED:
+        while not all(P.fits_bed(plan, *p[2:]) for p in parts):
             parts = [q for px, py, pw, pd in parts for q in (
                 [(px, py, (pw - gap) / 2, pd), (px + (pw + gap) / 2, py, (pw - gap) / 2, pd)] if pw >= pd else
                 [(px, py, pw, (pd - gap) / 2), (px, py + (pd + gap) / 2, pw, (pd - gap) / 2)])]

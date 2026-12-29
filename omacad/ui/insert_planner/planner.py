@@ -18,6 +18,8 @@ from omacad.ui.insert_planner.board import DesignBoard
 from omacad.ui.insert_planner.box_view import BoxView
 from omacad.ui.insert_planner.design_page import DesignPage
 from omacad.ui.insert_planner.map_view import MapView
+from omacad.ui.settings import get_settings
+from omacad.ui.viewport.build_plate_mixin import printer_bed
 
 DRAFT = DATA_DIR / "game_insert_draft.json"
 
@@ -30,6 +32,7 @@ class InsertPlanner(QDialog):
         self._designed = False
         self.auto = True                                    # arranged again after every change, until a tray is moved by hand
         self.plan = self._first_plan()
+        self.use_printer()
         self.placed, self.parts, self.found, self.problem = [], [], [], None
         self.setWindowTitle("Game Insert")
         self.setWindowFlag(Qt.WindowType.WindowMaximizeButtonHint, True)
@@ -66,6 +69,10 @@ class InsertPlanner(QDialog):
         except Exception as exc:                            # an unreadable draft must not stop the tool
             applog.log("ERROR", f"Game insert draft could not be read: {exc}")
         return P.default_plan()
+
+    def use_printer(self):
+        """The plan is for the printer in the settings, also one made for another."""
+        self.plan["bed"], self.plan["split"] = printer_bed(), bool(get_settings().get("split_to_printer", True))
 
     # ---- the window -------------------------------------------------------------------------------------------------
     def _build_guide(self) -> QWidget:
@@ -123,6 +130,10 @@ class InsertPlanner(QDialog):
         self.chk_only = QCheckBox("Only this tray")
         self.chk_only.setToolTip("Shows the chosen tray by itself, larger")
         self.chk_only.toggled.connect(lambda _on: self.draw())
+        self.chk_plate = QCheckBox("Build plate")
+        self.chk_plate.setToolTip("Shades the printer's plate under the chosen tray. Choose the printer in the last step")
+        self.chk_plate.setChecked(bool(get_settings().get("build_plate", False)))
+        self.chk_plate.toggled.connect(self.plate_chosen)
         for c in (self.chk_lids, self.chk_filled):
             c.setChecked(True)
             c.toggled.connect(lambda _on: self.draw())
@@ -135,7 +146,7 @@ class InsertPlanner(QDialog):
         lay = QVBoxLayout(top)
         lay.setContentsMargins(0, 0, 0, 0)
         lay.addWidget(self.view, 1)
-        lay.addLayout(self._line(QLabel("Lift apart:"), self.sld_lift, self.chk_lids, self.chk_filled, self.chk_boards, self.chk_only))
+        lay.addLayout(self._line(QLabel("Lift apart:"), self.sld_lift, self.chk_lids, self.chk_filled, self.chk_boards, self.chk_only, self.chk_plate))
         lay.addWidget(self.lbl_status)
         self.cmb_size = QComboBox()
         self.cmb_size.addItem("As small as they can be", True)
@@ -334,7 +345,7 @@ class InsertPlanner(QDialog):
         for i in range(self.map.levels()):
             self.cmb_level.addItem(f"Layer {i + 1}" + (" (bottom)" if i == 0 else ""))
         self.cmb_level.setCurrentIndex(self.map.level)
-        self.finish.show_result(self.found, weight, len(self.parts), len(solids.on_plates(self.parts)))
+        self.finish.show_result(self.found, weight, len(self.parts), len(solids.on_plates(self.parts, P.bed(self.plan))))
         self.cmb_size.setCurrentIndex(0 if self.plan.get("compact") else 1)
         w, d, h = P.free_room(self.plan, self.placed)
         room = f"  Free: {w:.0f} × {d:.0f} × {h:.0f} mm." if self.parts and min(w, d) > 15 else ""
@@ -363,8 +374,13 @@ class InsertPlanner(QDialog):
         self.view.show_insert(self.plan, self.placed, self.parts, self.sld_lift.value() / 100.0, self.chk_lids.isChecked(),
                               self.chk_filled.isChecked(), self.map.current, self.chk_only.isChecked(), self.chk_boards.isChecked())
 
+    def plate_chosen(self, on: bool):
+        get_settings().set("build_plate", on)               # the same as View > Build Plate
+        self.view.fit()
+
     def replace_plan(self, plan):
         self.plan = plan
+        self.use_printer()
         self.set_auto(True)
         self.map.current = -1
         self.page.load()
@@ -441,6 +457,7 @@ class InsertPlanner(QDialog):
         give.append(self._now)
         self._now = take.pop()
         self.plan = json.loads(self._now)
+        self.use_printer()
         self.set_auto(self.plan.get("auto", True))
         self.problem = None
         self._save_draft(self._now)

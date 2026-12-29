@@ -3,11 +3,16 @@
 plan["tokens"] is "one", "each" or "own" (left as the trays were put together by hand). A tray whose compartments Omacad has
 laid out in rows has the same tree in "made" as in "layout"; once it is changed by hand they differ, and it is left alone."""
 import math
-from typing import Iterator, List, Tuple
+from typing import Iterator, List, Tuple, Union
+
+import manifold3d as m3d
 
 from omacad.model.game_insert import plan as P
 
-SHAPES = {"round": "Round", "hex": "Hexagon", "square": "Square", "rect": "Rectangle"}
+SHAPES = {"round": "Round", "hex": "Hexagon", "square": "Square", "rect": "Rectangle", "own": "Own shape"}
+EXAMPLE = ((-0.5, 0.55), (-0.5, -0.1), (-0.36, -0.36), (0.0, -0.6), (0.36, -0.36), (0.5, -0.1), (0.5, 0.55), (0.2, 0.42), (0.0, 0.6),
+           (-0.2, 0.42))                                        # shown for "own" where there is no token yet
+Form = Union[str, tuple]    # one of SHAPES, or the points of an own outline
 LARGEST = 100.0             # longer things are boards, not tokens to be gathered in a tray
 
 
@@ -15,8 +20,28 @@ def shape_of(cell) -> str:
     return cell.get("shape", "rect") if cell["kind"] == "stack" else "rect"
 
 
-def outline(shape: str, w: float, d: float) -> List[Tuple[float, float]]:
-    """The token seen from above, counter clockwise around 0, 0, inside w x d. A hexagon's points lie along the longer side."""
+def form_of(cell) -> Form:
+    """What `outline` draws the token from."""
+    shape = shape_of(cell)
+    return shape if shape != "own" else tuple(map(tuple, cell["outline"])) if cell.get("outline") else "square"
+
+
+def is_held(form: Form) -> bool:
+    """True for tokens that get a hole of their own shape."""
+    return form not in ("square", "rect")
+
+
+def outline(shape: Form, w: float, d: float) -> List[Tuple[float, float]]:
+    """The token seen from above, counter clockwise around 0, 0, inside w x d. A hexagon's points lie along the longer side,
+    and an own outline is turned a quarter when that is how it fits."""
+    if shape == "own":
+        shape = EXAMPLE
+    if isinstance(shape, tuple):
+        size = lambda pts: [max(v) - min(v) for v in zip(*pts)]
+        a, b = size(shape)
+        if (a - b) * (w - d) < 0:
+            shape, a, b = [(-y, x) for x, y in shape], b, a
+        return [(x * w / a, y * d / b) for x, y in shape]
     if shape == "round":
         r = min(w, d) / 2
         return [(r * math.cos(a), r * math.sin(a)) for a in (2 * math.pi * i / 64 for i in range(64))]
@@ -26,14 +51,33 @@ def outline(shape: str, w: float, d: float) -> List[Tuple[float, float]]:
     return [(-w / 2, -d / 2), (w / 2, -d / 2), (w / 2, d / 2), (-w / 2, d / 2)]
 
 
+def hold(form: Form, w: float, d: float, play: float) -> m3d.CrossSection:
+    """The hole for the token around 0, 0, inside w x d: its outline with the same play all around. Beside an own outline nothing
+    thinner than 3 mm is left standing into the hole."""
+    if not isinstance(form, tuple):
+        return m3d.CrossSection([outline(form, w, d)])
+    turn = m3d.JoinType.Round
+    own = m3d.CrossSection([outline(form, w - play, d - play)]).offset(play / 2, turn, 2.0, 48)
+    return (own.offset(1.5, turn, 2.0, 48).offset(-1.5, turn, 2.0, 48) + own) ^ m3d.CrossSection.square([w, d], True)
+
+
+def dent(hole: m3d.CrossSection, w: float, d: float, half: float, back: bool) -> float:
+    """How far in from the front (or back) of w x d the hole begins where a finger comes: `half` to each side of the middle."""
+    there = hole ^ m3d.CrossSection.square([2 * half, 2 * d], True)
+    if there.is_empty():
+        return 0.0
+    _, low, _, high = there.bounds()
+    return max(0.0, d / 2 - high if back else low + d / 2)
+
+
 def outlines(plan, tray, wells) -> Iterator[List[Tuple[float, float]]]:
     """Every pile of tokens from above, in the tray's own mm."""
     for well in wells:
         cell = tray["cells"][well.cell]
         if cell["kind"] == "stack":
-            w, d = (v - P.CARD_PLAY for v in P.pile_size(plan, well))
+            w, d = (v - P.play_of(cell) for v in P.pile_size(plan, well))
             for x0, y0, x1, y1 in P.pile_places(plan, well):
-                yield [((x0 + x1) / 2 + x, (y0 + y1) / 2 + y) for x, y in outline(shape_of(cell), w, d)]
+                yield [((x0 + x1) / 2 + x, (y0 + y1) / 2 + y) for x, y in outline(form_of(cell), w, d)]
 
 
 # ---- which tray -----------------------------------------------------------------------------------------------------

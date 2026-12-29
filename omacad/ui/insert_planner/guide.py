@@ -14,6 +14,7 @@ from omacad.ui import theme
 from omacad.ui.expr_spin import ExprDoubleSpinBox
 from omacad.ui.insert_planner import token_pictures
 from omacad.ui.insert_planner.pictures import Picture
+from omacad.ui.printer_choice import PrinterChoice, store_bed
 from omacad.ui.settings import get_settings
 
 TOOLS = [
@@ -605,6 +606,10 @@ class ContentsPage(Page):
         row.addWidget(self.chk_lid)
         row.addStretch(1)
         self.lay.addLayout(row)
+        self.chk_marks = QCheckBox("Names in the bottom of all compartments")
+        self.chk_marks.setToolTip("Sunk into the floor, so that the contents still lie flat. Other words for one compartment: Design the trays")
+        self.chk_marks.toggled.connect(self._marks_chosen)
+        self.lay.addWidget(self.chk_marks)
         self.lbl_skip = text_label("None of these in the game? Then skip this step.")
         self.lay.insertWidget(self.lay.indexOf(self.lst), self.lbl_skip)
         self.entry = None               # (tray, cell) being shown
@@ -613,7 +618,16 @@ class ContentsPage(Page):
     def entries(self) -> list:
         return [(t, c) for t in self.plan["trays"] for c in t["cells"] if c["kind"] in self.kinds]
 
+    def _marks_chosen(self, on):
+        if self.loading:
+            return
+        self.plan["marks"] = on
+        if on:
+            self.planner.chk_filled.setChecked(False)       # they lie under the contents
+        self.changed.emit()
+
     def fill(self):
+        self.chk_marks.setChecked(bool(self.plan.get("marks")))
         row = self.lst.currentRow()
         self.lst.blockSignals(True)
         self.lst.clear()
@@ -816,7 +830,7 @@ class TokensPage(ContentsPage):
     needs, picture_name = "caliper or ruler for piles; measuring jug or a square box for heaps", "stack_round"
     kinds, add_labels = ("stack", "loose"), {"stack": "＋ In piles", "loose": "＋ Loose heap"}
 
-    ACROSS = {"round": "Diameter:", "hex": "Flat to flat:", "square": "Side:", "rect": "Width:"}
+    ACROSS = {"round": "Diameter:", "hex": "Flat to flat:", "square": "Side:", "rect": "Width:", "own": "Width:"}
 
     def __init__(self, planner):
         super().__init__(planner)
@@ -851,7 +865,7 @@ class TokensPage(ContentsPage):
         super().move_to_tray()
 
     def new_cell(self, kind):
-        return P.new_cell(kind, shape=self.last_shape) if kind == "stack" else P.new_cell(kind)
+        return P.new_cell(kind, shape="round" if self.last_shape == "own" else self.last_shape) if kind == "stack" else P.new_cell(kind)
 
     def settle(self):
         if self.plan.get("tokens") == "one":
@@ -870,7 +884,7 @@ class TokensPage(ContentsPage):
             b.setIconSize(QSize(30, 30))
             b.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextUnderIcon)
             b.setCheckable(True)
-            b.setToolTip("Also for odd shapes: measure the widest places" if shape == "rect" else f"{name} tokens, in holes of that shape")
+            b.setToolTip("From a photo, or drawn by hand" if shape == "own" else f"{name} tokens, in holes of that shape")
             f["shape"].addButton(b, i)
             row.addWidget(b, 1)
         hot = "rgb({:.0f}, {:.0f}, {:.0f})".format(*theme.palette().highlight[:3])
@@ -884,9 +898,35 @@ class TokensPage(ContentsPage):
                              "example 21/10", 2)
         f["count"] = self.whole(form, "Number:", "count", 1, 2000)
         f["piles"] = self.whole(form, "Piles:", "piles", 0, 40, "How many piles side by side", "as few as fit")
+        f["play"] = self.number(form, "Play around:", "play", 0, 5, "Air between the token and its hole on every side. More when it "
+                                "is hard to take out, or the outline was drawn roughly", 2)
+        self.btn_outline = QPushButton("Photo or drawing…")
+        self.btn_outline.setToolTip("Trace the token in a photo, move the points of its outline, or draw it by hand")
+        self.btn_outline.setAutoDefault(False)
+        self.btn_outline.clicked.connect(lambda _=False: self.edit_outline())
+        form.addRow(self.btn_outline)
         self.stack_form = form
 
+    def edit_outline(self) -> bool:
+        """The window where the outline is traced or drawn. True when there is a new one."""
+        from omacad.ui.insert_planner.outline_dialog import OutlineDialog
+        if not self.entry:
+            return False
+        cell = self.entry[1]
+        dlg = OutlineDialog(cell.get("outline"), cell["w"], P.play_of({**cell, "shape": "own"}) / 2, self)
+        if not dlg.exec() or not dlg.outline():
+            return False
+        cell.update(shape="own", outline=[list(p) for p in dlg.outline()], w=dlg.width_mm(), play=dlg.play())
+        self.load()
+        self.show_picture("w")
+        self.changed.emit()
+        return True
+
     def _shape_chosen(self):
+        if self.entry and not self.loading and list(tokens.SHAPES)[self.fields["stack"]["shape"].checkedId()] == "own" and not self.entry[1].get("outline"):
+            if not self.edit_outline():                     # nothing drawn: as it was
+                self.load()
+                return
         self._store()
         if self.entry:
             self.last_shape = self.entry[1]["shape"]
@@ -899,6 +939,7 @@ class TokensPage(ContentsPage):
         self.stack_form.labelForField(f["w"]).setText(self.ACROSS[shape])
         f["w"].setAccessibleName(self.ACROSS[shape])
         self.stack_form.setRowVisible(f["h"], shape == "rect")
+        self.stack_form.setRowVisible(self.btn_outline, shape == "own")
 
     _sizes = _spins(("count", "w", "h", "t", "piles"))
 
@@ -907,10 +948,14 @@ class TokensPage(ContentsPage):
         f["shape"].button(list(tokens.SHAPES).index(shape)).setChecked(True)
         self._label_sizes(shape)
         self._sizes[0](self, cell, f)
+        f["play"].setValue(P.play_of(cell) / 2)
 
     def store_stack(self, cell, f):
+        was = P.play_of(cell) / 2
         cell["shape"] = list(tokens.SHAPES)[f["shape"].checkedId()]
         self._sizes[1](self, cell, f)
+        if abs(f["play"].value() - was) > 0.004:            # else the usual play, which differs from shape to shape
+            cell["play"] = round(f["play"].value(), 2)
 
     def build_loose(self, form, f):
         f["dl"] = self.number(form, "In the jug:", "dl", 0, 5000, "Pour them in, shake level, read the mark", 2, "")
@@ -999,6 +1044,15 @@ class FinishPage(Page):
         self.chk_light = QCheckBox("Holes in the floor under cards (saves filament)")
         self.chk_light.toggled.connect(lambda _on: self._store())
         self.lay.addWidget(self.chk_light)
+        form = QFormLayout()
+        self.printer = PrinterChoice(P.bed(self.plan))
+        self.printer.changed.connect(self._printer_chosen)
+        form.addRow("Printer:", self.printer)
+        self.lay.addLayout(form)
+        self.chk_split = QCheckBox("Split trays and lids that are too large for it")
+        self.chk_split.setToolTip("They are made in pieces with a dovetail, to glue together. Trays are kept small enough when they can be")
+        self.chk_split.toggled.connect(lambda _on: self._printer_chosen())
+        self.lay.addWidget(self.chk_split)
         self.cmb_layout = QComboBox()
         self.cmb_layout.addItem("Standing in the box", "box")
         self.cmb_layout.addItem("Laid out on build plates", "plates")
@@ -1028,6 +1082,8 @@ class FinishPage(Page):
     def fill(self):
         for key, spin in self.spn.items():
             spin.setValue(self.plan[key])
+        self.printer.set_bed(P.bed(self.plan))
+        self.chk_split.setChecked(P.splits(self.plan))
         self.chk_light.setChecked(self.plan["light"])
         self.cmb_lids.setCurrentIndex(0 if self.plan.get("lids") == "slide" else 1)
         chamfer = self.plan.get("chamfer")
@@ -1035,6 +1091,14 @@ class FinishPage(Page):
         self.spn_chamfer.setValue(1.0 if chamfer is None else chamfer)
         self.spn_open.setValue(self.plan.get("open", 100.0))
         self._enable()
+
+    def _printer_chosen(self):
+        """The printer is the same everywhere in Omacad, so it is kept in the settings."""
+        if not self.loading:
+            store_bed(self.printer.bed())
+            get_settings().set("split_to_printer", self.chk_split.isChecked())
+            self.planner.use_printer()
+            self.changed.emit()
 
     def _enable(self):
         """Only what makes a difference now can be changed."""

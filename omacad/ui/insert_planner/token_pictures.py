@@ -6,7 +6,7 @@ from omacad.model.game_insert import tokens
 from omacad.ui import theme
 
 STEEL = QColor(176, 184, 194)
-SIZES = {"round": (84, 84), "hex": (84, 97), "square": (80, 80), "rect": (92, 62)}      # in the picture, across and up
+SIZES = {"round": (84, 84), "hex": (84, 97), "square": (80, 80), "rect": (92, 62), "own": (80, 96)}      # in the picture, across and up
 
 
 def face(shape: str, w: float, d: float, at: QPointF) -> QPolygonF:
@@ -75,7 +75,8 @@ def _pile(d, shape, w, h, at, many, thick):
 
 def draw(shape: str):
     label, tip = {"round": ("Diameter", "Across the middle"), "hex": ("Flat to flat", "Not from point to point"),
-                  "square": ("Side", "One side is enough"), "rect": ("Width", "Odd shape? Widest places")}[shape]
+                  "square": ("Side", "One side is enough"), "rect": ("Width", "One side, then the other"),
+                  "own": ("Width", "Left to right, as drawn")}[shape]
 
     def picture(d):
         w, h = SIZES[shape]

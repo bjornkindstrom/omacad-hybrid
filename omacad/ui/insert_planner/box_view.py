@@ -8,6 +8,7 @@ from omacad.model.document import Document
 from omacad.model.game_insert import plan as P
 from omacad.model.game_insert import boards, solids, tokens
 from omacad.ui.viewport import Viewport3D
+from omacad.ui.viewport.build_plate_mixin import printer_bed
 
 GREY = 0.62
 
@@ -16,7 +17,7 @@ TOKENS = [tuple(0.25 + 0.75 * v for v in P.COLORS[i]) for i in (1, 2, 3, 5, 6, 4
 
 
 @lru_cache(maxsize=256)
-def token_pile(shape: str, w: float, d: float, t: float, count: int) -> m3d.Manifold:
+def token_pile(shape: tokens.Form, w: float, d: float, t: float, count: int) -> m3d.Manifold:
     """Tokens on top of each other with a groove between them, in the middle of w x d."""
     face = m3d.CrossSection([tokens.outline(shape, w, d)])
     groove = min(0.35, t * 0.2)
@@ -37,7 +38,8 @@ def contents(plan, placed) -> list:
             kind = a.tray["cells"][well.cell]["kind"]
             if well.fixed:
                 pw, pd = P.pile_size(plan, well)
-                size = (pw - P.CARD_PLAY, pd - P.CARD_PLAY, well.h - P.HEAD)
+                play = P.play_of(a.tray["cells"][well.cell])
+                size = (pw - play, pd - play, well.h - P.HEAD)
                 color = (0.95, 0.92, 0.84) if kind == "cards" else TOKENS[well.cell % len(TOKENS)]
                 rooms = P.pile_places(plan, well)
             else:
@@ -56,7 +58,7 @@ def contents(plan, placed) -> list:
                     if many < 1:
                         continue
                     left[well.cell] -= many
-                    block = token_pile(tokens.shape_of(cell), round(size[0], 3), round(size[1], 3), cell["t"], many)
+                    block = token_pile(tokens.form_of(cell), round(size[0], 3), round(size[1], 3), cell["t"], many)
                 else:
                     block = m3d.Manifold.cube(list(size)).translate([-size[0] / 2, -size[1] / 2, 0])
                 block = block.translate([(x0 + x1) / 2, (y0 + y1) / 2, P.base(plan, a.tray) + P.lift(plan, a.tray, h, well) + 0.02])
@@ -110,7 +112,8 @@ class BoxView(Viewport3D):
         self.setFocusPolicy(Qt.FocusPolicy.ClickFocus)
         self.setToolTip("Drag to turn, scroll to zoom, double-click to see all of it.")
         self.azimuth, self.elevation = -60.0, 42.0
-        self._from, self._fitted = QPointF(), None
+        self._from, self._fitted, self.stands = QPointF(), None, None
+        self.alone = False
 
     def show_insert(self, plan, placed, parts, lift=0.0, lids=True, filled=True, current=-1, only=False, with_boards=True):
         doc = self.doc
@@ -128,7 +131,8 @@ class BoxView(Viewport3D):
             feat = doc.add_preview_solid(name, solid.translate([0, 0, up]) if up else solid)
             doc.set_body_color(feat.created_body_id, list(color[:3]))
 
-        if only and current >= 0:                       # one tray by itself
+        self.alone = only and current >= 0
+        if self.alone:                                  # one tray by itself
             placed = [a for a in placed if a.index == current]
             parts = [p for p in parts if p.place == current]
         else:
@@ -152,6 +156,11 @@ class BoxView(Viewport3D):
         if filled:
             for solid, color, place in contents(plan, placed):
                 add("Contents", solid, color, place, level[place] * gap * 1.6)
+        mine = [a for a in placed if a.index == current]
+        self.stands = None                                  # the box around what stands on the build plate
+        if mine:
+            a, up = mine[0], level[current] * gap * 1.6
+            self.stands = (a.x0, a.y0, a.z + up, a.x1, a.y1, a.z + up + a.place["h"])
         size = (*plan["box"], round(lift, 2), levels, (current, *parts[0].solid.bounding_box()) if only and parts else 0)
         if size != self._fitted:
             self._fitted = size
@@ -161,11 +170,25 @@ class BoxView(Viewport3D):
     def paintGL(self):
         super().paintGL()                                   # only the bodies: `capture_model_only`
         _proj, _view, mvp = self.get_matrices()
+        self.render_build_plate(mvp)
+        self.render_too_large(mvp)
         self.render_preview(mvp)                            # the boards on top
+
+    def _printed_boxes(self) -> dict:
+        return {0: self.stands} if self.stands else {}
+
+    def build_plate_shown(self) -> bool:
+        return self.stands is not None and super().build_plate_shown()
+
+    def _plate_place(self, boxes, bed) -> tuple:
+        x0, y0, z0, x1, y1, _ = boxes[0]
+        return (x0 + x1) / 2, (y0 + y1) / 2, z0
 
     def fit(self):
         self.zoom_fit()
         self.distance *= 0.62
+        if self.alone and self.build_plate_shown():         # all of the plate, not only a small tray on it
+            self.distance = max(self.distance, 1.75 * max(printer_bed()[:2]))
         self.update()
 
     def mousePressEvent(self, event):

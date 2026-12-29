@@ -138,3 +138,46 @@ def test_the_chip_opens_split_body_and_the_plate_is_drawn(window):
     click(vp, at.x(), at.y())
     assert window.inspector.current_tool_dlg.windowTitle() == "Split Body"
     assert vp.build_plate_chip() is None                            # no second click while the tool is open
+
+
+@needs_gl
+def test_the_plate_is_there_while_sketching_too(window):
+    from PySide6.QtWidgets import QApplication
+    view = window.viewport
+    get_settings().set("build_plate", True)
+    window.doc.start_sketch("XY")
+    assert view.build_plate_shown() and view.build_plate_chip() is None
+    view.align_to_plane(window.doc.active_sketch.plane)
+    view.distance = 700.0
+    QApplication.processEvents()
+    with_plate = view.grabFramebuffer()
+    get_settings().set("build_plate", False)
+    without = view.grabFramebuffer()
+    changed = sum(with_plate.pixel(x, y) != without.pixel(x, y) for x in range(0, with_plate.width(), 8)
+                  for y in range(0, with_plate.height(), 8))
+    assert changed > 300
+
+
+def test_the_printer_is_chosen_in_the_settings():
+    from PySide6.QtWidgets import QApplication
+    from omacad.ui.settings_dialog import SettingsDialog
+    QApplication.instance() or QApplication([])
+    get_settings().set("print_check", {"angle": 40.0, "wall": 0.8, "bed": [256.0, 256.0, 256.0]})
+    dlg = SettingsDialog()
+    dlg.printer.cmb.setCurrentIndex(dlg.printer.cmb.findText("Prusa MINI"))
+    dlg.printer.cmb.activated.emit(dlg.printer.cmb.currentIndex())
+    dlg.chk_build_plate.setChecked(True)
+    dlg.chk_split_printer.setChecked(False)
+    dlg.save_and_close()
+    assert printer_bed() == [180, 180, 180] and get_settings().get("print_check")["angle"] == 40.0
+    assert get_settings().get("build_plate") and get_settings().get("split_to_printer") is False
+    dlg = SettingsDialog()
+    dlg.printer.cmb.setCurrentIndex(dlg.printer.cmb.count() - 1)
+    dlg.printer.cmb.activated.emit(dlg.printer.cmb.currentIndex())
+    dlg.printer.txt.setText("300 x 310 x 320")
+    dlg.printer.txt.editingFinished.emit()
+    assert dlg.printer.bed() == [300, 310, 320]
+    dlg.printer.txt.setText("large")
+    dlg.printer.txt.editingFinished.emit()
+    assert dlg.printer.bed() == [300, 310, 320] and dlg.printer.txt.text() == "300 × 310 × 320"
+    dlg.reject()

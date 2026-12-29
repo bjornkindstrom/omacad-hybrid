@@ -7,6 +7,8 @@ import math
 from dataclasses import dataclass
 from typing import Dict, List, Optional, Tuple
 
+from omacad.model import build_plate
+
 FIT = 0.25                  # play on each side between a foot and the rim it stands in
 FOOT = 1.0                  # straight part of a tray's foot
 LID_FOOT = 2.0              # ... and of a lid's, which should hold on its own
@@ -17,13 +19,15 @@ SLIDE_FOOT = 1.25           # straight part of the foot of a tray with a sliding
 SLIDE_IN = 2.5              # ... which stands in this much more than the wall: inside the lid's edge
 SLIDE_FLOOR = 1.2           # the foot's grooves need a floor this thick
 CARD_PLAY = 1.0             # a card's well is this much larger than the card
+OWN_PLAY = 1.4              # ... and the hole for a token with an outline of its own
 HEAD = 1.0                  # air above a pile
 FIN_FROM = 2.0              # more play than this beside a pile is taken up by fins
 FINGERS = 28.0              # narrowest well one can take loose things out of
 WIDE = 12.0                 # with more play than this beside it a pile stays on the floor: the shelves would be large
 LIFT_FROM = 4.0             # a pile lower than its tray by more than this lies on corner shelves, up where it is reached
 NOTCH = 22.0                # widest finger notch
-BED = 250.0                 # largest side of a tray (256 mm plate with a margin)
+BED_EDGE = 6.0              # of the build plate, both sides together, that nothing lies on
+MARK_FLOOR = 1.0            # text sunk into a floor needs it this thick
 AIR = 1.15                  # a poured heap settles differently each time
 
 # label: (thickness of one card in its sleeve, how much wider and longer than the card the sleeve is)
@@ -95,6 +99,43 @@ def el_dorado() -> dict:
     return plan
 
 
+# ---- the printer ----------------------------------------------------------------------------------------------------
+def bed(plan) -> Tuple[float, float, float]:
+    """The printer's size. Plans from before it was asked for are for the usual one."""
+    return tuple(plan.get("bed") or build_plate.BED)
+
+
+def fits_bed(plan, w: float, d: float) -> bool:
+    """True when something this large lies on the build plate, straight or turned 90°."""
+    long, short = sorted(bed(plan)[:2], reverse=True)
+    return max(w, d) <= long - BED_EDGE + 1e-6 and min(w, d) <= short - BED_EDGE + 1e-6
+
+
+def splits(plan) -> bool:
+    """True when what is too large for the build plate is made in pieces that go together."""
+    return plan.get("split", True)
+
+
+def too_long(plan, tray) -> bool:
+    """True when something in the tray is itself too long for a tray in one piece."""
+    size = lambda c: (v + _around(plan) + play_of(c) for v in content_size(c)[:2])
+    return any(not fits_bed(plan, *size(c)) for c in tray["cells"])
+
+
+# ---- names in the bottom ----------------------------------------------------------------------------------------------
+def mark_of(plan, cell) -> str:
+    """The text in the bottom of a compartment, "" for none."""
+    own = cell.get("mark", "").strip()
+    if own:
+        return "" if own == "-" else own
+    empty = cell["kind"] == "loose" and heap_volume(cell) <= 0
+    return cell["name"].strip() if plan.get("marks") and not empty else ""
+
+
+def marked(plan, tray) -> bool:
+    return any(mark_of(plan, c) for c in tray["cells"])
+
+
 # ---- heights --------------------------------------------------------------------------------------------------------
 def step(plan) -> float:
     """How far the foot stands in from the tray's side."""
@@ -114,7 +155,7 @@ def clicks(plan, tray) -> bool:
 
 def slab(plan, tray) -> float:
     """Thickness of the tray's floor."""
-    return max(plan["floor"], SLIDE_FLOOR) if clicks(plan, tray) else plan["floor"]
+    return max(plan["floor"], SLIDE_FLOOR if clicks(plan, tray) else 0.0, MARK_FLOOR if marked(plan, tray) else 0.0)
 
 
 def foot_top(plan, tray) -> float:
@@ -127,7 +168,7 @@ def foot_top(plan, tray) -> float:
 def base(plan, tray) -> float:
     """Height above the tray's underside where the room for the contents has its full size: a pile lies there."""
     if not slides(plan, tray):
-        return plan["floor"]
+        return slab(plan, tray)
     bevel = SLIDE_FOOT + SLIDE_IN + plan["wall"] if clicks(plan, tray) else plan["chamfer"]
     return max(slab(plan, tray), bevel - (2 - math.sqrt(2)) * plan["wall"] - FIT)
 
@@ -162,14 +203,14 @@ def headroom(plan, tray, h: float) -> float:
     """Free height inside a tray that is `h` high in the box."""
     if slides(plan, tray):
         return h - SEAT - base(plan, tray)
-    return tray_height(plan, tray, h) - plan["floor"] - sink(tray["lid"])
+    return tray_height(plan, tray, h) - slab(plan, tray) - sink(tray["lid"])
 
 
 def height_for(plan, tray, inside: float) -> float:
     if slides(plan, tray):
         return max(foot_top(plan, tray) + 2.0 + SEAT, inside + base(plan, tray) + SEAT)
     low = FOOT + step(plan) + 2.0 + sink(tray["lid"])
-    return max(low, inside + plan["floor"] + sink(tray["lid"])) + (lid_adds(plan) if tray["lid"] else 0.0)
+    return max(low, inside + slab(plan, tray) + sink(tray["lid"])) + (lid_adds(plan) if tray["lid"] else 0.0)
 
 
 # ---- what the contents need -----------------------------------------------------------------------------------------
@@ -192,6 +233,12 @@ def card_thickness(cell) -> float:
     return cell["pile50"] / 50.0 if cell["pile50"] > 0 else SLEEVES[cell["sleeve"]][0]
 
 
+def _tall(cell) -> float:
+    """The height of an own outline, whose width is 1."""
+    ys = [y for _, y in cell.get("outline") or ()]
+    return max(ys) - min(ys) if ys else 1.0
+
+
 def content_size(cell) -> Tuple[float, float, float]:
     """(width, length, thickness) of one card in its sleeve, one token or one piece."""
     if cell["kind"] == "cards":
@@ -199,11 +246,18 @@ def content_size(cell) -> Tuple[float, float, float]:
         return cell["w"] + dw, cell["h"] + dh, card_thickness(cell)
     if cell["kind"] == "stack":                             # only a rectangle has two sizes to measure
         shape, w = cell.get("shape", "rect"), cell["w"]
-        return w, {"rect": cell["h"], "hex": w * 2 / math.sqrt(3)}.get(shape, w), cell["t"]
+        return w, {"rect": cell["h"], "hex": w * 2 / math.sqrt(3), "own": w * _tall(cell)}.get(shape, w), cell["t"]
     if cell["kind"] == "pieces":
         a, b, c = sorted((cell["w"], cell["h"], cell["l"]))
         return b, c, a
     return 0.0, 0.0, 0.0
+
+
+def play_of(cell) -> float:
+    """How much wider and longer than the card or token its room is, both sides together. A traced outline is less exact."""
+    if cell["kind"] != "stack":
+        return CARD_PLAY
+    return 2 * cell["play"] if cell.get("play") is not None else OWN_PLAY if cell.get("shape") == "own" else CARD_PLAY
 
 
 def heap_volume(cell) -> float:
@@ -216,7 +270,7 @@ def heap_volume(cell) -> float:
 def _piles(cell, inside: float, turned: bool, rows: int, depth: Optional[float],
            wall: float) -> Optional[List[Tuple[float, float, float, bool, int]]]:
     """(width, depth, height, notch, rows) of each well. Piles go two deep when `rows` says so or the depth allows it."""
-    a, b, t = content_size(cell)
+    (a, b, t), play = content_size(cell), play_of(cell)
     if turned:
         a, b = b, a
     count = max(1, int(cell["count"]))
@@ -234,9 +288,9 @@ def _piles(cell, inside: float, turned: bool, rows: int, depth: Optional[float],
     if each > most:
         return None
     if depth is not None:
-        rows = 2 if 2 * (b + CARD_PLAY) + wall <= depth + 1e-6 else 1
+        rows = 2 if 2 * (b + play) + wall <= depth + 1e-6 else 1
     rows = min(rows, piles)
-    return [(a + CARD_PLAY, rows * (b + CARD_PLAY) + (rows - 1) * wall, each * t + HEAD, True, rows)] * math.ceil(piles / rows)
+    return [(a + play, rows * (b + play) + (rows - 1) * wall, each * t + HEAD, True, rows)] * math.ceil(piles / rows)
 
 
 def _needs(plan, tray, inside: float, depth: Optional[float], turned: bool, rows: int = 1) -> Optional[Tuple[List[Well], float]]:
@@ -317,7 +371,7 @@ def lift(plan, tray, h: float, well: Well) -> float:
     stands on its side."""
     air = headroom(plan, tray, h) - 0.2 - well.h
     wish = tray["cells"][well.cell].get("raised")           # None: as it is best
-    if not well.fixed or wish is False or wish is None and plan.get("compact"):
+    if not well.fixed or tray["cells"][well.cell].get("shape") == "own" or wish is False or wish is None and plan.get("compact"):
         return 0.0
     if wish is None and well.width:
         w, d = pile_size(plan, well)
@@ -486,6 +540,7 @@ class Check:
     text: str
     places: tuple = ()      # indices in plan["places"]
     shut: bool = False      # a pile nobody can reach
+    cut: bool = False       # made in pieces
 
 
 def usable(plan) -> Tuple[float, float, float]:
@@ -559,8 +614,15 @@ def checks(plan, placed: Optional[List[Placed]] = None) -> List[Check]:
             out.append(Check("error", f"{a.label} reaches outside the box.", me))
         if a.top > lz + 0.01:
             out.append(Check("error", f"{a.label} is {a.top - lz:.1f} mm too high under the boards.", me))
-        if max(w, d) > BED and not a.tray.get("pile"):
-            out.append(Check("error", f"{a.label} is larger than the build plate ({BED:g} mm).", me))
+        if not a.tray.get("pile"):
+            size = " × ".join(f"{v:g}" for v in bed(plan)[:2])
+            if tray_height(plan, a.tray, h) > bed(plan)[2]:
+                out.append(Check("error", f"{a.label} is higher than the printer ({bed(plan)[2]:g} mm).", me))
+            elif not fits_bed(plan, w, d) and splits(plan):
+                out.append(Check("warning", f"{a.label} is larger than the build plate ({size} mm): it{' and its lid are' if a.tray['lid'] else ' is'} "
+                                 "made in pieces with a dovetail, to glue together.", me, cut=True))
+            elif not fits_bed(plan, w, d):
+                out.append(Check("error", f"{a.label} is larger than the build plate ({size} mm).", me))
         ws = [] if a.tray["spacer"] else wells(plan, a.tray, w, d, h)
         if ws is None:
             out.append(Check("error", f"{a.label} is too small for its contents.", me))
@@ -570,7 +632,9 @@ def checks(plan, placed: Optional[List[Placed]] = None) -> List[Check]:
             out += [Check("warning", f"{a.tray['cells'][i]['name']} in {a.label} lies in the middle, with no side to take it "
                           "from: move it, or choose a side.", me, True) for i in sorted(shut)]
         if ws and a.place["copy"] == 0 and not a.tray["spacer"]:
-            from omacad.model.game_insert import solids
+            from omacad.model.game_insert import marks, solids
+            out += [Check("note", f"No room for the name \"{text}\" in the bottom of its compartment in {a.label}: write a shorter one "
+                          "in Design the trays.", me) for text in marks.find(plan, a.tray, w, d, h, ws)[1]]
             for text in solids.homeless(plan, a.tray, w, d, h):
                 out.append(Check("warning", f"No room for the label \"{text}\" in the sides of {a.label}: choose another side, or "
                                  "put the text on the lid.", me))

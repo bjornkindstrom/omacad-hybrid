@@ -104,6 +104,14 @@ Kör aldrig tester på den riktiga skärmen (Björns regel, `~/.claude/CLAUDE.md
 
 # Dagbok (senaste först)
 
+## Game Insert: namn i botten, egen tokenform från foto, skrivarens platta — 2026-12-29 (0.9.9.80.337, Björn)
+- **Namn i botten**: `model/game_insert/marks.py`. `plan["marks"]` = alla fack, `cell["mark"]` = egen text (`-` = ingen). 0,4 mm djupt; golvet blir minst 1,0 mm (`P.slab`), och golvhålet lämnar ett band under texten. Versaler under 4 mm utelämnas. Får inget av sortens fack plats med namnet blir det en not.
+- **Skrivaren**: `plan["bed"]` och `plan["split"]` sätts av `InsertPlanner.use_printer` ur inställningarna (`print_check["bed"]`, `split_to_printer`). Packaren håller lådor inom plattan (`P.fits_bed`, 6 mm marginal). Bara innehåll som självt är för långt (`P.too_long`), eller en storlek vald för hand, ger en delad låda. `pieces.py` delar lådan och locket med laxstjärt, helst där golvet är helt. `on_plates` klarar plattor som inte är kvadratiska.
+- **Egen form**: `trace.py` (bara numpy och shapely) hittar konturen: ytan runt om anpassas som ett lutande plan per färg, Otsu, största delen. `lean` rätar upp efter spegelsymmetri, annars efter minsta rutan. `cell["outline"]` har bredden 1 och y uppåt. `tokens.form_of` ger det som `outline`/`hold` ritar av. `hold` lägger spelet jämnt runt om och tar bort gods tunnare än 3 mm som sticker in i hålet. Fönstret är `outline_dialog.py`.
+- **Spel**: `P.play_of(cell)` är totalt, `cell["play"]` per sida. Standard 0,5 per sida, 0,7 för egen form.
+- **Fälla**: när urtaget sitter till vänster eller höger byter `_pile` x och y. En form som inte är spegelsymmetrisk måste då speglas in, annars blir hålet spegelvänt.
+- Tester: `test_game_insert_printer.py`, `test_game_insert_outline.py`. Inte provutskrivet; foton är bara provade med ritade bilder.
+
 ## Skjutlock: snäppen bara med fot, och bredvid fingerurtaget — 2026-12-29 (0.9.9.80.336, Björn)
 - Fjädrarna i lockets ändar håller bara foten på lådan ovanför. Med fas utelämnas de, i skriptet och i Game Insert (`_slide_lid(clicks=)`). Tungorna som låser locket är kvar.
 - **Skriptet**: `hold` väljer var en ände håller foten: en knöl i mitten, eller två kortare på var sida om ett urtag som går genom foten. `holds` ger det för båda ändarna, och skårorna i foten och knölarna i locket läser samma värden. Ryms inget blir änden slät.

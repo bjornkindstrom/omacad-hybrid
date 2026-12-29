@@ -140,7 +140,7 @@ def test_what_was_typed_is_there_next_time(planner, tmp_path):
     again = InsertPlanner(Document(), draft=tmp_path / "draft.json")
     assert again.plan["top"] == 20 and again.plan["name"] == "The Quest for El Dorado"
     (tmp_path / "draft.json").write_text('{"trays": 7')
-    assert InsertPlanner(Document(), draft=tmp_path / "draft.json").plan == {**P.default_plan(), "auto": True}
+    assert InsertPlanner(Document(), draft=tmp_path / "draft.json").plan == {**P.default_plan(), "auto": True, "bed": [256.0] * 3, "split": True}
 
 
 def test_into_the_model_and_changed_there(planner):

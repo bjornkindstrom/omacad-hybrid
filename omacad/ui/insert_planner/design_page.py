@@ -37,7 +37,7 @@ class DesignPage(Page):
             self.cmb_color.setItemIcon(i, QIcon(pix))
         self.spn = [self.number(form, label, key, 0, limit, "The tray gets at least this large. Omacad may still make it larger "
                                 "to fill the box") for label, key, limit in (
-            ("Length at least:", "least_w", P.BED), ("Width at least:", "least_d", P.BED), ("Height at least:", "least_h", 400))]
+            ("Length at least:", "least_w", 600), ("Width at least:", "least_d", 600), ("Height at least:", "least_h", 400))]
         for spin in self.spn:
             spin.setSpecialValueText("as small as it can be")
             spin.setKeyboardTracking(False)
@@ -55,6 +55,8 @@ class DesignPage(Page):
         self.cmb_reach = self._choice(form, "Reach in from:", REACH)
         self.txt_cell_tag = self._text(form, "Label:", "A strip with this text in a slot in the side by this compartment, easy to change")
         self.cmb_cell_tag = self._choice(form, "Which side:", TAG_SIDE)
+        self.txt_mark = self._text(form, "In the bottom:", "Text sunk into the floor of this compartment. Empty: the name, when names in the "
+                                   "bottom are chosen for all. A - alone: none here")
         self.cmb_raised = self._choice(form, "Pile lies:", RAISED)
         self.cmb_turn = self._choice(form, "Turned:", TURN)
         self.cmb_hole = self._choice(form, "Floor:", HOLE)
@@ -144,6 +146,9 @@ class DesignPage(Page):
             pile = cell["kind"] in ("cards", "stack")
             if self.txt_cell_tag.text() != cell.get("tag", ""):
                 self.txt_cell_tag.setText(cell.get("tag", ""))
+            if self.txt_mark.text().strip() != cell.get("mark", ""):
+                self.txt_mark.setText(cell.get("mark", ""))
+            self.txt_mark.setPlaceholderText(cell["name"] if self.plan.get("marks") else "none")
             self.cmb_cell_tag.setCurrentIndex(self.cmb_cell_tag.findData(cell.get("tag_side", "auto")))
             for combo, key in ((self.cmb_reach, "reach"), (self.cmb_raised, "raised"), (self.cmb_turn, "turn"), (self.cmb_hole, "hole")):
                 value = cell.get(key, "auto" if key == "reach" else None)
@@ -184,6 +189,9 @@ class DesignPage(Page):
             before[key] = cell.pop(key, usual)
             if combo.currentData() != usual:
                 cell[key] = combo.currentData()
+        cell.pop("mark", None)
+        if self.txt_mark.text().strip():
+            cell["mark"] = self.txt_mark.text().strip()
         changed = self._tag(cell, self.txt_cell_tag, self.cmb_cell_tag)
         if changed or any(cell.get(k, "auto" if k == "reach" else None) != v for k, v in before.items()):
             self._own(tray, index)

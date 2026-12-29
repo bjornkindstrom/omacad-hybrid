@@ -27,7 +27,7 @@ class BuildPlateMixin:
     """Used by :class:`Viewport3D`."""
 
     def build_plate_shown(self) -> bool:
-        return bool(get_settings().get("build_plate", False)) and self.doc.active_sketch is None
+        return bool(get_settings().get("build_plate", False))
 
     def toggle_build_plate(self) -> None:
         on = not get_settings().get("build_plate", False)
@@ -42,6 +42,10 @@ class BuildPlateMixin:
         solids = {i: b.manifold for i, b in self.doc.bodies.items() if b.visible and not b.construction}
         return {i: s.bounding_box() for i, s in solids.items() if s is not None and not s.is_empty()}
 
+    def _plate_place(self, boxes, bed) -> tuple:
+        """The plate's centre, at the height of what stands on it."""
+        return build_plate.plate_place(boxes, bed)
+
     def bodies_too_large(self) -> list:
         """Ids of the visible bodies the printer cannot take, however they are turned on the plate."""
         bed = printer_bed()
@@ -51,7 +55,7 @@ class BuildPlateMixin:
     def build_plate_chip(self):
         """(text, colour) for the chip at the top of the view, or None when everything fits as it stands. An open tool
         hides it: a click there would throw away what is being made."""
-        if not self.build_plate_shown() or self.active_tool_title():
+        if not self.build_plate_shown() or self.doc.active_sketch is not None or self.active_tool_title():
             return None
         large = self.bodies_too_large()
         if large:
@@ -68,7 +72,7 @@ class BuildPlateMixin:
         if not self.build_plate_shown() or not self.prog_flat:
             return
         bed, boxes = printer_bed(), self._printed_boxes()
-        x, y, z = build_plate.plate_place(list(boxes.values()), bed)
+        x, y, z = self._plate_place(list(boxes.values()), bed)
         low = np.array([x - bed[0] / 2, y - bed[1] / 2, z])
         high = np.array([x + bed[0] / 2, y + bed[1] / 2, z])
         a, b, c, d = low, (high[0], low[1], z), high, (low[0], high[1], z)
@@ -87,7 +91,7 @@ class BuildPlateMixin:
 
     def render_too_large(self, mvp: np.ndarray) -> None:
         """A red box about each body that does not fit, a little outside it so that the two do not flicker."""
-        if not self.build_plate_shown():
+        if not self.build_plate_shown() or self.doc.active_sketch is not None:
             return
         boxes, gap = self._printed_boxes(), float(self.distance) * 0.002
         for body_id in self.bodies_too_large():
