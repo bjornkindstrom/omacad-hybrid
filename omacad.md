@@ -104,6 +104,12 @@ Kör aldrig tester på den riktiga skärmen (Björns regel, `~/.claude/CLAUDE.md
 
 # Dagbok (senaste först)
 
+## Game Insert: lös hög som blandade tokens, snabbare förhandsvisning — 2026-12-30 (0.9.9.80.347, Björn)
+- `ui/insert_planner/heap_picture.py`: två lager tokens ovanpå en enkel kärna, fast frö, minns svaret per storlek. Högst ca `MANY` 120 per hög; en stor hög får större tokens i stället för fler. Bara bild, tokens i högen har ingen koppling till de verkliga måtten.
+- **Orsak till långsam omritning**: varje kropp gick genom `set_body_color` (ett ångrasteg med yt- och kantanalys), och alla nät räknades om vid varje ändring. `BoxView` sätter nu färgen direkt, och `_reuse_mesh` återanvänder nätet när trianglarna är desamma.
+- Mätt med programvaru-GL, en hög: 88 ms som block förut, 177 med tokens utan återanvändning, 23 med. Sex högar: 303, 957 och 92 ms. Att vrida vyn kostar mer än förut (8 → 18 ms, sex högar 24 → 84 ms), mest i programvaruritningen; inte mätt på riktig GPU.
+- Test: `tests/test_game_insert_heap_picture.py`.
+
 ## Game Insert: fingeröppningar och tokens på högkant — 2026-12-30 (0.9.9.80.346, Björn)
 - **Orsak**: öppningen var halva tokenens bredd, så en token på 20 mm fick 10 mm. Någon standard för insatser finns inte på nätet. Måtten följer fingerbredd: pekfinger 20 mm och tumme 21 mm vid 95:e percentilen.
 - `P.opening` = högst `NOTCH` 22 och lämnar `LIP` 2 mm vägg på var sida. `FINGER` 20 är minsta bredd. Alla (geometri, text i botten, ritytan, kontrollen) frågar där eller i `design.opening_at`.

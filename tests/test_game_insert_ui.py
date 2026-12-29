@@ -60,7 +60,7 @@ def test_measured_things_become_trays(planner):
     assert (cells[0]["w"], cells[0]["h"], cells[0]["count"], cells[0]["sleeve"]) == (44.0, 68.0, 40, "Premium")
     assert cells[1]["dl"] == pytest.approx(0.75)
     assert planner.placed and not wrong(planner)
-    assert planner.chk_only.isChecked() and len(planner.view.doc.bodies) == 2       # the tokens' tray alone, and what is in it
+    assert planner.chk_only.isChecked() and {b.name for b in planner.view.doc.bodies.values()} == {"Tokens", "Contents"}       # the tokens' tray alone, and what is in it
     page_of(planner, guide.BoxPage)
     assert not planner.chk_only.isChecked() and planner.chk_lids.isChecked()
     assert len(planner.view.doc.bodies) > len(planner.parts)        # the box, the trays and their contents

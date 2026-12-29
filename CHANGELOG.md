@@ -1,4 +1,10 @@
-# Hybrid-experiment — 0.9.9.80.346
+# Hybrid-experiment — 0.9.9.80.347
+
+## 0.9.9.80.347 - 2026-12-30
+
+### Changed
+- **Game Insert: a loose heap looks like mixed tokens** in the preview instead of a block: discs, hexagons, tiles and cubes in several colours. Only a picture; sizes and prints are the same.
+- **Game Insert: the preview is redrawn faster** after a change, because shapes that stay the same are reused.
 
 ## 0.9.9.80.346 - 2026-12-30
 

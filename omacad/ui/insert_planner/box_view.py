@@ -1,4 +1,6 @@
 """The insert in its box in 3D: the real bodies, with their contents, that can be lifted apart layer by layer."""
+import hashlib
+import math
 from functools import lru_cache
 
 import manifold3d as m3d
@@ -7,6 +9,7 @@ from PySide6.QtCore import QPointF, Qt
 from omacad.model.document import Document
 from omacad.model.game_insert import plan as P
 from omacad.model.game_insert import boards, meeples, solids, tokens
+from omacad.ui.insert_planner import heap_picture
 from omacad.ui.viewport import Viewport3D
 from omacad.ui.viewport.build_plate_mixin import printer_bed
 
@@ -27,8 +30,8 @@ def token_pile(shape: tokens.Form, w: float, d: float, t: float, count: int) -> 
 
 
 def contents(plan, placed) -> list:
-    """[(solid, colour, place index)]: cards and heaps as blocks lying in their wells, tokens as piles of their own shape,
-    figures as meeples in the players' colours."""
+    """[(solid, colour, place index)]: cards as blocks lying in their wells, tokens as piles of their own shape,
+    heaps as mixed tokens, figures as meeples in the players' colours."""
     out = []
     for a in placed:
         if a.tray["spacer"]:
@@ -52,7 +55,7 @@ def contents(plan, placed) -> list:
                 lost = P.slope_loss(cell, well.width, well.depth, P.headroom(plan, a.tray, h))
                 deep = (P.heap_volume(cell) + lost) / (size[0] * size[1])
                 size = (*size[:2], max(1.0, min(deep, P.headroom(plan, a.tray, h) - 1.0)))
-                color = (0.86, 0.55, 0.45)
+                color = None                                # each piece has its own
                 rooms = [(well.x, well.y, well.x + well.width, well.y + well.depth)]
             for x0, y0, x1, y1 in rooms:
                 blocks = None
@@ -80,6 +83,8 @@ def contents(plan, placed) -> list:
                     pass
                 elif kind == "pieces":
                     blocks = meeples.solids(plan, a.tray, cell, meeples.room(plan, a.tray, well, h), a.place["copy"])
+                elif kind == "loose":
+                    blocks = heap_picture.heap(*(math.floor(v * 10) / 10 for v in size))
                 else:
                     block = m3d.Manifold.cube(list(size)).translate([-size[0] / 2, -size[1] / 2, 0])
                 for block, color in blocks if blocks is not None else [(block, color)]:
@@ -122,6 +127,9 @@ def frame(plan) -> m3d.Manifold:
     return m3d.Manifold.batch_boolean(bars, m3d.OpType.Add)
 
 
+MESHES = 300                # shapes to remember
+
+
 class BoxView(Viewport3D):
     """Only turns and zooms: no tool, menu or key of the main view works here."""
     PREVIEW_LOOK = ((0.86, 0.72, 0.48), 0.18, (0.93, 0.80, 0.56, 1.0), 2.0)      # cardboard; the trays show through it
@@ -136,6 +144,16 @@ class BoxView(Viewport3D):
         self.azimuth, self.elevation = -60.0, 42.0
         self._from, self._fitted, self.stands = QPointF(), None, None
         self.alone = False
+        self._meshes = {}                                   # what is drawn of a solid, by its triangles
+
+    def _reuse_mesh(self, body):
+        """Most of the insert is the same as before a change: its edges and shading are not worked out again."""
+        mesh = body.manifold.to_mesh64()
+        key = hashlib.sha1(mesh.vert_properties.tobytes() + mesh.tri_verts.tobytes()).digest()
+        drawn = self._meshes.pop(key, None)
+        body.render_mesh = self._meshes[key] = body.render_mesh if drawn is None else drawn
+        while len(self._meshes) > MESHES:                   # the one that was used longest ago
+            del self._meshes[next(iter(self._meshes))]
 
     def show_insert(self, plan, placed, parts, lift=0.0, lids=True, filled=True, current=-1, only=False, with_boards=True):
         doc = self.doc
@@ -151,7 +169,9 @@ class BoxView(Viewport3D):
             if current >= 0 and place >= 0 and place != current:
                 color = tuple(c * 0.35 + GREY * 0.65 for c in color)
             feat = doc.add_preview_solid(name, solid.translate([0, 0, up]) if up else solid)
-            doc.set_body_color(feat.created_body_id, list(color[:3]))
+            # not `set_body_color`: that is an undo step, which looks for faces and edges to pick, and nothing is picked here
+            self._reuse_mesh(doc.bodies[feat.created_body_id])
+            doc.body_colors[feat.created_body_id] = doc.bodies[feat.created_body_id].color = [*map(float, color[:3]), 1.0]
 
         self.alone = only and current >= 0
         if self.alone:                                  # one tray by itself
@@ -178,6 +198,7 @@ class BoxView(Viewport3D):
         if filled:
             for solid, color, place in contents(plan, placed):
                 add("Contents", solid, color, place, level[place] * gap * 1.6)
+        doc.notify_changed()
         mine = [a for a in placed if a.index == current]
         self.stands = None                                  # the box around what stands on the build plate
         if mine:
