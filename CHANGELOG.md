@@ -1,4 +1,13 @@
-# Hybrid-experiment — 0.9.9.80.332
+# Hybrid-experiment — 0.9.9.80.333
+
+## 0.9.9.80.333 - 2026-12-29
+
+### Added
+- **Box with Sliding Lid: card sizes and sleeves.** Choose one of ten common card sizes and None, Thin, Standard or Premium sleeves; width and depth follow, and Omacad says about how many cards there is room for. Typing another width or depth goes back to Own size. Choosing a card also changes the foot to a small chamfer, so that the cards lie flat; the foot can still be chosen afterwards.
+- **Box with Sliding Lid: the lid can slide in from the right, left, front or back.**
+
+### Fixed
+- **Scripts know which value was changed** also when it is changed under Settings in the browser, or when Run is pressed before the preview is ready. Values that belong together could otherwise put the new one back.
 
 ## 0.9.9.80.332 - 2026-12-29
 

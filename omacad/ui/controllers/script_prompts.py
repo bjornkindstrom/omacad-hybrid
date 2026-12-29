@@ -183,6 +183,7 @@ class ScriptPromptsMixin:
         saved = dict(settings.get("script_values") or {})
         key = str(path.resolve())
         last = dict(saved.get(key) or {})
+        changed = None
         if values is None:
             values = resolve_values(info.params, last)
             dlg = ScriptParamsDialog(info, values, self, name=last.get("__name__", ""), mode=mode)
@@ -192,7 +193,7 @@ class ScriptPromptsMixin:
             self.viewport.update()
             if not ok:
                 return False
-            values, name = dlg.values(), dlg.name()
+            values, name, changed = dlg.values(), dlg.name(), dlg.last_changed
         name = (name or "").strip() or last.get("__name__") or info.default_name
         saved[key] = dict(values, __name__=name)
         settings.set("script_values", saved)
@@ -200,7 +201,8 @@ class ScriptPromptsMixin:
             self.on_finish_sketch()
         had_bodies = bool(self.doc.bodies)
         try:
-            res = run_script(self.doc, path, values, log=lambda m: applog.log("script", m), name=name)
+            res = run_script(self.doc, path, values, log=lambda m: applog.log("script", m), name=name,
+                             changed=changed)
         except ScriptRunError as e:
             r = e.result
             report = f"RESULT: FAILED\nScript name: {r.name}\nError: {r.error}\nValues used: {r.values}\n\n{r.details}"

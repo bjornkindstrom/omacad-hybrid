@@ -104,6 +104,13 @@ Kör aldrig tester på den riktiga skärmen (Björns regel, `~/.claude/CLAUDE.md
 
 # Dagbok (senaste först)
 
+## Skjutlockslådan: kortstorlekar, plan botten för kort och lockets håll — 2026-12-29 (0.9.9.80.333, rapport 20261229-225037)
+- Bara skriptet `sliding_lid_box.py` och dess kopia i `~/.config/omacad/scripts/`; Game Insert har redan kortstorlekar men inget val av lockets håll.
+- **Fot eller fas för kort**: med foten bärs korten bara i kanterna på lutningen, 3,3 mm över golvet. Med 1 mm fas ligger de på golvet. Att välja kort byter därför till fas (`fit_card`); väljer man foten efteråt står den kvar och loggen säger hur högt korten ligger.
+- **Kortvalet** styr `width`/`depth` via `ctx.adjust`; ändras ett av måtten går valet till *Own size*. Hylsornas mått är samma som `SLEEVES` i `game_insert/plan.py`, så ändra i båda.
+- **Lockets håll** (`opens`): skal och lock byggs alltid med utgången åt höger och vrids av `turned`. Mellanväggar och fingerurtag sitter kvar. Skjuts locket in framifrån eller bakifrån och urtaget går genom golvet klickar foten inte i den änden.
+- **Appen**: `ctx.changed` var tomt vid ändring under *Settings* i trädet och vid *Run*. Då vann kortvalet över en nyss ändrad bredd. Inte provutskrivet.
+
 ## Skjutlockslådor: flärp vid fingerurtaget, valbar botten, eget skript — 2026-12-29 (0.9.9.80.332, rapport 20261229-213346)
 - **Orsak**: urtagets vidgade överkant (`_notch`, tratten) gick 2 × vägg = 1,6 mm in, men lockets skena och hylla når 1,9 mm. Kvar blev två remsor på 0,3 mm. Etikettfickan lämnade samma sorts hinna.
 - **Lösning**: båda skär förbi skenan (`RAIL`). Testet letar gods tunnare än 0,38 mm i snitt vid skenan.

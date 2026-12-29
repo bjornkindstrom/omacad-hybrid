@@ -1,4 +1,4 @@
-"""Omacad script: Box with Sliding Lid - a printable box whose lid slides in from the right and snaps shut.
+"""Omacad script: Box with Sliding Lid - a printable box whose lid slides in from the side you choose and snaps shut.
 
 The same trays as Game Insert makes, as a script of its own: all the geometry is in this file, so you (or an AI) can change
 anything. Everything prints as it stands, without supports.
@@ -6,7 +6,8 @@ anything. Everything prints as it stands, without supports.
 How it is built (all with manifold3d):
 - box = rounded rectangles skinned from one height to the next, outside minus hollow. The long sides hold the lid between a
   ledge and a rail, and two bumps in the rails snap behind the lid's tongues;
-- bottom = a foot that clicks into the lid of the box below (it needs a large 45° slope), or only a chamfer;
+- bottom = a foot that clicks into the lid of the box below (it needs a large 45° slope), or only a chamfer. Cards want the chamfer:
+  on the foot's slope they are carried by their edges alone, with a few mm lost under them;
 - lid = a plate with an edge, two tongues that bend, and springs in the ends that hold the foot of the box above."""
 import math
 
@@ -17,18 +18,29 @@ NAME = "Box with Sliding Lid"
 OUTPUT_NAME = "Box"
 DESCRIPTION = "A box for cards, tokens or small parts. The lid slides in and snaps shut; choose the bottom and how open it is."
 FOOT, CHAMFER = "Foot that clicks", "Chamfer"
+OWN = "Own size"
 PARAMS = [
+    {"name": "card", "label": "Cards", "type": "choice", "default": "Own size",
+     "choices": ["Own size", "Poker / TCG 63 × 88", "Standard American 57 × 89", "Standard European 59 × 92",
+                 "Japanese 59 × 86", "Mini American 41 × 63", "Mini European 44 × 68", "7 Wonders 65 × 100",
+                 "Tarot 70 × 120", "Dixit 80 × 120", "Square 70 × 70"],
+     "help": "Sets Width and Depth to fit the card, and a bottom that cards lie flat on."},
+    {"name": "sleeves", "label": "Sleeves", "type": "choice", "default": "None",
+     "choices": ["None", "Thin", "Standard", "Premium"],
+     "help": "Room for sleeves around the chosen card: 2 × 3 mm for thin ones, 3 × 4 mm for the others."},
     {"name": "width", "label": "Width", "type": "float", "default": 68.0, "min": 25.0, "max": 230.0, "unit": "mm",
-     "help": "Inside, of each compartment. The lid slides out this way."},
+     "help": "Inside, of each compartment, from left to right."},
     {"name": "depth", "label": "Depth", "type": "float", "default": 92.0, "min": 25.0, "max": 230.0, "unit": "mm",
-     "help": "Inside, of each compartment."},
+     "help": "Inside, of each compartment, from front to back."},
     {"name": "height", "label": "Height", "type": "float", "default": 20.0, "min": 3.0, "max": 200.0, "unit": "mm",
      "help": "Room for the contents, from where they lie to the lid."},
     {"name": "columns", "label": "Columns", "type": "int", "default": 1, "min": 1, "max": 10},
     {"name": "rows", "label": "Rows", "type": "int", "default": 1, "min": 1, "max": 10},
+    {"name": "opens", "label": "Lid slides in from", "type": "choice", "default": "Right",
+     "choices": ["Right", "Left", "Front", "Back"], "help": "The finger notches stay in the front wall."},
     {"name": "bottom", "label": "Bottom", "type": "choice", "default": "Foot that clicks",
      "choices": ["Foot that clicks", "Chamfer"],
-     "help": "The foot holds stacked boxes together but slopes a lot. With a chamfer you choose the slope, and the box is lower."},
+     "help": "The foot holds stacked boxes together but slopes a lot, so cards do not lie flat. With a chamfer you choose the slope, and the box is lower."},
     {"name": "chamfer", "label": "Chamfer", "type": "float", "default": 1.0, "min": 0.0, "max": 3.0, "step": 0.5, "unit": "mm",
      "help": "Around the bottom, when Bottom is Chamfer. 0 = straight down."},
     {"name": "open_floor", "label": "Open floor", "type": "float", "default": 100.0, "min": 0.0, "max": 100.0, "step": 10.0,
@@ -43,13 +55,19 @@ PARAMS = [
     {"name": "lid_beside", "label": "Lid beside the box", "type": "bool", "default": True,
      "help": "Ready to print. Off: slid in and closed."},
 ]
-EASY_PARAMS = ["width", "depth", "height", "bottom", "chamfer", "open_floor", "notch", "lid_beside"]
+EASY_PARAMS = ["card", "sleeves", "width", "depth", "height", "opens", "bottom", "chamfer", "open_floor", "notch", "lid_beside"]
 PRESETS = [
-    {"label": "Cards", "values": {"width": 68.0, "depth": 92.0, "height": 20.0, "columns": 1, "rows": 1, "open_floor": 100.0,
-                                  "notch": "Wall and floor"}, "help": "One pile of sleeved cards."},
-    {"label": "Small parts", "values": {"width": 40.0, "depth": 40.0, "height": 20.0, "columns": 3, "rows": 2, "open_floor": 0.0,
+    {"label": "Cards", "values": {"card": "Poker / TCG 63 × 88", "sleeves": "Standard", "width": 67.0, "depth": 93.0,
+                                  "height": 20.0, "columns": 1, "rows": 1, "bottom": "Chamfer", "chamfer": 1.0,
+                                  "open_floor": 100.0, "notch": "Wall and floor"}, "help": "One pile of sleeved cards."},
+    {"label": "Small parts", "values": {"card": "Own size", "width": 40.0, "depth": 40.0, "height": 20.0, "columns": 3, "rows": 2, "open_floor": 0.0,
                                         "notch": "None"}, "help": "Closed compartments."},
 ]
+
+CARDS = {name: tuple(float(v) for v in name.split()[-3::2]) for name in PARAMS[0]["choices"] if name != OWN}
+SLEEVES = {"None": (0.33, 0.0, 0.0), "Thin": (0.42, 2.0, 3.0), "Standard": (0.50, 3.0, 4.0),
+           "Premium": (0.60, 3.0, 4.0)}      # thickness of a card in its sleeve, and how much wider and longer it gets
+CARD_PLAY = 1.0             # a compartment is this much larger than the card
 
 SEAT = 2.3                  # the lid's underside is this far below the top edge
 RAIL = 1.1                  # how far the rail reaches in over the lid
@@ -100,6 +118,17 @@ def along_y(points, y0, y1):
     """A profile (x, z) drawn out from y0 to y1."""
     return m3d.CrossSection([points], m3d.FillRule.NonZero).extrude(y1 - y0).transform(
         np.array([[1, 0, 0, 0], [0, 0, 1, y0], [0, 1, 0, 0]], dtype=float))
+
+
+def turned(solid, w, d, opens):
+    """A solid made with the lid's way out to the right, turned so that it points to `opens` in a box of w x d."""
+    angle, x, y = {"Right": (0, 0, 0), "Back": (90, w, 0), "Left": (180, w, d), "Front": (270, 0, d)}[opens]
+    return solid.rotate([0, 0, angle]).translate([x, y, 0])
+
+
+def along(w, d, opens):
+    """The box's size along the lid's way and across it."""
+    return (w, d) if opens in ("Right", "Left") else (d, w)
 
 
 # ---- the box --------------------------------------------------------------------------------------------------------
@@ -169,7 +198,7 @@ def floor_hole(x, y, wide, deep, floor, share):
 
 
 def box(p):
-    """(solid, width, depth, height) of the box, all outside."""
+    """(solid, width, depth, height, how high the contents lie over the floor) of the box, all outside."""
     wall, clicks = p["wall"], p["bottom"] == FOOT
     chamfer = None if clicks else p["chamfer"]
     floor = max(p["floor"], 1.2) if clicks else p["floor"]
@@ -182,7 +211,7 @@ def box(p):
     clear = (edge - r) * math.sqrt(2) + r                               # how far in the hollow may be: square corners go in too
     rest = max(floor, slope + math.sqrt(2) * wall - clear)              # the contents lie here
     h = max(rest + p["height"], slope + 2.0) + SEAT
-    outside, hollow = shell(w, d, h, wall, floor, chamfer)
+    outside, hollow = (turned(m, w, d, p["opens"]) for m in shell(*along(w, d, p["opens"]), h, wall, floor, chamfer))
     top = h - SEAT - 0.4                                    # inner walls end just under the lid
     walls = [block(edge + i * (cw + wall) - wall, 0, 0, edge + i * (cw + wall), d, top) for i in range(1, columns)]
     walls += [block(0, edge + i * (cd + wall) - wall, 0, w, edge + i * (cd + wall), top) for i in range(1, rows)]
@@ -203,7 +232,7 @@ def box(p):
                 taken = reach if through else 0.0
             middle = y + (cd - taken if back else cd + taken) / 2
             cut += floor_hole(x, middle, cw - 14.0, cd - taken - 14.0, floor, p["open_floor"])
-    return (solid - union(cut) if cut else solid), w, d, h
+    return (solid - union(cut) if cut else solid), w, d, h, rest - floor
 
 
 # ---- the lid --------------------------------------------------------------------------------------------------------
@@ -234,11 +263,32 @@ def lid(w, d, wall):
     return union([plate - union(cut), *keep]).translate([side, side, 0])
 
 
+def fit_card(ctx, p):
+    """Width and Depth follow the chosen card; typing another size lets go of the card."""
+    if p["card"] == OWN:
+        return
+    size = [a + more + CARD_PLAY for a, more in zip(CARDS[p["card"]], SLEEVES[p["sleeves"]][1:])]
+    if ctx.changed in ("width", "depth") and [p["width"], p["depth"]] != size:
+        p["card"] = ctx.adjust("card", OWN, "Cards set to Own size, since you chose another width or depth.")
+        return
+    for name, value in zip(("width", "depth"), size):
+        if p[name] != value:
+            p[name] = ctx.adjust(name, value, f"{name.capitalize()} set to {value:g} mm for the card.")
+    if ctx.changed == "card" and p["bottom"] == FOOT:
+        p["bottom"] = ctx.adjust("bottom", CHAMFER, "Bottom set to Chamfer: on the foot's slope only the cards' edges are held up.")
+
+
 def run(ctx, params):
     p = dict(params)
-    solid, w, d, h = box(p)
-    top = lid(w, d, p["wall"]).translate([0, d + 8.0, 0] if p["lid_beside"] else [0, 0, h - SEAT])
+    fit_card(ctx, p)
+    solid, w, d, h, raised = box(p)
+    top = turned(lid(*along(w, d, p["opens"]), p["wall"]), w, d, p["opens"])
+    top = top.translate([0, d + 8.0, 0] if p["lid_beside"] else [0, 0, h - SEAT])
     ctx.group(ctx.name, [ctx.solid(solid, ctx.name), ctx.solid(top, f"{ctx.name} lid", lid=True)])
     ctx.log(f"Outside: {w:.1f} × {d:.1f} × {h:.1f} mm, lid included.")
+    if p["card"] != OWN:
+        ctx.log(f"Room for about {int((p['height'] - 1.0) / SLEEVES[p['sleeves']][0])} cards in each pile.")
+        if raised > 0.5:
+            ctx.log(f"The cards lie on the slope of the bottom, {raised:.1f} mm over the floor. A chamfer of 1 mm lets them lie flat.")
     if max(w, d) > 250.0:
         ctx.log("Larger than a 256 mm build plate.")

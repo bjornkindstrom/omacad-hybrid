@@ -133,6 +133,7 @@ class ScriptGroupMixin:
                 values=params,
                 name=og.get("script_name") or og.get("name"),
                 group_id=group_id,
+                changed=key,
             )
         except ScriptRunError as e:
             raise ValueError(e.result.error or "Script execution failed") from e
