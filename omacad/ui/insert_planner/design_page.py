@@ -5,6 +5,7 @@ from PySide6.QtWidgets import QCheckBox, QComboBox, QFormLayout, QGridLayout, QG
 
 from omacad.model.game_insert import design
 from omacad.model.game_insert import plan as P
+from omacad.model.game_insert import tokens
 from omacad.ui.insert_planner.guide import Page, text_label
 from omacad.ui.insert_planner.mark_fields import MarkFields
 
@@ -24,6 +25,8 @@ class DesignPage(Page):
         super().__init__(planner)
         self.lbl_told = text_label("")
         self.lay.addWidget(self.lbl_told)
+        self.lbl_air = text_label("")
+        self.lay.addWidget(self.lbl_air)
         self.box_tray, form = self._group("Tray")
         self.txt_name = self._text(form, "Name:")
         self.txt_label = self._text(form, "On the lid:", "Letters on the lid. Empty for none")
@@ -124,6 +127,8 @@ class DesignPage(Page):
 
     def fill(self):
         tray, index = self.chosen()
+        self.lbl_air.setText(tokens.air_told(self.plan, self.planner.placed, tray) if tray else "")
+        self.lbl_air.setVisible(bool(self.lbl_air.text()))
         cell = tray["cells"][index] if index >= 0 else None
         self.box_tray.setEnabled(tray is not None)
         self.box_cell.setEnabled(cell is not None)

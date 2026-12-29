@@ -1,4 +1,15 @@
-# Hybrid-experiment — 0.9.9.80.341
+# Hybrid-experiment — 0.9.9.80.342
+
+## 0.9.9.80.342 - 2026-12-30
+
+### Added
+- **Game Insert: air around the piles.** When piles share a tray with a loose heap or figures, the guide and Design the trays list how many ml of air each kind of pile gets because its compartment must fit in with the others.
+
+### Changed
+- **Small trays take less plastic.** Their shape is now chosen by about how much they weigh, lid and inner walls included, instead of by how low and small they are. Heights where a pile just fills its compartment are tried too. Two heaps with three kinds of tokens went from 107 to 50 g. Trays often become higher and narrower than before.
+
+### Fixed
+- **Compartments for figures could be too small.** They were made for the volume, not for whole figures, so with three figures only two might fit, and only two were shown. All now have room, and some are turned when that takes less.
 
 ## 0.9.9.80.341 - 2026-12-30
 

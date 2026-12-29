@@ -386,12 +386,13 @@ class DesignBoard(QWidget):
                 else:
                     p.drawRoundedRect(box, 3, 3)
             elif cell["kind"] == "pieces":
-                lying = meeples.lay(cell, *meeples.room(self.plan, s.tray, well, s.size[2]), flat=True)
+                lying = meeples.lay(cell, *meeples.room(self.plan, s.tray, well, s.size[2]))
                 for one, rgb in zip(lying, meeples.colors(self.plan, s.tray, len(lying))):
                     face = QColor.fromRgbF(*(0.4 + 0.6 * v for v in rgb))       # pale: the name is written over it
                     p.setPen(QPen(face.darker(160), 1))
                     p.setBrush(face)
-                    at = self.to_px(s, *((x0 + x1) / 2 + one.x, (y0 + y1) / 2 + one.y) * 2).center()
+                    up = one.z * 0.12 * self.scale                             # those on top a little aside, so that all are seen
+                    at = self.to_px(s, *((x0 + x1) / 2 + one.x, (y0 + y1) / 2 + one.y) * 2).center() + QPointF(up, -up)
                     p.drawPolygon(QPolygonF([at + QPointF(x, -y) * self.scale for x, y in meeples.seen_from_above(cell, one)]))
             if side is None:
                 continue

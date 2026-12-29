@@ -607,6 +607,8 @@ class ContentsPage(Page):
         for i in range(row.count()):
             row.itemAt(i).widget().setAutoDefault(False)
         self.lay.insertLayout(self.lay.count() - 1, row)
+        self.lbl_air = text_label("")
+        self.lay.insertWidget(self.lay.count() - 1, self.lbl_air)
         self.forms = QStackedWidget()
         self.fields = {}
         for kind in self.kinds:
@@ -668,6 +670,11 @@ class ContentsPage(Page):
             tray, cell = self.entry
             self.marks.show_cell(self.plan, tray, next(i for i, c in enumerate(tray["cells"]) if c is cell))
 
+    def show_air(self):
+        """What the piles get too much, in a tray they share with a heap."""
+        self.lbl_air.setText(tokens.air_told(self.plan, self.planner.placed, self.entry[0]) if self.entry else "")
+        self.lbl_air.setVisible(bool(self.lbl_air.text()))
+
     def _marks_chosen(self, on):
         if self.loading:
             return
@@ -713,6 +720,7 @@ class ContentsPage(Page):
             w.setVisible(self.entry is not None)
         self.chk_each.setVisible(self.plan.get("own", True))
         self.lbl_skip.setVisible(not found)
+        self.show_air()
         if self.entry is None:
             return
         tray, cell = self.entry

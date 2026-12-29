@@ -124,6 +124,30 @@ def apart(plan) -> bool:
     return bool(shared)
 
 
+def air(plan, tray, w: float, d: float, h: float) -> List[Tuple[str, float]]:
+    """[(name, ml)] of the room beside and above the piles in a tray they share with something poured: what they get only because
+    their compartments must fit in with the others."""
+    wells = P.wells(plan, tray, w, d, h) or []
+    if all(x.fixed for x in wells):
+        return []
+    inside, out = P.headroom(plan, tray, h), {}
+    for x in wells:
+        if x.fixed:
+            out[x.cell] = out.get(x.cell, 0.0) + max(0.0, x.width * x.depth * inside - x.w * x.d * x.h) / 1000.0
+    return [(tray["cells"][i]["name"], ml) for i, ml in sorted(out.items())]
+
+
+def air_told(plan, placed, tray) -> str:
+    """The air around the piles in words, or nothing for a tray without piles and heaps together."""
+    place = next((a.place for a in placed if a.tray["id"] == tray["id"]), None)
+    found = air(plan, tray, *(place[k] for k in "wdh")) if place and not tray["spacer"] else []
+    if not found:
+        return ""
+    each = ", ".join(f"{name} {ml:.0f} ml" for name, ml in found)
+    total = f" In all {sum(ml for _name, ml in found):.0f} ml." if len(found) > 1 else ""
+    return f"Air around the piles, to fit in beside what lies loose: {each}.{total}"
+
+
 # ---- one tray for all -----------------------------------------------------------------------------------------------
 def _rows(rows) -> dict:
     parts = [{"cell": r[0]["id"]} if len(r) == 1 else {"dir": "x", "parts": [{"cell": c["id"]} for c in r]} for r in rows]
@@ -156,10 +180,15 @@ def _many_rows(cells) -> Iterator[List[list]]:
 
 
 def _best(plan, tray, sized):
-    """The (tree, depth) of the smallest and squarest that fits in the box, out of [(size, tree, depth)]. None: there is none."""
-    from omacad.model.game_insert import nest
+    """The (tree, depth) of the lightest (or smallest, when the trays fill the box) that fits in the box, out of [(size, tree, depth)]. None: there is none."""
+    from omacad.model.game_insert import nest, pack, weight
+
+    def cost(size, tree):
+        if not plan.get("compact"):
+            return nest.cost_of(*size)
+        return weight.plastic(plan, {**tray, "layout": tree, "made": tree}, *size) * pack.narrow(*size[:2]) + pack.height_cost(plan) * size[2]
     long, short = sorted(P.usable(plan)[:2], reverse=True)
-    found = [(nest.cost_of(*size), n, tree, deep) for n, (size, tree, deep) in enumerate(sized)
+    found = [(cost(size, tree), n, tree, deep) for n, (size, tree, deep) in enumerate(sized)
              if size and max(size[:2]) <= long and min(size[:2]) <= short]
     return min(found)[2:] if found else None
 
@@ -175,7 +204,7 @@ def _back_to_back(plan, tray):
     from omacad.model.game_insert import design, nest, pack
     room, bed = P.usable(plan), [v - P.BED_EDGE for v in P.bed(plan)[:2]]
     space = min(max(room[:2]), max(bed)), min(min(room[:2]), min(bed))
-    heights = (*pack.HEIGHTS, P.headroom(plan, tray, room[2] - 0.5))
+    heights = pack.heights(plan, tray)
     for tree, deep, inside in nest.trees(plan, tray, heights, space):
         got = design.size_at(plan, {**tray, "layout": tree, "made": tree}, inside, deep)
         if got and got[0][2] <= room[2] - 0.5:

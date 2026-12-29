@@ -104,6 +104,14 @@ Kör aldrig tester på den riktiga skärmen (Björns regel, `~/.claude/CLAUDE.md
 
 # Dagbok (senaste först)
 
+## Game Insert: luft i ml, lättare lådor och hela figurer — 2026-12-30 (0.9.9.80.342, Björn)
+- **Figurer**: `figures.py` räknar ut hur alla ligger, i rader och lager och vid behov i två grupper vridna åt olika håll. Både facket (`P.piece_rooms`) och bilden (`meeples.lay`) frågar där, så att alla som räknas också ryms och syns. Upp till `LAID` 12 läggs på plats; fler hälls i och får dessutom 1,4 gånger sin volym som förut.
+- Sparade modeller från .341 och tidigare kan ha för små fack för figurer. Öppnas de i guiden med *Arrange by itself* av visas "too small for its contents"; slå på den.
+- **Vikt**: `weight.plastic` uppskattar plasten ur mått och väggar, anpassad mot 350 byggda lådor (typiskt fel 9 %, som mest 30 %). `tokens._best` och `pack._cost` väljer efter den när `plan["compact"]`. Läget som fyller spellådan väljer som förut.
+- **Orsaken till luften**: en mm lägre packning var värd ca 2,2 g plast, så lådorna blev låga och breda. Nu ca 0,3 g (`HEIGHT`). `narrow` håller fortfarande emot långa lådor. `P.full_heights` ger höjder där en hög precis fyller facket.
+- Uppmätt (g): två högar + tre sorter 107 → 50, stor hög + två sorter 103 → 58, platt hög + lös hög 53 → 31, sex sorter + två högar 113 → 113, El Dorado 134 → 133.
+- **Luften**: `tokens.air` = fackets rum minus högens egen plats (spelet inräknat), bara i lådor där högar delar plats med något löst. Inte provutskrivet.
+
 ## Game Insert: spelarnas färger — 2026-12-30 (0.9.9.80.341, Björn)
 - `P.PLAYER_COLORS` i ordning: röd, blå, grön, gul, svart, vit, lila, orange, sedan fyra att byta till. Någon statistik fanns inte på nätet; ordningen följer BGG-trådar (de fyra första i nästan alla spel, resten vid fler spelare).
 - `plan["player_colors"]` är alla namn i spelarnas ordning och saknas tills något ändrats. En upptagen färg byter plats (`set_player_color`), så två spelare får aldrig samma.

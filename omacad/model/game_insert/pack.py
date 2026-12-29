@@ -8,17 +8,36 @@ import random
 from typing import List, Optional
 
 from omacad.model.game_insert import plan as P
+from omacad.model.game_insert import weight
 
 HEIGHTS = (8.0, 11.0, 14.0, 18.0, 22.0, 27.0, 33.0, 40.0, 50.0, 65.0)     # inside a tray
 DEPTHS = (35.0, 45.0, 60.0, 80.0, 105.0)                                   # tried for trays that are only poured
 SPACER_FROM = 45.0          # a frame costs less than growing the trays by more than this
 FRAME_FROM = 9.0            # trays that stay small: a frame takes any gap larger than this
 LARGE = 1e9
+HEIGHT, ROOM = 0.003, 0.0015     # small trays: mm of plastic over the whole box that one mm less height is worth, and over a row
 GRAMS_A_MM = 3.0            # plastic that is worth one mm of height
 LONG = 1.6                  # a tray of tokens longer than this, by its width, costs extra
 STARTS = 6                  # random puzzles that are each made better
 NEST = 25.0                 # a tray may grow by this much to stand on another one
 SPACER_LOW = 12.0           # height of a frame nothing stands on
+
+
+def height_cost(plan) -> float:
+    """mm³ of plastic that one mm less height is worth, when the trays are to be small."""
+    return HEIGHT * plan["box"][0] * plan["box"][1]
+
+
+def narrow(w, d) -> float:
+    """How much more a long and narrow tray of many kinds counts: it bends, and is hard to find room for."""
+    return 1.0 + 0.2 * max(0.0, max(w, d) / min(w, d) - LONG)
+
+
+def heights(plan, tray) -> List[float]:
+    """Heights inside the tray worth a try: spread out, the highest there is room for, and those that leave no air over its contents."""
+    top = P.headroom(plan, tray, P.usable(plan)[2] - 0.5)
+    full = [h for h in P.full_heights(tray) if h < top] if plan.get("compact") else []      # else they grow anyway
+    return sorted({*HEIGHTS, *full[::max(1, -(-len(full) // 8))], top})
 
 
 def _shapes(plan, tray, inside, whole=True) -> List[tuple]:
@@ -27,7 +46,8 @@ def _shapes(plan, tray, inside, whole=True) -> List[tuple]:
         from omacad.model.game_insert import design
         return list(design.smallest(plan, tray, inside, whole))
     fixed = any(c["kind"] in ("cards", "stack") for c in tray["cells"])
-    got = (P.smallest(plan, tray, inside, depth, turned, rows) for depth in ((None,) if fixed else DEPTHS)
+    deep = {d for c in tray["cells"] if c["kind"] == "pieces" for _w, d in P.piece_rooms(c, inside)[:12]}
+    got = (P.smallest(plan, tray, inside, depth, turned, rows) for depth in ((None,) if fixed else sorted({*DEPTHS, *deep}))
            for turned, rows in ((False, 1), (True, 1), (False, 2), (True, 2)))
     return [tuple(round(v + 0.04, 1) for v in g) for g in got if g and (not whole or P.fits_bed(plan, *g[:2]))]
 
@@ -35,10 +55,10 @@ def _shapes(plan, tray, inside, whole=True) -> List[tuple]:
 def options(plan, tray) -> List[tuple]:
     """(w, d, h) the tray can be made in, without those another beats in every way."""
     room = P.usable(plan)[2] - 0.5
-    heights = HEIGHTS + (P.headroom(plan, tray, room),)
-    found = {o for inside in heights for o in _shapes(plan, tray, inside)}
+    tried = heights(plan, tray)
+    found = {o for inside in tried for o in _shapes(plan, tray, inside)}
     if not found and P.splits(plan) and P.too_long(plan, tray):     # it cannot be made in one piece
-        found = {o for inside in heights for o in _shapes(plan, tray, inside, whole=False)}
+        found = {o for inside in tried for o in _shapes(plan, tray, inside, whole=False)}
     found = {o for o in found if o[2] <= room}
     return _best(tray, found, room)
 
@@ -127,6 +147,20 @@ def _blocks(plan, tray, options) -> List[tuple]:
                 size = (across * (w + gap) - gap, deep * (d + gap) - gap, high * (h - sink) + sink)
                 if size[2] <= lz - 0.5 and min(size[:2]) <= min(lx, ly) and max(size[:2]) <= max(lx, ly):
                     out.append((*size, across, deep, high))
+    return out
+
+
+def _weights(plan, blocks) -> dict:
+    """{(tray, block): mm³ of plastic} for all copies of each tray."""
+    trays, out = {t["id"]: t for t in plan["trays"]}, {}
+    for tid, some in blocks.items():
+        if trays[tid].get("pile"):
+            continue
+        sink, gap = P.nest(plan, trays[tid], trays[tid]), plan["gap"]
+        for block in some:
+            w, d, h, across, deep, high = block
+            one = (w + gap) / across - gap, (d + gap) / deep - gap, (h - sink) / high + sink
+            out[tid, block] = across * deep * high * weight.plastic(plan, trays[tid], *(v + 1e-6 for v in one))
     return out
 
 
@@ -237,7 +271,7 @@ def _change(state, blocks, rng) -> list:
     return new
 
 
-def _try(plan, blocks, state, inner, piles) -> Optional[tuple]:
+def _try(plan, blocks, state, inner, piles, weights) -> Optional[tuple]:
     """(cost, layers, mm too high) of one puzzle. None: something is wider than the box."""
     width, length, height = inner
     gap, layers = plan["gap"], []
@@ -253,10 +287,10 @@ def _try(plan, blocks, state, inner, piles) -> Optional[tuple]:
             return None
         layers.append(layer)
     over = max(0.0, sum(l.h for l in layers) - height)
-    return _cost(plan, layers, inner, piles) if over < 0.01 else 0.0, layers, over
+    return _cost(plan, layers, inner, piles, weights) if over < 0.01 else 0.0, layers, over
 
 
-def _search(plan, blocks, inner, piles, tries) -> Optional[dict]:
+def _search(plan, blocks, inner, piles, tries, weights) -> Optional[dict]:
     """The best plan found: from several random puzzles, each made better a little at a time. One that is only too high, or has a
     tray that rocks, is a step on the way but never the answer when there is a sound one."""
     rng, tested, answer = random.Random(1), {}, None
@@ -276,7 +310,7 @@ def _search(plan, blocks, inner, piles, tries) -> Optional[dict]:
         best = state = None                                 # (mm too high, what is wrong, cost)
         for step in range(tries // STARTS):
             trial = _start(blocks, rng, piles) if best is None or step < 40 else _change(state, blocks, rng)
-            got = _try(plan, blocks, trial, inner, piles)
+            got = _try(plan, blocks, trial, inner, piles, weights)
             if got is None:
                 continue
             cost, layers, over = got
@@ -294,8 +328,8 @@ def _search(plan, blocks, inner, piles, tries) -> Optional[dict]:
     return answer and answer[1]
 
 
-def _cost(plan, layers, inner, piles) -> float:
-    """Plastic in mm³, and how much of the box is taken from everything else."""
+def _cost(plan, layers, inner, piles, weights) -> float:
+    """Plastic in mm³ (`weights`: of the trays that stay small), and how much of the box is taken from everything else."""
     width, length, height = inner
     wall, floor, gap = plan["wall"], plan["floor"], plan["gap"]
     small = plan.get("compact")
@@ -312,7 +346,7 @@ def _cost(plan, layers, inner, piles) -> float:
         frame = min(tall, max(SPACER_LOW, tall / 3)) if last else tall
         for depth, items, wide in r.rows:
             if small:
-                cost += 0.01 * tall * depth * r.w
+                cost += ROOM * tall * depth * r.w
             else:
                 spare_x = r.w - wide + gap
                 cost += spare(spare_x, depth, frame if spare_x > SPACER_FROM else tall, spare_x)
@@ -324,9 +358,11 @@ def _cost(plan, layers, inner, piles) -> float:
                     continue
                 one_h = bh if small or item.over else tall / high + P.sink()
                 plastic = floor * bw * bd * high + across * deep * high * wall * 2 * (bw / across + bd / deep) * one_h
+                if small:
+                    plastic = weights[item.tid, item.block]
                 if item.tid in shaped:
                     one = bw / across, bd / deep
-                    plastic *= max(1.0, 1.0 + max(one) / min(one) - LONG)
+                    plastic *= narrow(*one) if small else max(1.0, 1.0 + max(one) / min(one) - LONG)
                 cost += plastic
                 if not small:
                     cost += floor * item.size[0] * (depth - item.size[1]) * high
@@ -335,7 +371,7 @@ def _cost(plan, layers, inner, piles) -> float:
             cost += spare(r.w, spare_y, frame if spare_y > SPACER_FROM else tall, spare_y)
         return cost
     total = sum(region(l, l.h + grow_z, i == len(layers) - 1) for i, l in enumerate(layers)) + 800.0 * (len(layers) - 1)
-    return total + 0.02 * width * length * sum(l.h for l in layers) if small else total
+    return total + height_cost(plan) * sum(l.h for l in layers) if small else total
 
 
 def _fill(plan, layers, inner) -> List[dict]:
@@ -503,7 +539,8 @@ def _arrange(plan, tries: int) -> Optional[str]:
         return _too_large(plan, large)
     if not any(not t["spacer"] and not t.get("bag") for t in plan["trays"]):
         return "Add some contents first."
-    trial = _search(plan, blocks, inner, {t["id"] for t in plan["trays"] if t.get("pile")}, tries)
+    weights = _weights(plan, blocks) if plan.get("compact") else {}
+    trial = _search(plan, blocks, inner, {t["id"] for t in plan["trays"] if t.get("pile")}, tries, weights)
     if trial is None:
         return "The trays do not fit in the box together. Fewer lids, thinner sleeves or fewer boards on top would help."
     plan["trays"], plan["places"] = trial["trays"], trial["places"]

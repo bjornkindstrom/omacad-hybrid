@@ -1,7 +1,6 @@
 """Figures and odd pieces as they are drawn: meeples with the sizes that were measured, lying in their compartment.
 
-Only pictures: how much room they get is worked out in `plan` and `design` from their sizes and number."""
-import itertools
+Only pictures: `pieces` says how they lie, and `plan` and `design` give them the room for it."""
 import math
 from functools import lru_cache
 from typing import List, NamedTuple, Tuple
@@ -9,11 +8,11 @@ from typing import List, NamedTuple, Tuple
 import manifold3d as m3d
 import numpy as np
 
+from omacad.model.game_insert import figures
 from omacad.model.game_insert import plan as P
 
 HALF = [(0.17, 0.19), (0.36, 0.12), (0.50, 0.03), (0.50, -0.12), (0.42, -0.16), (0.27, -0.14), (0.31, -0.25), (0.46, -0.44),
         (0.44, -0.50), (0.13, -0.50), (0.09, -0.45), (0.0, -0.32)]      # right side below the head: arm, leg, between the legs
-SPACE = 0.6                 # mm between two of them
 MOST = 150                  # more are not drawn
 
 
@@ -44,26 +43,29 @@ def sizes(cell) -> Tuple[float, float, float]:
     return cell["w"], cell["l"], cell["h"]
 
 
-def lay(cell, wide: float, deep: float, high: float, flat: bool = False) -> List[Lying]:
-    """They lie side by side and in layers around the middle of a room: flat when all can, else as most of them fit.
-    `flat`: rather some of them with the face up, to be known from above, than all of them."""
+def lay(cell, wide: float, deep: float, high: float) -> List[Lying]:
+    """All of them, as low as they can lie in this room and spread out over it. In a room that is too small: as many as fit."""
     size, count = sizes(cell), min(int(cell["count"]), MOST)
-    best = None
-    for axes in sorted(itertools.permutations(range(3)), key=lambda a: size[a[2]]):
-        a, b, c = (size[i] for i in axes)
-        nx, ny, nz = (int((room + SPACE + 1e-6) / (one + SPACE)) for room, one in ((wide, a), (deep, b), (high, c)))
-        fits = min(count, nx * ny * nz)
-        rank = flat and axes[2] == 2, fits, -c
-        if fits and (best is None or rank > best[0]):
-            best = rank, axes, nx, ny
-    if best is None:
-        return []
-    (_, fits, _), axes, nx, ny = best
-    nx = min(nx, fits)
-    ny = min(ny, math.ceil(fits / nx))
-    up = size[axes[2]]
-    return [Lying(wide * ((i % nx + 0.5) / nx - 0.5), deep * (0.5 - (i // nx % ny + 0.5) / ny),
-                  i // (nx * ny) * (up + SPACE / 4) + up / 2, axes) for i in range(fits)]
+    got = figures.fitting(size, count, wide, deep, high)
+    if got is None:
+        fits = lambda some: some and figures.fitting(size, some, wide, deep, high)
+        low, most = 0, count
+        while most - low > 1:
+            middle = (low + most) // 2
+            low, most = (middle, most) if fits(middle) else (low, middle)
+        got = fits(low)
+        if not got:
+            return []
+    out, x0, y0 = [], -wide / 2, deep / 2
+    for block in got.blocks:
+        w, d = figures.extent(block, size)
+        w = w + wide - got.w if got.along == "x" and block is got.blocks[-1] else w if got.along == "x" else wide
+        d = d + deep - got.d if got.along == "y" and block is got.blocks[-1] else d if got.along == "y" else deep
+        up, floor = size[block.axes[2]], block.across * block.deep
+        out += [Lying(x0 + w * (i % block.across + 0.5) / block.across, y0 - d * (i // block.across % block.deep + 0.5) / block.deep,
+                      i // floor * (up + figures.OVER) + up / 2, block.axes) for i in range(block.count)]
+        x0, y0 = (x0 + w + figures.GAP, y0) if got.along == "x" else (x0, y0 - d - figures.GAP)
+    return out
 
 
 @lru_cache(maxsize=256)
@@ -102,4 +104,4 @@ def seen_from_above(cell, piece: Lying) -> List[Tuple[float, float]]:
 
 def room(plan, tray, well: P.Well, h: float) -> Tuple[float, float, float]:
     """What is free for them in a compartment of a tray that is `h` high."""
-    return well.width - 2.0, well.depth - 2.0, P.headroom(plan, tray, h) - 0.5
+    return well.width - P.PIECE_EDGE, well.depth - P.PIECE_EDGE, P.headroom(plan, tray, h) - 0.5

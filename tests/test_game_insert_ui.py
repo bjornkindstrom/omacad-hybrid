@@ -467,3 +467,18 @@ def test_the_players_choose_their_colours(planner):
     for n in (1, 8, 12):
         page.spn_players.setValue(n)
         assert not page.picture.grab().isNull()
+
+
+def test_the_tokens_page_tells_the_air_around_the_piles(planner):
+    page = page_of(planner, guide.TokensPage)
+    page.add("stack")
+    planner.refresh()
+    assert page.lbl_air.isHidden()
+    page.add("loose")
+    planner.refresh()
+    assert not page.lbl_air.isHidden() and " ml" in page.lbl_air.text()
+    planner.replace_plan(json.loads(json.dumps(planner.plan)))
+    page_of(planner, guide.PlayersPage)
+    page.lbl_air.clear()
+    page_of(planner, guide.TokensPage)
+    assert " ml" in page.lbl_air.text()                     # also when one only turns to the page

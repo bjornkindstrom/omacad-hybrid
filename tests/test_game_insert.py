@@ -415,7 +415,7 @@ def test_two_piles_share_a_layer():
     assert not [c.text for c in P.checks(plan) if c.level == "error"]
 
 
-@pytest.mark.parametrize("room, sizes", [((268, 150), [(200, 95, 14)]), ((268, 190), [(130, 120, 14), (125, 120, 12)])])
+@pytest.mark.parametrize("room, sizes", [((268, 150), [(200, 95, 14)]), ((268, 170), [(130, 120, 14), (125, 120, 12)])])
 def test_card_trays_stand_on_low_boards_beside_tall_things(room, sizes):
     plan = P.default_plan()
     plan.update(box=[*map(float, room), 46.0], top=0.0, players=1, lids="press")

@@ -204,14 +204,10 @@ class _Sizes:
         """([(least width, least depth)], least area) of a heap's or some figures' compartment."""
         cell = self.cell(node)
         wide = P.FINGERS
-        area = P.heap_volume(cell) / max(1.0, self.inside - P.HEAD)
+        area = P.least_area(cell, self.inside)
         if cell["kind"] == "loose":
             return [(wide, wide)], area
-        b, c, a = P.content_size(cell)
-        if a + P.HEAD > self.inside:
-            return [], area
-        b, c = max(wide, b + 2.0), max(wide, c + 2.0)
-        return ([(b, c)] if cell.get("turn") is False else [(c, b)] if cell.get("turn") else [(b, c), (c, b)]), area
+        return P.piece_rooms(cell, self.inside), area
 
     def is_poured(self, node) -> bool:
         if "cell" in node:

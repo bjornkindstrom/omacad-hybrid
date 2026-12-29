@@ -14,7 +14,7 @@ STEP = 1.0                  # mm between the depths that are tried
 DEEPEST = 170.0
 TOGETHER = 9                # so many kinds are shared out at a time; the work doubles with each
 GROUP = 4                   # most kinds in one column
-KEEP = 10                   # trees to measure exactly
+KEEP, EACH = 24, 3          # trees to measure exactly: so many in all, and at each height
 NEVER = 1e6
 
 
@@ -106,17 +106,23 @@ def trees(plan, tray, heights, room) -> List[Tuple[dict, float, float]]:
         parts.append((len(some), columns, taken))
     w, d = width - plan["wall"] + edge, steps[first:][None] + edge
     tall = np.array([P.height_for(plan, tray, h) for h in heights])[:, None]
-    score = np.where((np.maximum(w, d) <= max(room)) & (np.minimum(w, d) <= min(room)), cost_of(w, d, tall), np.inf)
-    out, seen = [], set()
-    for at in np.argsort(score, axis=None)[:400]:
+    cost = cost_of(w, d, tall)
+    if plan.get("compact"):                                 # about the plastic: floor and lid, and walls
+        cost = 1.85 * w * d + plan["wall"] * (2 * (w + d) + d) * tall
+    score = np.where((np.maximum(w, d) <= max(room)) & (np.minimum(w, d) <= min(room)), cost, np.inf)
+    out, seen, at_height = [], set(), {}
+    for at in np.argsort(score, axis=None)[:4000]:
         at = np.unravel_index(at, shape)
-        if not np.isfinite(score[at]) or len(out) >= KEEP:
+        if not np.isfinite(score[at]) or len(out) >= (KEEP if plan.get("compact") else 10):
             break
+        if plan.get("compact") and at_height.get(at[0], 0) >= EACH:
+            continue
         chosen = [c for part in parts for c in _read(*part, at)]
         chosen.sort(key=lambda c: (-len(c[1]), c[0]))
         tree = _tree(ids, chosen)
         if str(tree) not in seen:
             seen.add(str(tree))
+            at_height[at[0]] = at_height.get(at[0], 0) + 1
             out.append((tree, float(steps[first + at[1]]), heights[at[0]]))
     return out
 

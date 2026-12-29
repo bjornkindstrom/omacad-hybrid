@@ -226,9 +226,11 @@ def test_a_large_kind_shares_its_depth_with_small_ones():
     tokens.lay_out(plan)
     tray = plan["trays"][0]
     small = {c["id"] for c in tray["cells"] if c["w"] < 60}
-    pairs = [{q.get("cell") for q in p["parts"]} for p in tray["layout"]["parts"] if p.get("dir") == "y"]
-    assert small in pairs                                       # 26 behind 32 beside the 60 ones
-    assert design.start_size(plan, tray)[1] < 70
+    cells = lambda node: {node["cell"]} if "cell" in node else set().union(*map(cells, node["parts"]))
+    columns = [cells(p) for p in tray["layout"]["parts"] if p.get("dir") == "y"]
+    assert any(small <= some for some in columns)               # 26 and 32 in one column, back to back or behind a 60
+    a = next(a for a in arranged(plan) if a.tray["cells"])
+    assert solids.grams(solids.build(plan, [a])) < 65           # 81 g when they were chosen by their size
 
 
 def test_exact_sizes_are_those_that_were_searched_for():
@@ -285,3 +287,36 @@ def test_a_text_for_each_pile_is_typed_on_the_page(planner):
     planner.go(planner.pages.index(page))
     planner.refresh()
     assert all(w.isHidden() for w in page.marks.each) and cell["marks"] == ["", "5 gold"]      # there again with more piles
+
+
+def heaps_and_piles(compact=True):
+    plan = {**P.default_plan(), "box": [300.0, 300.0, 70.0], "top": 0.0, "tokens": "one", "compact": compact}
+    P.new_tray(plan, "Tokens", [P.new_cell("loose", name="Cubes", dl=0.6), P.new_cell("loose", name="Gems", dl=0.3),
+                                P.new_cell("stack", name="Gold", shape="round", w=25.0, count=30),
+                                P.new_cell("stack", name="Hex", shape="hex", w=35.0, count=8)])
+    tokens.lay_out(plan)
+    assert pack.arrange(plan, 300) is None
+    return plan, next(a for a in P.settle(plan) if a.tray["cells"])
+
+
+def test_the_air_around_piles_is_told_for_a_tray_they_share_with_a_heap():
+    plan, a = heaps_and_piles()
+    w, d, h = (a.place[k] for k in "wdh")
+    found = dict(tokens.air(plan, a.tray, w, d, h))
+    assert set(found) == {"Gold", "Hex"}
+    inside = P.headroom(plan, a.tray, h)
+    gold = [x for x in P.wells(plan, a.tray, w, d, h) if a.tray["cells"][x.cell]["name"] == "Gold"]
+    assert found["Gold"] == pytest.approx(sum(x.width * x.depth * inside - x.w * x.d * x.h for x in gold) / 1000)
+    said = tokens.air_told(plan, [a], a.tray)
+    assert f"Gold {found['Gold']:.0f} ml" in said and f"In all {sum(found.values()):.0f} ml" in said
+    only_piles = {**a.tray, "cells": [c for c in a.tray["cells"] if c["kind"] == "stack"]}
+    assert tokens.air(plan, {**{k: v for k, v in only_piles.items() if k not in ("layout", "made")}}, 200, 100, 40) == []
+
+
+def test_small_trays_are_chosen_by_their_plastic():
+    from omacad.model.game_insert import weight
+    plan, a = heaps_and_piles()
+    size = tuple(a.place[k] for k in "wdh")
+    real = sum(p.solid.volume() for p in solids.build(plan) if p.place == a.index)
+    assert weight.plastic(plan, a.tray, *size) == pytest.approx(real, rel=0.2)
+    assert real * solids.DENSITY < 55                       # 0.9.9.80.341 made this one of about 90 g

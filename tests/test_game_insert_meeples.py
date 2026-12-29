@@ -3,7 +3,7 @@ import manifold3d as m3d
 import numpy as np
 import pytest
 
-from omacad.model.game_insert import meeples, pack, solids
+from omacad.model.game_insert import figures, meeples, pack, solids
 from omacad.model.game_insert import plan as P
 
 
@@ -55,14 +55,14 @@ def test_they_lie_in_their_tray_without_touching_it(cells, lids):
     parts = [p for p in solids.build(plan) if p.place == 0]
     drawn = [s for s, _color, place in contents(plan, P.settle(plan)) if place == 0]
     seen, many = sum(len(s.decompose()) for s in drawn), sum(c["count"] for c in cells)
-    assert seen == many or many == 40 and seen >= 20        # a heap of many lies closer than rows do: not all are drawn
+    assert seen == many
     for part in parts:                                      # the lid too
         assert all((solids.in_box(part) ^ s).volume() < 0.01 for s in drawn), part.name
 
 
 def test_seen_from_above_the_face_is_up():
     cell = piece()
-    flat = meeples.lay(cell, 40, 40, 25, flat=True)
+    flat = meeples.lay(cell, 40, 40, 25)
     assert flat and all(p.axes[2] == 2 for p in flat)
     shape = np.array(meeples.seen_from_above(cell, flat[0]))
     assert sorted(shape.max(axis=0) - shape.min(axis=0)) == pytest.approx([16, 18])
@@ -96,3 +96,31 @@ def test_pieces_are_shared_out_or_the_players_own(players):
     for a in placed:
         seen = {color for _s, color, place in contents(plan, placed) if place == a.index}
         assert a.tray["spacer"] or seen == ({rgb[a.place["copy"]]} if a.tray["per_player"] else set(rgb))
+
+
+@pytest.mark.parametrize("size", ((16.0, 10.0, 16.0), (15.0, 15.0, 30.0), (12.0, 22.0, 40.0), (8.0, 8.0, 8.0)))
+@pytest.mark.parametrize("count", (1, 3, 5, 7, 12, 13, 40))
+@pytest.mark.parametrize("compact", (True, False))
+def test_all_figures_that_are_counted_fit_and_are_drawn(size, count, compact):
+    plan = {**P.default_plan(), "top": 0.0, "compact": compact}
+    w, h, l = size
+    cell = piece(count=count, w=w, h=h, l=l)
+    P.new_tray(plan, "Pieces", [cell])
+    assert pack.arrange(plan, 60) is None
+    a = P.settle(plan)[0]
+    well = P.wells(plan, a.tray, a.place["w"], a.place["d"], a.place["h"])[0]
+    room = meeples.room(plan, a.tray, well, a.place["h"])
+    lying = meeples.lay(cell, *room)
+    assert len(lying) == count
+    boxes = [([v - meeples.sizes(cell)[i] / 2 for v, i in zip(at, axes)], [v + meeples.sizes(cell)[i] / 2 for v, i in zip(at, axes)])
+             for at, axes in ((p[:3], p.axes) for p in lying)]
+    for n, (lo, hi) in enumerate(boxes):
+        assert all(-r / 2 - 1e-3 <= x and y <= r / 2 + 1e-3 for x, y, r in zip(lo, hi, room[:2])) and hi[2] <= room[2] + 1e-3
+        assert all(any(hi[k] <= other[0][k] + 1e-3 or other[1][k] <= lo[k] + 1e-3 for k in range(3)) for other in boxes[:n])
+
+
+def test_a_figure_is_turned_when_that_takes_less_room():
+    size = (16.0, 30.0, 10.0)
+    assert not any(o.w <= 47 and o.d <= 50 for turn in (True, False) for o in figures.layouts(size, 4, 10.5, turn))
+    lying = meeples.lay(piece(count=4, w=16.0, h=10.0, l=30.0), 47, 50, 10.5)
+    assert len(lying) == 4 and len({p.axes for p in lying}) == 2        # some lie across, or only three would fit

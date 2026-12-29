@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from typing import Dict, List, Optional, Tuple
 
 from omacad.model import build_plate
+from omacad.model.game_insert import figures
 
 FIT = 0.25                  # play on each side between a foot and the rim it stands in
 FOOT = 1.0                  # straight part of a tray's foot
@@ -22,6 +23,8 @@ CARD_PLAY = 1.0             # a card's well is this much larger than the card
 OWN_PLAY = 1.4              # ... and the hole for a token with an outline of its own
 HEAD = 1.0                  # air above a pile
 FIN_FROM = 2.0              # more play than this beside a pile is taken up by fins
+PIECE_EDGE = 2.0            # free around all figures in a compartment, both sides together
+LAID = 12                   # so many figures are laid in place; more are poured
 FINGERS = 28.0              # narrowest well one can take loose things out of
 WIDE = 12.0                 # with more play than this beside it a pile stays on the floor: the shelves would be large
 LIFT_FROM = 4.0             # a pile lower than its tray by more than this lies on corner shelves, up where it is reached
@@ -272,6 +275,34 @@ def heap_volume(cell) -> float:
     return (a * b * c if min(a, b, c) > 0 else cell["dl"] * 1e5) * AIR
 
 
+def piece_rooms(cell, inside: float) -> List[Tuple[float, float]]:
+    """[(width, depth)] of the smallest rooms that hold all figures, from narrow to wide. Empty: too low."""
+    turn = cell.get("turn")
+    found = figures.layouts((cell["w"], cell["l"], cell["h"]), max(1, int(cell["count"])), round(inside - HEAD, 3),
+                           None if turn is None else bool(turn))
+    return [(max(FINGERS, o.w + PIECE_EDGE), max(FINGERS, o.d + PIECE_EDGE)) for o in found]
+
+
+def least_area(cell, inside: float) -> float:
+    """Floor a heap needs. A few figures are laid in place; many are poured in, and lie less close."""
+    if cell["kind"] == "pieces" and cell["count"] <= LAID:
+        return 0.0
+    return heap_volume(cell) / max(1.0, inside - HEAD)
+
+
+def full_heights(tray) -> List[float]:
+    """Heights inside a tray where one of its piles, or a layer of figures, ends just under the top: no air above it."""
+    out = set()
+    for cell in tray["cells"]:
+        if cell["kind"] in ("cards", "stack") and not cell.get("standing"):
+            t, count = content_size(cell)[2], max(1, int(cell["count"]))
+            piles = [int(cell["piles"])] if cell["piles"] else range(1, 7)
+            out |= {math.ceil(math.ceil(count / n) * t + HEAD) for n in piles}
+        elif cell["kind"] == "pieces":
+            out |= {math.ceil(n * (one + figures.OVER) + HEAD) for one in (cell["w"], cell["h"], cell["l"]) for n in (1, 2, 3)}
+    return sorted(float(h) for h in out if h >= 8)
+
+
 def _piles(cell, inside: float, turned: bool, rows: int, depth: Optional[float],
            wall: float) -> Optional[List[Tuple[float, float, float, bool, int]]]:
     """(width, depth, height, notch, rows) of each well. Piles go two deep when `rows` says so or the depth allows it."""
@@ -310,7 +341,10 @@ def _needs(plan, tray, inside: float, depth: Optional[float], turned: bool, rows
     need = max([w.d for w in out], default=0.0)
     for cell in tray["cells"]:
         if cell["kind"] == "pieces":
-            need = max(need, content_size(cell)[0] + 2.0)
+            rooms = piece_rooms(cell, inside)
+            if not rooms:
+                return None
+            need = max(need, min(d for _w, d in rooms))
     if depth is None:
         depth = max(need, 30.0)
     if need > depth + 1e-6:
@@ -319,11 +353,8 @@ def _needs(plan, tray, inside: float, depth: Optional[float], turned: bool, rows
         if cell["kind"] in ("loose", "pieces"):
             wide = FINGERS
             if cell["kind"] == "pieces":
-                b, c, a = content_size(cell)
-                if a + HEAD > inside:
-                    return None
-                wide = max(wide, b + 2.0 if depth >= c + 2.0 else c + 2.0)
-            area = heap_volume(cell) / max(1.0, inside - HEAD)
+                wide = min(w for w, d in piece_rooms(cell, inside) if d <= depth + 1e-6)
+            area = least_area(cell, inside)
             out.append(Well(i, max(wide, area / depth), depth, inside, False))
     out.sort(key=lambda w: w.cell)
     return out, depth
