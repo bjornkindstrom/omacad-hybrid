@@ -104,6 +104,10 @@ Kör aldrig tester på den riktiga skärmen (Björns regel, `~/.claude/CLAUDE.md
 
 # Dagbok (senaste först)
 
+## Game Insert: pjäser ser ut som meeples — 2026-12-29 (0.9.9.80.340, Björn)
+- `model/game_insert/meeples.py`: konturen (1 × 1) sträcks till bredd × höjd och får djupet som tjocklek. Bara bilder; lådornas mått räknas som förut i `plan`/`design`. `lay` lägger pjäserna i facket, helst liggande, annars åt det håll där flest får plats. En stor hög ryms inte alltid i raka rader, och då ritas färre (27 av 40 i testet). Ritytan använder `flat=True` och kan visa färre, för en stående meeple är bara en rektangel uppifrån.
+- Allt av slaget `pieces` ritas så, även tärningar och broar.
+
 ## Game Insert: sorter rygg mot rygg, text per hög, mindre text — 2026-12-29 (0.9.9.80.339, Björn)
 - **Rygg mot rygg**: `model/game_insert/nest.py`. Lådan är en rad av kolumner: en sort, eller upp till fyra med några framför och andra bakom. Varje sorts minsta bredd räknas en gång för alla höjder och djup (numpy), och den smalaste uppsättningen kolumner hittas exakt över delmängder (nio sorter i taget). Allt rör fram- eller baksidan och går därför att nå. `tray["deep"]` är djupet där kolumnerna är fulla. De gamla raderna provas också, och billigast vinner (`cost_of`). `tokens._arranged` minns svaret; namn och texter ingår inte i nyckeln.
 - **Packaren** valde förut gärna en lång och låg låda. `pack.LONG`: en låda med flera sorters tokens som är längre än 1,6 × bredden kostar extra. Uppmätt: sex runda sorter 215 × 70 → 160 × 71 mm (108 → 94 g), åtta blandade 241 × 76 → 172 × 75 (90 → 77 g).

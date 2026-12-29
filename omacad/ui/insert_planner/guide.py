@@ -1009,7 +1009,7 @@ class TokensPage(ContentsPage):
 
 class PiecesPage(ContentsPage):
     title = "Figures and odd pieces"
-    intro = "Figures, markers, bridges, dice: measure the largest of each kind at its widest, and count them."
+    intro = "Meeples, figures, markers, dice: measure the largest of each kind at its widest, and count them."
     needs, picture_name = "ruler", "pieces"
     kinds, add_labels = ("pieces",), {"pieces": "＋ Pieces"}
 

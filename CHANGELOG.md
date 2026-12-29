@@ -1,4 +1,9 @@
-# Hybrid-experiment — 0.9.9.80.339
+# Hybrid-experiment — 0.9.9.80.340
+
+## 0.9.9.80.340 - 2026-12-29
+
+### Changed
+- **Game Insert: figures and odd pieces look like meeples** with the sizes typed for them: a pair in the measuring picture, and as many as lie in rows in their compartment in 3D and on the board (before: one block).
 
 ## 0.9.9.80.339 - 2026-12-29
 

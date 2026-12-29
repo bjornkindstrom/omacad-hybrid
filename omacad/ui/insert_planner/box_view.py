@@ -6,7 +6,7 @@ from PySide6.QtCore import QPointF, Qt
 
 from omacad.model.document import Document
 from omacad.model.game_insert import plan as P
-from omacad.model.game_insert import boards, solids, tokens
+from omacad.model.game_insert import boards, meeples, solids, tokens
 from omacad.ui.viewport import Viewport3D
 from omacad.ui.viewport.build_plate_mixin import printer_bed
 
@@ -27,7 +27,8 @@ def token_pile(shape: tokens.Form, w: float, d: float, t: float, count: int) -> 
 
 
 def contents(plan, placed) -> list:
-    """[(solid, colour, place index)]: cards and heaps as blocks lying in their wells, tokens as piles of their own shape."""
+    """[(solid, colour, place index)]: cards and heaps as blocks lying in their wells, tokens as piles of their own shape,
+    figures as meeples."""
     out = []
     for a in placed:
         if a.tray["spacer"]:
@@ -59,6 +60,10 @@ def contents(plan, placed) -> list:
                         continue
                     left[well.cell] -= many
                     block = token_pile(tokens.form_of(cell), round(size[0], 3), round(size[1], 3), cell["t"], many)
+                elif kind == "pieces":
+                    block = meeples.solid(cell, *meeples.room(plan, a.tray, well, h))
+                    if block.is_empty():
+                        continue
                 else:
                     block = m3d.Manifold.cube(list(size)).translate([-size[0] / 2, -size[1] / 2, 0])
                 block = block.translate([(x0 + x1) / 2, (y0 + y1) / 2, P.base(plan, a.tray) + P.lift(plan, a.tray, h, well) + 0.02])

@@ -6,7 +6,7 @@ from PySide6.QtCore import QPointF, QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QFontMetricsF, QPainter, QPen, QPolygonF
 from PySide6.QtWidgets import QWidget
 
-from omacad.model.game_insert import design, marks, solids, tokens
+from omacad.model.game_insert import design, marks, meeples, solids, tokens
 from omacad.model.game_insert import plan as P
 from omacad.ui import theme
 
@@ -385,6 +385,12 @@ class DesignBoard(QWidget):
                     p.drawPolygon(QPolygonF([box.center() + QPointF(x, -y) for x, y in tokens.outline(form, box.width(), box.height())]))
                 else:
                     p.drawRoundedRect(box, 3, 3)
+            elif cell["kind"] == "pieces":
+                p.setPen(QPen(QColor(150, 92, 74), 1))
+                p.setBrush(QColor(226, 160, 136))
+                for one in meeples.lay(cell, *meeples.room(self.plan, s.tray, well, s.size[2]), flat=True):
+                    at = self.to_px(s, *((x0 + x1) / 2 + one.x, (y0 + y1) / 2 + one.y) * 2).center()
+                    p.drawPolygon(QPolygonF([at + QPointF(x, -y) * self.scale for x, y in meeples.seen_from_above(cell, one)]))
             if side is None:
                 continue
             q = self.to_px(s, x0, y0, x1, y1)

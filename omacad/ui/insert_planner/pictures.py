@@ -5,6 +5,7 @@ from PySide6.QtCore import QPointF, QRectF, QSize, Qt
 from PySide6.QtGui import QColor, QFont, QPainter, QPainterPath, QPen, QPolygonF
 from PySide6.QtWidgets import QWidget
 
+from omacad.model.game_insert import meeples
 from omacad.ui import theme
 from omacad.ui.insert_planner import token_pictures
 
@@ -44,6 +45,18 @@ class Pen:
         self.poly([q(x, y + d, z), q(x + w, y + d, z), q(x + w, y + d, z + h), q(x, y + d, z + h)], shade(color, 0.86))
         self.poly([q(x + w, y, z), q(x + w, y + d, z), q(x + w, y + d, z + h), q(x + w, y, z + h)], shade(color, 0.72))
         self.poly([q(x, y, z + h), q(x + w, y, z + h), q(x + w, y + d, z + h), q(x, y + d, z + h)], color)
+
+    def meeple(self, x, y, z, w, d, h, color, **at):
+        """One that stands in the room of `block`, with its face to the lower left."""
+        ring = [(x + (u + 0.5) * w, z + (v + 0.5) * h) for u, v in meeples.outline()]
+        q = lambda p, b: self.iso(p[0], b, p[1], **at)
+        edges = [(a, b) for a, b in zip(ring, ring[1:] + ring[:1])]
+        for a, b in sorted(edges, key=lambda e: e[0][0] + e[0][1] + e[1][0] + e[1][1]):      # the far ones first
+            right, up = b[1] - a[1], a[0] - b[0]                                        # which way this side faces
+            if 0.42 * right + 0.9 * up > 0:
+                side = shade(color, 0.66 + 0.4 * max(0.0, up) / math.hypot(right, up))
+                self.poly([q(a, y), q(b, y), q(b, y + d), q(a, y + d)], side, side)
+        self.poly([q(a, y + d) for a in ring], color)
 
     def open_box(self, w, d, h, color, **at):
         """The bottom half of a box: far walls and floor whole, near walls see-through."""
@@ -173,7 +186,7 @@ def draw_players(d: Pen):
         d.open_box(74, 48, 16, c, **at)
         d.block(5, 6, 0, 34, 36, 9, d.card, **at)
         for k in (0, 1):
-            d.block(50 + k * 11, 14 + k * 10, 0, 7, 7, 20, c, **at)
+            d.meeple(44 + k * 12, 14 + k * 16, 0, 16, 7, 20, c, **at)
         d.near_walls(74, 48, 16, c, **at)
 
 
@@ -231,26 +244,20 @@ def draw_loose(d: Pen):
 
 
 def draw_pieces(d: Pen):
-    at = dict(at=(190, 122), k=1.0)
+    w, h, l = (float(d.values.get(k) or 0) or usual for k, usual in (("w", 16), ("h", 10), ("l", 16)))
+    least = 0.14 * max(w, h, l)                             # still to be seen, however thin
+    w, h, l = (max(v, least) for v in (w, h, l))
+    k = min(150 / (1.9 * w + h) / 0.87, 150 / ((w + h) * 0.42 + l))
+    w, h, l = w * k, h * k, l * k
+    at = dict(at=(212 - (w - h) * 0.43, 178 - (w + h) * 0.42))
     q = lambda *a: d.iso(*a, **at)
-    p = d.p
-    base, top = q(27, 27, 0), q(27, 27, 100)
-    p.setPen(QPen(shade(d.red, 0.6), 1.3))
-    p.setBrush(d.red)
-    p.drawEllipse(base, 40, 20)
-    body = QPainterPath(base + QPointF(-26, -6))
-    body.cubicTo(base + QPointF(-14, -50), top + QPointF(-14, 40), top + QPointF(-10, 26))
-    body.lineTo(top + QPointF(10, 26))
-    body.cubicTo(top + QPointF(14, 40), base + QPointF(14, -50), base + QPointF(26, -6))
-    body.closeSubpath()
-    p.drawPath(body)
-    p.drawEllipse(top + QPointF(0, 16), 18, 18)
-    d.near_walls(54, 54, 100, d.blue, **at)
-    d.size(q(0, 62, 0), q(54, 62, 0), "w", "Width", (-24, 10))
-    d.size(q(62, 54, 0), q(62, 0, 0), "h", "Depth", (28, 10))
-    d.size(q(54, 0, 0) + QPointF(16, 0), q(54, 0, 100) + QPointF(16, 0), "l", "Height", (42, 0))
-    d.tag(QPointF(68, 24), "The largest one,")
-    d.tag(QPointF(68, 48), "at its widest")
+    d.meeple(-w * 0.95, -h * 0.1, 0, w, h, l, d.blue, **at)
+    d.meeple(0, 0, 0, w, h, l, d.red, **at)
+    d.size(q(0, h + 8, 0), q(w, h + 8, 0), "w", "Width", (-30, 12))
+    d.size(q(w + 8, h, 0), q(w + 8, 0, 0), "h", "Depth", (36, 10))
+    d.size(q(w, 0, 0) + QPointF(18, -4), q(w, 0, l) + QPointF(18, -4), "l", "Height", (46, 0))
+    d.tag(QPointF(68, 20), "The largest one,")
+    d.tag(QPointF(68, 44), "at its widest")
 
 
 # ---- tools ----------------------------------------------------------------------------------------------------------
