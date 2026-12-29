@@ -104,6 +104,9 @@ Kör aldrig tester på den riktiga skärmen (Björns regel, `~/.claude/CLAUDE.md
 
 # Dagbok (senaste först)
 
+## Tokenformen: lupp, zoom och beskärning — 2026-12-29 (0.9.9.80.338, Björn)
+- `outline_dialog.Canvas`: `zoom`/`moved` ligger ovanpå inpassningen i `_view`, så punkterna är alltid i fotots pixlar. Luppen ritar samma `_paint` med större skala. `crop` flyttar med punkterna. Konturen spåras om bara när den inte är ändrad för hand (`_found`), och allt är ett ångrasteg.
+
 ## Game Insert: namn i botten, egen tokenform från foto, skrivarens platta — 2026-12-29 (0.9.9.80.337, Björn)
 - **Namn i botten**: `model/game_insert/marks.py`. `plan["marks"]` = alla fack, `cell["mark"]` = egen text (`-` = ingen). 0,4 mm djupt; golvet blir minst 1,0 mm (`P.slab`), och golvhålet lämnar ett band under texten. Versaler under 4 mm utelämnas. Får inget av sortens fack plats med namnet blir det en not.
 - **Skrivaren**: `plan["bed"]` och `plan["split"]` sätts av `InsertPlanner.use_printer` ur inställningarna (`print_check["bed"]`, `split_to_printer`). Packaren håller lådor inom plattan (`P.fits_bed`, 6 mm marginal). Bara innehåll som självt är för långt (`P.too_long`), eller en storlek vald för hand, ger en delad låda. `pieces.py` delar lådan och locket med laxstjärt, helst där golvet är helt. `on_plates` klarar plattor som inte är kvadratiska.

@@ -170,3 +170,75 @@ def test_the_page_takes_the_outline(tmp_path, monkeypatch):
     assert [c for c in planner.found if c.level == "error"] == [] and planner.parts
     planner.timer.stop()
     planner.deleteLater()
+
+
+def with_photo(points=HEART):
+    rgb = np.ascontiguousarray(photo(points, 17))
+    dlg = OutlineDialog(None, 30.0)
+    dlg.show()
+    dlg.take(QImage(rgb.data, rgb.shape[1], rgb.shape[0], rgb.shape[1] * 3, QImage.Format.Format_RGB888).copy())
+    return dlg
+
+
+def test_zoom_stays_at_the_mouse_and_points_land_there():
+    dlg = with_photo()
+    canvas = dlg.canvas
+    pos = QPointF(canvas.width() * 0.6, canvas.height() * 0.45)
+    there = canvas.from_px(pos)
+    canvas.zoom_at(pos, 4.0)
+    assert canvas.zoom == 4.0 and (canvas.from_px(pos) - there).manhattanLength() < 1e-6
+    dlg.draw()
+    QTest.mouseClick(canvas, Qt.MouseButton.LeftButton, pos=pos.toPoint())
+    assert (canvas.points[0] - canvas.from_px(QPointF(pos.toPoint()))).manhattanLength() < 1e-6
+    assert (canvas.points[0] - there).manhattanLength() < 1.0
+    canvas.zoom_at(pos, 0.01)
+    assert canvas.zoom == 1.0 and canvas.moved == QPointF()
+    dlg.deleteLater()
+
+
+def test_the_loupe_is_beside_the_mouse_and_inside_the_view():
+    dlg = with_photo()
+    canvas = dlg.canvas
+    assert not canvas.shows_loupe()
+    dlg.draw()
+    for x, y in ((3, 3), (canvas.width() - 3, 3), (3, canvas.height() - 3), (canvas.width() - 3, canvas.height() - 3)):
+        QTest.mouseMove(canvas, QPointF(x, y).toPoint())
+        canvas._mouse, canvas._over = QPointF(x, y), True
+        m = canvas.loupe_middle()
+        assert canvas.shows_loupe() and 62 <= m.x() <= canvas.width() - 62 and 62 <= m.y() <= canvas.height() - 62
+        assert (m - canvas._mouse).manhattanLength() > 62 * 1.5
+    assert not dlg.grab().isNull()
+    assert dlg.lbl.height() >= dlg.lbl.heightForWidth(dlg.lbl.width())      # the help is not cut off
+    dlg.deleteLater()
+
+
+def drag(canvas, a, b):
+    a, b = canvas.to_px(QPointF(*a)).toPoint(), canvas.to_px(QPointF(*b)).toPoint()
+    QTest.mousePress(canvas, Qt.MouseButton.LeftButton, pos=a)
+    QTest.mouseMove(canvas, b)
+    QTest.mouseRelease(canvas, Qt.MouseButton.LeftButton, pos=b)
+
+
+def test_the_photo_is_cropped_and_that_is_one_step():
+    dlg = with_photo()
+    canvas = dlg.canvas
+    before, steps, outline = list(canvas.points), len(canvas.past), dlg.outline()
+    dlg.btn_crop.click()
+    assert canvas.cropping
+    QTest.keyClick(dlg, Qt.Key.Key_Escape)
+    assert not canvas.cropping and dlg.isVisible() and canvas.image.width() == 400
+    dlg.btn_crop.click()
+    drag(canvas, (90, 40), (92, 42))                            # a slip: still waiting for a frame
+    assert canvas.cropping and canvas.image.width() == 400
+    drag(canvas, (90, 40), (310, 260))
+    assert not canvas.cropping and canvas.image.width() == pytest.approx(220, abs=3)
+    assert alike(dlg.outline(), outline) > 0.95 and len(canvas.past) == steps + 1
+    canvas.undo()
+    assert canvas.image.width() == 400 and canvas.points == before
+    canvas.points[0] += QPointF(4, 0)                           # moved by hand: kept
+    mine = [QPointF(q) for q in canvas.points]
+    dlg.btn_crop.click()
+    drag(canvas, (90, 40), (310, 260))
+    shift = {(round(a.x() - b.x()), round(a.y() - b.y())) for a, b in zip(mine, canvas.points)}
+    assert len(mine) == len(canvas.points) and len(shift) == 1
+    dlg.deleteLater()

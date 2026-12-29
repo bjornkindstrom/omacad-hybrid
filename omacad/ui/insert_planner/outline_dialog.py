@@ -3,8 +3,8 @@ import copy
 from typing import List, Optional
 
 import numpy as np
-from PySide6.QtCore import QBuffer, QByteArray, QIODevice, QPointF, QRectF, QSize, Qt, Signal
-from PySide6.QtGui import QColor, QFontMetricsF, QImage, QImageReader, QKeySequence, QPainter, QPen, QPolygonF, QShortcut
+from PySide6.QtCore import QBuffer, QByteArray, QIODevice, QPointF, QRect, QRectF, QSize, Qt, Signal
+from PySide6.QtGui import QColor, QFontMetricsF, QImage, QImageReader, QKeySequence, QPainter, QPainterPath, QPen, QPolygonF, QShortcut
 from PySide6.QtWidgets import (QApplication, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QHBoxLayout, QLabel, QPushButton,
                                QSlider, QVBoxLayout, QWidget)
 
@@ -15,6 +15,9 @@ from omacad.ui.expr_spin import ExprDoubleSpinBox
 SHOWN, TRACED = 1000, 360           # largest side of the photo on screen, and where the outline is looked for
 BLANK = 400.0                       # the empty paper to draw on
 NEAR = 9.0                          # pixels from a point or a line that take hold of it
+LOUPE, LARGER = 62.0, 3.0          # radius of the loupe beside the mouse, and how much it enlarges
+SMALLEST = 20                       # pixels, a smaller frame is a slip of the hand
+CLOSEST = 12.0                      # how far one can zoom in
 KINDS = ("*.png", "*.jpg", "*.jpeg", "*.webp", "*.bmp")
 
 
@@ -59,6 +62,7 @@ class Canvas(QWidget):
     """The photo with the outline on it. Points are in the photo's pixels, or on a blank paper of 400 x 400."""
     changed = Signal()
     dropped = Signal(object)
+    cropped = Signal()
 
     def __init__(self):
         super().__init__()
@@ -66,8 +70,12 @@ class Canvas(QWidget):
         self.points: List[QPointF] = []
         self.drawing = False                    # clicks add points until the first one is clicked again
         self.past: list = []
+        self.cropping = False                   # the next drag is a frame around what to keep
+        self.zoom, self.moved = 1.0, QPointF()  # 1 shows all of it; how far it is moved from the middle
         self._held = -1
-        self._mouse = QPointF()
+        self._mouse, self._over = QPointF(), False
+        self._from: Optional[QPointF] = None    # where the middle button took hold
+        self._corner: Optional[QPointF] = None  # first corner of the frame, in the photo's pixels
         self.setMinimumSize(420, 380)
         self.setMouseTracking(True)
         self.setAcceptDrops(True)
@@ -79,8 +87,8 @@ class Canvas(QWidget):
 
     def _view(self):
         room = self.room()
-        k = min((self.width() - 16) / room.width(), (self.height() - 16) / room.height())
-        return k, QPointF((self.width() - room.width() * k) / 2, (self.height() - room.height() * k) / 2)
+        k = min((self.width() - 16) / room.width(), (self.height() - 16) / room.height()) * self.zoom
+        return k, QPointF((self.width() - room.width() * k) / 2, (self.height() - room.height() * k) / 2) + self.moved
 
     def to_px(self, q: QPointF) -> QPointF:
         k, at = self._view()
@@ -91,6 +99,29 @@ class Canvas(QWidget):
         q, room = (q - at) / k, self.room()
         return QPointF(min(max(q.x(), 0.0), room.right()), min(max(q.y(), 0.0), room.bottom()))
 
+    def show_all(self):
+        self.zoom, self.moved = 1.0, QPointF()
+        self.update()
+
+    def zoom_at(self, pos: QPointF, by: float):
+        """What is under the mouse stays there."""
+        k, at = self._view()
+        there = (pos - at) / k
+        self.zoom = min(CLOSEST, max(1.0, self.zoom * by))
+        if self.zoom == 1.0:
+            self.moved = QPointF()
+        else:
+            k, at = self._view()
+            self.moved += pos - (there * k + at)
+            self._keep_in_sight()
+        self.update()
+
+    def _keep_in_sight(self):
+        """The photo cannot be moved out of the view."""
+        k, _ = self._view()
+        most = [max(0.0, (size * k - view) / 2 + 8) for size, view in ((self.room().width(), self.width()), (self.room().height(), self.height()))]
+        self.moved = QPointF(min(most[0], max(-most[0], self.moved.x())), min(most[1], max(-most[1], self.moved.y())))
+
     # ---- changes ----------------------------------------------------------------------------------------------------
     def remember(self):
         self.past.append((self.image, [QPointF(q) for q in self.points], self.drawing))
@@ -98,16 +129,33 @@ class Canvas(QWidget):
 
     def undo(self):
         if self.past:
+            image = self.image
             self.image, self.points, self.drawing = self.past.pop()
-            self._held = -1
+            self._held, self.cropping = -1, False
+            if self.image is not image:
+                self.show_all()
             self._done()
 
     def put(self, points, image="same", drawing=False):
         self.remember()
+        self.cropping = False
         if not isinstance(image, str):
+            if image is not self.image:
+                self.show_all()
             self.image = image
         self.points, self.drawing = [QPointF(*p) for p in points], drawing
         self._done()
+
+    def crop(self, frame: QRectF) -> bool:
+        """Only this part of the photo is left. The points follow; False when it is too small to be meant."""
+        part = frame.normalized().intersected(self.room()).toAlignedRect().intersected(QRect(0, 0, self.image.width(), self.image.height()))
+        if min(part.width(), part.height()) < SMALLEST:
+            return False
+        room, corner = QRectF(0, 0, part.width(), part.height()), QPointF(part.topLeft())
+        points = [q - corner for q in self.points]
+        points = [(min(max(q.x(), 0.0), room.right()), min(max(q.y(), 0.0), room.bottom())) for q in points]
+        self.put(points, self.image.copy(part), self.drawing)
+        return True
 
     def _done(self):
         self.update()
@@ -132,7 +180,15 @@ class Canvas(QWidget):
         return best[1]
 
     def mousePressEvent(self, event):
-        pos = event.position()
+        pos = self._mouse = event.position()
+        self._over = True
+        if event.button() == Qt.MouseButton.MiddleButton:
+            self._from = pos
+            return
+        if self.cropping:
+            if event.button() == Qt.MouseButton.LeftButton:
+                self._corner = self.from_px(pos)
+            return
         at = self._point_at(pos)
         if event.button() == Qt.MouseButton.RightButton:
             if at >= 0 and (self.drawing or len(self.points) > 3):
@@ -161,8 +217,13 @@ class Canvas(QWidget):
             self._held = at
 
     def mouseMoveEvent(self, event):
-        self._mouse = event.position()
-        if self._held >= 0:
+        before, self._mouse, self._over = self._mouse, event.position(), True
+        if self._from is not None:
+            self.moved += self._mouse - before
+            self._keep_in_sight()
+        elif self.cropping:
+            self.setCursor(Qt.CursorShape.CrossCursor)
+        elif self._held >= 0:
             self.points[self._held] = self.from_px(self._mouse)
             self.changed.emit()
         else:
@@ -171,11 +232,30 @@ class Canvas(QWidget):
                            else Qt.CursorShape.ArrowCursor)
         self.update()
 
-    def mouseReleaseEvent(self, _event):
+    def mouseReleaseEvent(self, event):
+        if event.button() == Qt.MouseButton.MiddleButton:
+            self._from = None
+        elif self.cropping and self._corner is not None:
+            frame, self._corner = QRectF(self._corner, self.from_px(event.position())), None
+            if self.crop(frame):
+                self.cropped.emit()
         self._held = -1
+        self.update()
+
+    def wheelEvent(self, event):
+        self._mouse, self._over = event.position(), True
+        self.zoom_at(event.position(), 1.0015 ** event.angleDelta().y())
+        event.accept()
+
+    def leaveEvent(self, _event):
+        self._over = False
+        self.update()
+
+    def resizeEvent(self, _event):
+        self._keep_in_sight()
 
     def mouseDoubleClickEvent(self, event):
-        if self.drawing and len(self.points) >= 3:              # the first of the two clicks has set the last point
+        if self.drawing and not self.cropping and event.button() == Qt.MouseButton.LeftButton and len(self.points) >= 3:     # the first of the two clicks has set the last point
             self.remember()
             self.drawing = False
             self._done()
@@ -193,7 +273,54 @@ class Canvas(QWidget):
     def paintEvent(self, _event):
         p = QPainter(self)
         p.setRenderHints(QPainter.RenderHint.Antialiasing | QPainter.RenderHint.SmoothPixmapTransform)
-        k, at = self._view()
+        self._paint(p, *self._view())
+        if not self.points and not self.drawing and not self.cropping:
+            p.setPen(ink())
+            p.drawText(QRectF(self.rect()).adjusted(40, 40, -40, -40), Qt.AlignmentFlag.AlignCenter | Qt.TextFlag.TextWordWrap,
+                       "Lay the token on a plain surface of another colour and take a photo straight from above.\n\n"
+                       "Drop the photo here, paste it, or choose it below. You can also draw the outline by hand.")
+        if self.cropping and self._corner is not None:
+            keep = QRectF(self.to_px(self._corner), self.to_px(self.from_px(self._mouse))).normalized()
+            around = QPainterPath()
+            around.addRect(QRectF(self.rect()))
+            around.addRect(keep)                                # what goes away is dimmed
+            p.fillPath(around, QColor(0, 0, 0, 130))
+            p.setPen(QPen(hot(), 2))
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            p.drawRect(keep)
+        if self.shows_loupe():
+            self._paint_loupe(p)
+        p.end()
+
+    def shows_loupe(self) -> bool:
+        return self._over and (self.drawing or self._held >= 0) and self._from is None
+
+    def loupe_middle(self) -> QPointF:
+        """Beside the mouse, on the side where there is room."""
+        off, m = LOUPE + 24, self._mouse
+        return QPointF(m.x() + off if m.x() + off + LOUPE < self.width() else m.x() - off,
+                       m.y() - off if m.y() - off - LOUPE > 0 else m.y() + off)
+
+    def _paint_loupe(self, p):
+        """What is under the mouse, larger, with a cross where the point goes."""
+        middle, k = self.loupe_middle(), self._view()[0] * LARGER
+        ring = QPainterPath()
+        ring.addEllipse(middle, LOUPE, LOUPE)
+        p.save()
+        p.setClipPath(ring)
+        p.fillRect(ring.boundingRect(), self.palette().window())
+        self._paint(p, k, middle - self.from_px(self._mouse) * k)
+        p.setPen(QPen(QColor(0, 0, 0, 170), 1))
+        for way in (QPointF(1, 0), QPointF(0, 1)):
+            for side in (-1, 1):
+                p.drawLine(middle + way * side * 7, middle + way * side * 24)
+        p.restore()
+        p.setPen(QPen(hot(), 2))
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.drawEllipse(middle, LOUPE, LOUPE)
+
+    def _paint(self, p, k, at):
+        """Photo or paper with the outline on it, k times as large and with its corner at `at`."""
         room = QRectF(at, self.room().size() * k)
         if self.image:
             p.drawImage(room, self.image)
@@ -203,26 +330,19 @@ class Canvas(QWidget):
                 x, y = room.left() + room.width() * i / 20, room.top() + room.height() * i / 20
                 p.drawLine(QPointF(x, room.top()), QPointF(x, room.bottom()))
                 p.drawLine(QPointF(room.left(), y), QPointF(room.right(), y))
-        shape = QPolygonF([self.to_px(q) for q in self.points])
-        if not self.points and not self.drawing:
-            p.setPen(ink())
-            p.drawText(room.adjusted(30, 30, -30, -30), Qt.AlignmentFlag.AlignCenter | Qt.TextFlag.TextWordWrap,
-                       "Lay the token on a plain surface of another colour and take a photo straight from above.\n\n"
-                       "Drop the photo here, paste it, or choose it below. You can also draw the outline by hand.")
+        shape = QPolygonF([q * k + at for q in self.points])
         for pen in (QPen(QColor(255, 255, 255, 220), 4), QPen(hot(), 2)):          # seen on any photo
             p.setPen(pen)
             p.setBrush(Qt.BrushStyle.NoBrush if self.drawing else hot(40))
             if self.drawing:
-                p.drawPolyline(shape + QPolygonF([self._mouse]) if self.points else shape)
+                p.drawPolyline(shape + QPolygonF([self.from_px(self._mouse) * k + at]) if self.points and self._over else shape)
             else:
                 p.drawPolygon(shape)
-            p.setBrush(Qt.BrushStyle.NoBrush)
         for i, q in enumerate(shape):
             p.setPen(QPen(QColor(255, 255, 255), 1.5))
             p.setBrush(hot())
             r = 6.0 if self.drawing and i == 0 else 4.0
             p.drawEllipse(q, r, r)
-        p.end()
 
 
 class HoleView(QWidget):
@@ -271,8 +391,12 @@ class OutlineDialog(QDialog):
         self.canvas, self.hole = Canvas(), HoleView()
         self.canvas.changed.connect(self.refresh)
         self.canvas.dropped.connect(self.take)
+        self.canvas.cropped.connect(self.after_crop)
+        self._found: list = []                                  # as it was traced: points moved by hand are not thrown away
         self.lbl = QLabel("")
         self.lbl.setWordWrap(True)
+        self.lbl.setAlignment(Qt.AlignmentFlag.AlignTop)
+        self.lbl.setMinimumHeight(3 * self.lbl.fontMetrics().lineSpacing() + 4)      # the photo stays still when the text changes
         self.sld_more, self.sld_smooth = self._slider(-100, 100, 0, "Less or more of the picture"), self._slider(0, 100, 30, "Smooth")
         for s in (self.sld_more, self.sld_smooth):
             s.valueChanged.connect(lambda _v: self.trace_again())
@@ -282,10 +406,13 @@ class OutlineDialog(QDialog):
         self.btn_photo = self._button("Choose photo…", self.choose)
         self.btn_paste = self._button("Paste photo", self.paste)
         self.btn_draw = self._button("Draw by hand", self.draw)
+        self.btn_crop = self._button("Crop", self.crop)
+        self.btn_crop.setCheckable(True)
+        self.btn_crop.setToolTip("Drag a frame around the token to leave out the rest of the photo")
         self.btn_undo = self._button("Undo", self.canvas.undo)
         self.btn_turn = self._button("Turn 90°", self.turn)
         row = QHBoxLayout()
-        for b in (self.btn_photo, self.btn_paste, self.btn_draw, self.btn_undo):
+        for b in (self.btn_photo, self.btn_paste, self.btn_crop, self.btn_draw, self.btn_undo):
             row.addWidget(b)
         row.addStretch(1)
         left = QVBoxLayout()
@@ -364,11 +491,15 @@ class OutlineDialog(QDialog):
         self.hole.update()
         self.buttons.button(QDialogButtonBox.StandardButton.Ok).setEnabled(self._outline is not None)
         self.btn_undo.setEnabled(bool(canvas.past))
+        self.btn_crop.setEnabled(canvas.image is not None)
+        self.btn_crop.setChecked(canvas.cropping)
         self.btn_turn.setEnabled(self._outline is not None)
         for s in (self.sld_more, self.sld_smooth):
             s.setEnabled(canvas.image is not None)
-        self.lbl.setText("Click to set points around the token. Click the first point, or double-click, to finish." if canvas.drawing else
-                         "Drag points to move them. Click on the line for a new point, right-click a point to remove it." if points else "")
+        view = " Scroll to zoom in at the mouse, drag with the middle button to move the picture."
+        self.lbl.setText("Drag a frame around the token. Esc: keep the whole photo." if canvas.cropping else
+                         "Click to set points around the token. Click the first point, or double-click, to finish." + view if canvas.drawing else
+                         "Drag points to move them. Click on the line for a new point, right-click a point to remove it." + view if points else "")
 
     def turn(self):
         self.quarter = (self.quarter + 1) % 4
@@ -408,8 +539,28 @@ class OutlineDialog(QDialog):
         k = image.width() / small.width()
         got = trace.trace(pixels(small), self.sld_more.value() / 100.0, self.sld_smooth.value() / 100.0)
         self.canvas.put([(x * k, y * k) for x, y in got or ()], image, drawing=not got)
+        self._found = list(self.canvas.points)
         if not got:
             self.lbl.setText("No token stands out from the surface. Try Find more, or click around the token yourself.")
+
+    def crop(self):
+        self.canvas.cropping = not self.canvas.cropping and self.canvas.image is not None
+        self.canvas.setFocus()
+        self.canvas.update()
+        self.refresh()
+
+    def after_crop(self):
+        """The outline is looked for again in what is left, unless it was drawn or changed by hand. One step to undo."""
+        past = self.canvas.past
+        if past[-1][1] == self._found:
+            self._find(self.canvas.image)
+            del past[-1]
+
+    def keyPressEvent(self, event):
+        if event.key() == Qt.Key.Key_Escape and self.canvas.cropping:       # not out of the window
+            self.crop()
+            return
+        super().keyPressEvent(event)
 
     def draw(self):
         """By hand, on the photo if there is one."""

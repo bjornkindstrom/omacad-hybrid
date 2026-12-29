@@ -1,4 +1,10 @@
-# Hybrid-experiment — 0.9.9.80.337
+# Hybrid-experiment — 0.9.9.80.338
+
+## 0.9.9.80.338 - 2026-12-29
+
+### Added
+- **Shape of the token: see exactly where the points go.** A loupe beside the mouse shows the photo three times larger while you set or drag a point. Scroll to zoom in at the mouse, and drag with the middle button to move the picture.
+- **Shape of the token: crop the photo.** Drag a frame around the token to leave out the rest. The outline is then found again, but points you have set or moved yourself are kept.
 
 ## 0.9.9.80.337 - 2026-12-29
 
