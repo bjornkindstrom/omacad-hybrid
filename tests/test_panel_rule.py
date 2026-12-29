@@ -46,11 +46,12 @@ def test_no_text_is_cut_in_tool_panels(win, prompt):
     dlg.reject()
 
 
-def test_script_panel_pairs_numbers_and_keeps_text_whole(win, monkeypatch):
+@pytest.mark.parametrize("script", ["jar_with_lid.py", "sliding_lid_box.py"])
+def test_script_panel_pairs_numbers_and_keeps_text_whole(win, monkeypatch, script):
     from omacad.scripting import folder as sf
     from omacad.scripting.loader import read_info, resolve_values
     from omacad.ui.scripts_ui import ScriptParamsDialog
-    info = read_info(sf.EXAMPLES / "jar_with_lid.py")
+    info = read_info(sf.EXAMPLES / script)
     dlg = ScriptParamsDialog(info, resolve_values(info.params, {}), win)
     win.dock(dlg)
     pairs = [c for c in dlg.findChildren(QWidget) if getattr(c, "omacad_pair", False)]

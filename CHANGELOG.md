@@ -1,4 +1,13 @@
-# Hybrid-experiment — 0.9.9.80.331
+# Hybrid-experiment — 0.9.9.80.332
+
+## 0.9.9.80.332 - 2026-12-29
+
+### Added
+- **Box with Sliding Lid**, a script of its own for the kind of tray Game Insert makes: compartments in columns and rows, finger notches, a lid that slides in and snaps shut. Choose a foot that clicks into the lid below or a chamfer of 0–3 mm, and how open the floor is.
+- **Game Insert: choose the bottom.** On the last page, trays with sliding lids can have a chamfer of 0–2.5 mm instead of the large foot. They get lower, but stand flat on each other without clicking. Floor holes sets the size of the holes, 0–100 %.
+
+### Fixed
+- **Game Insert: no thin flaps beside the finger notch.** Its wide top stopped 0.3 mm short of the inside of the lid's rail. Slots for labels left the same kind of thin sheet.
 
 ## 0.9.9.80.331 - 2026-12-29
 

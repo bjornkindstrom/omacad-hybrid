@@ -886,6 +886,17 @@ class FinishPage(Page):
                                  "goes over an open tray too, but takes more height")
         self.cmb_lids.activated.connect(lambda _i: self._store())
         form.addRow("Lids:", self.cmb_lids)
+        self.cmb_bottom = QComboBox()
+        self.cmb_bottom.addItem("Foot that clicks", True)
+        self.cmb_bottom.addItem("Chamfer", False)
+        self.cmb_bottom.setToolTip("Trays with sliding lids: the foot goes down into the lid below and holds the stack together, but "
+                                   "slopes a lot. With a chamfer you choose the slope, and the trays get lower")
+        self.cmb_bottom.activated.connect(lambda _i: self._store())
+        form.addRow("Bottom:", self.cmb_bottom)
+        self.spn_chamfer = self.number(form, "Chamfer:", "chamfer", 0, 2.5, "Around the bottom of trays without the foot. "
+                                       "0 = straight down")
+        self.spn_open = self.number(form, "Floor holes:", "open", 0, 100, "Size of the holes under cards and piles. 100 % leaves a "
+                                    "7 mm edge", 0, " %")
         self.chk_light = QCheckBox("Holes in the floor under cards (saves filament)")
         self.chk_light.toggled.connect(lambda _on: self._store())
         self.lay.addWidget(self.chk_light)
@@ -911,12 +922,27 @@ class FinishPage(Page):
             self.plan[key] = spin.value()
         self.plan["light"] = self.chk_light.isChecked()
         self.plan["lids"] = self.cmb_lids.currentData()
+        self.plan["chamfer"] = None if self.cmb_bottom.currentData() else self.spn_chamfer.value()
+        self.plan["open"] = self.spn_open.value()
+        self._enable()
 
     def fill(self):
         for key, spin in self.spn.items():
             spin.setValue(self.plan[key])
         self.chk_light.setChecked(self.plan["light"])
         self.cmb_lids.setCurrentIndex(0 if self.plan.get("lids") == "slide" else 1)
+        chamfer = self.plan.get("chamfer")
+        self.cmb_bottom.setCurrentIndex(0 if chamfer is None else 1)
+        self.spn_chamfer.setValue(1.0 if chamfer is None else chamfer)
+        self.spn_open.setValue(self.plan.get("open", 100.0))
+        self._enable()
+
+    def _enable(self):
+        """Only what makes a difference now can be changed."""
+        sliding = self.cmb_lids.currentData() == "slide"
+        self.cmb_bottom.setEnabled(sliding)
+        self.spn_chamfer.setEnabled(sliding and not self.cmb_bottom.currentData())
+        self.spn_open.setEnabled(self.chk_light.isChecked() or any(c.get("hole") for t in self.plan["trays"] for c in t["cells"]))
 
     def show_result(self, found, weight, parts, plates):
         bags = [t["name"] for t in self.plan["trays"] if t.get("bag")]

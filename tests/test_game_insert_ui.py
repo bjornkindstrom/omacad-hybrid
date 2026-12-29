@@ -425,3 +425,22 @@ def test_boards_stay_in_sight_when_trays_are_added(planner):
     w, h = without.width(), without.height()                # they are really drawn, and large
     spots = [(x, y) for x in range(0, w, 8) for y in range(0, h, 8)]
     assert sum(with_boards.pixel(x, y) != without.pixel(x, y) for x, y in spots) > len(spots) * 0.05
+
+
+def test_the_bottom_is_chosen(planner):
+    planner.replace_plan(P.el_dorado())
+    planner.go(len(planner.pages) - 1)
+    f = planner.finish
+    assert f.cmb_bottom.currentData() and not f.spn_chamfer.isEnabled() and f.spn_open.value() == 100
+    f.cmb_bottom.setCurrentIndex(1)
+    f.cmb_bottom.activated.emit(1)
+    f.spn_chamfer.setValue(0.5)
+    f.spn_open.setValue(40)
+    planner.refresh()
+    assert (planner.plan["chamfer"], planner.plan["open"]) == (0.5, 40) and not wrong(planner)
+    planner.replace_plan(json.loads(json.dumps(planner.plan)))
+    planner.go(len(planner.pages) - 1)
+    assert not f.cmb_bottom.currentData() and (f.spn_chamfer.value(), f.spn_open.value()) == (0.5, 40)
+    f.cmb_lids.setCurrentIndex(1)                                   # pressed on: such trays have a small foot of their own
+    f.cmb_lids.activated.emit(1)
+    assert not f.cmb_bottom.isEnabled() and not f.spn_chamfer.isEnabled()

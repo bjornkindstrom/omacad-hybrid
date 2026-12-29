@@ -104,6 +104,13 @@ Kör aldrig tester på den riktiga skärmen (Björns regel, `~/.claude/CLAUDE.md
 
 # Dagbok (senaste först)
 
+## Skjutlockslådor: flärp vid fingerurtaget, valbar botten, eget skript — 2026-12-29 (0.9.9.80.332, rapport 20261229-213346)
+- **Orsak**: urtagets vidgade överkant (`_notch`, tratten) gick 2 × vägg = 1,6 mm in, men lockets skena och hylla når 1,9 mm. Kvar blev två remsor på 0,3 mm. Etikettfickan lämnade samma sorts hinna.
+- **Lösning**: båda skär förbi skenan (`RAIL`). Testet letar gods tunnare än 0,38 mm i snitt vid skenan.
+- **Botten**: `plan["chamfer"]` = fas i mm i stället för foten, bara på lådor med skjutlock; saknas nyckeln eller är den `None` gäller foten. `P.clicks` säger om lådan har foten. Med fas ligger innehållet lägre, men lådorna står plant på varandra och låser inte. `plan["open"]` = golvhålens yta i procent av den största (100 = 7 mm kant, som förut).
+- **Skriptet** `scripting/examples/sliding_lid_box.py` har all geometri själv, som de andra medföljande skripten. Testet jämför det med `_slide_shell`/`_slide_lid`, så ändra i båda.
+- **Fälla**: större fas än ca 3,5 mm ger så runda hörn att locket tar i dem. Därför är högsta värdet 3 mm. Inte provutskrivet.
+
 ## Game Insert: insatser för brädspel — 2026-12-29 (0.9.9.80.325)
 - **Delar**: `model/game_insert/` (`plan.py` planen som ren JSON, mått och kontroller; `pack.py` automatisk placering; `solids.py` geometrin; `group.py` objektgruppen `kind="game_insert"` som bär planen) och `ui/insert_planner/` (`guide.py` sidorna, `pictures.py` ritade mätbilder, `map_view.py` planen uppifrån, `box_view.py` 3D, `planner.py` fönstret).
 - **Stapling**: lådans fot går in 45° (`step`, `sink`) och ner i kanten på lådan under. Lock = en mycket låg låda med samma fot, plus klämribbor. En fot som korsar en kant står ovanpå den; `settle` räknar ut höjden och om lådan står stadigt (minst två kanter, annars vippar den).

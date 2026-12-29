@@ -1,0 +1,244 @@
+"""Omacad script: Box with Sliding Lid - a printable box whose lid slides in from the right and snaps shut.
+
+The same trays as Game Insert makes, as a script of its own: all the geometry is in this file, so you (or an AI) can change
+anything. Everything prints as it stands, without supports.
+
+How it is built (all with manifold3d):
+- box = rounded rectangles skinned from one height to the next, outside minus hollow. The long sides hold the lid between a
+  ledge and a rail, and two bumps in the rails snap behind the lid's tongues;
+- bottom = a foot that clicks into the lid of the box below (it needs a large 45° slope), or only a chamfer;
+- lid = a plate with an edge, two tongues that bend, and springs in the ends that hold the foot of the box above."""
+import math
+
+import manifold3d as m3d
+import numpy as np
+
+NAME = "Box with Sliding Lid"
+OUTPUT_NAME = "Box"
+DESCRIPTION = "A box for cards, tokens or small parts. The lid slides in and snaps shut; choose the bottom and how open it is."
+FOOT, CHAMFER = "Foot that clicks", "Chamfer"
+PARAMS = [
+    {"name": "width", "label": "Width", "type": "float", "default": 68.0, "min": 25.0, "max": 230.0, "unit": "mm",
+     "help": "Inside, of each compartment. The lid slides out this way."},
+    {"name": "depth", "label": "Depth", "type": "float", "default": 92.0, "min": 25.0, "max": 230.0, "unit": "mm",
+     "help": "Inside, of each compartment."},
+    {"name": "height", "label": "Height", "type": "float", "default": 20.0, "min": 3.0, "max": 200.0, "unit": "mm",
+     "help": "Room for the contents, from where they lie to the lid."},
+    {"name": "columns", "label": "Columns", "type": "int", "default": 1, "min": 1, "max": 10},
+    {"name": "rows", "label": "Rows", "type": "int", "default": 1, "min": 1, "max": 10},
+    {"name": "bottom", "label": "Bottom", "type": "choice", "default": "Foot that clicks",
+     "choices": ["Foot that clicks", "Chamfer"],
+     "help": "The foot holds stacked boxes together but slopes a lot. With a chamfer you choose the slope, and the box is lower."},
+    {"name": "chamfer", "label": "Chamfer", "type": "float", "default": 1.0, "min": 0.0, "max": 3.0, "step": 0.5, "unit": "mm",
+     "help": "Around the bottom, when Bottom is Chamfer. 0 = straight down."},
+    {"name": "open_floor", "label": "Open floor", "type": "float", "default": 100.0, "min": 0.0, "max": 100.0, "step": 10.0,
+     "unit": "%", "help": "Size of the hole in each compartment's floor. 100 leaves a 7 mm edge, 0 is a whole floor."},
+    {"name": "notch", "label": "Finger notch", "type": "choice", "default": "Wall and floor",
+     "choices": ["None", "Wall", "Wall and floor"], "help": "In the front wall; with several rows also in the back wall."},
+    {"name": "notch_width", "label": "Notch width", "type": "float", "default": 22.0, "min": 10.0, "max": 60.0, "unit": "mm"},
+    {"name": "wall", "label": "Wall", "type": "float", "default": 0.8, "min": 0.8, "max": 3.0, "step": 0.1, "unit": "mm",
+     "help": "0.8 is two lines from a 0.4 nozzle."},
+    {"name": "floor", "label": "Floor", "type": "float", "default": 0.6, "min": 0.4, "max": 4.0, "step": 0.2, "unit": "mm",
+     "help": "At least 1.2 with the foot, which has grooves in it."},
+    {"name": "lid_beside", "label": "Lid beside the box", "type": "bool", "default": True,
+     "help": "Ready to print. Off: slid in and closed."},
+]
+EASY_PARAMS = ["width", "depth", "height", "bottom", "chamfer", "open_floor", "notch", "lid_beside"]
+PRESETS = [
+    {"label": "Cards", "values": {"width": 68.0, "depth": 92.0, "height": 20.0, "columns": 1, "rows": 1, "open_floor": 100.0,
+                                  "notch": "Wall and floor"}, "help": "One pile of sleeved cards."},
+    {"label": "Small parts", "values": {"width": 40.0, "depth": 40.0, "height": 20.0, "columns": 3, "rows": 2, "open_floor": 0.0,
+                                        "notch": "None"}, "help": "Closed compartments."},
+]
+
+SEAT = 2.3                  # the lid's underside is this far below the top edge
+RAIL = 1.1                  # how far the rail reaches in over the lid
+PLAY = 0.35                 # between the lid and the walls
+FOOT_IN, FOOT_HIGH = 2.5, 1.25      # the foot stands in this much more than the wall, and is straight this high
+PLATE, EDGE = 1.0, 1.95     # the lid's thickness, and the width of its edge
+CATCH = 5.0                 # half the length of the bump that holds the box above
+ROUND = 3.0                 # outer corners
+
+
+# ---- shapes ---------------------------------------------------------------------------------------------------------
+def outline(w, d, inset, r, segments=6):
+    r = max(0.2, r)
+    a0, b0, a1, b1 = inset + r, inset + r, w - inset - r, d - inset - r
+    pts = []
+    for cx, cy, start in ((a1, b1, 0), (a0, b1, 90), (a0, b0, 180), (a1, b0, 270)):
+        for i in range(segments + 1):
+            a = math.radians(start + 90.0 * i / segments)
+            pts.append((cx + r * math.cos(a), cy + r * math.sin(a)))
+    return np.array(pts)
+
+
+def stack(w, d, rings, r):
+    """Rounded rectangles [(z, inset)] skinned from one to the next."""
+    parts = []
+    for ring in zip(rings, rings[1:]):
+        flat = [outline(w, d, inset, r - inset) for _z, inset in ring]
+        parts.append(m3d.Manifold.hull_points(np.vstack([np.column_stack([o, np.full(len(o), z)])
+                                                         for (z, _inset), o in zip(ring, flat)])))
+    return union(parts)
+
+
+def union(parts):
+    return m3d.Manifold.batch_boolean(parts, m3d.OpType.Add)
+
+
+def block(x0, y0, z0, x1, y1, z1):
+    return m3d.Manifold.cube([x1 - x0, y1 - y0, z1 - z0]).translate([x0, y0, z0])
+
+
+def along_x(points, x0, x1):
+    """A profile (y, z) drawn out from x0 to x1."""
+    return m3d.CrossSection([points], m3d.FillRule.NonZero).extrude(x1 - x0).transform(
+        np.array([[0, 0, 1, x0], [1, 0, 0, 0], [0, 1, 0, 0]], dtype=float))
+
+
+def along_y(points, y0, y1):
+    """A profile (x, z) drawn out from y0 to y1."""
+    return m3d.CrossSection([points], m3d.FillRule.NonZero).extrude(y1 - y0).transform(
+        np.array([[1, 0, 0, 0], [0, 0, 1, y0], [0, 1, 0, 0]], dtype=float))
+
+
+# ---- the box --------------------------------------------------------------------------------------------------------
+def spring(d, wall):
+    """Half the length of the springs in the lid's ends; 0 when it is too narrow for them."""
+    half = min(15.5, (d - 2 * wall) / 2 - 9.0)
+    return half if half > CATCH + 3.0 else 0.0
+
+
+def corner(slope_in):
+    """Radius of the outer corners: round all the way down the slope."""
+    return max(ROUND, slope_in + 0.45)
+
+
+def shell(w, d, h, wall, floor, chamfer=None):
+    """(outside, hollow) of the box. chamfer None = the foot that clicks."""
+    seat, foot, s = h - SEAT, FOOT_HIGH, wall + FOOT_IN
+    if chamfer is not None:
+        foot, s = 0.0, chamfer
+    r = corner(s)
+    rings = [(0, s + 0.25), (0.25, s), (foot, s)] if chamfer is None else [(0, s)] if s > 0 else []
+    outside = stack(w, d, rings + [(foot + s, 0), (h, 0)], r)
+    if chamfer is None and spring(d, wall):     # grooves for the bumps on the lid below
+        ends = (d / 2 - CATCH - 0.6, d / 2 + CATCH + 0.6)
+        groove = [(s - 1, 0.35), (s, 0.35), (s + 0.45, 0.8), (s, foot), (s - 1, foot)]
+        outside -= along_y(groove, *ends) + along_y([(w - x, z) for x, z in groove], *ends)
+    bend = foot + (math.sqrt(2) - 1) * wall     # keeps the slanted part as thick as the wall
+    if chamfer is None:
+        low = max(bend, floor + 0.01)
+        rings = [(floor, s + wall), (low, s + wall), (low + s, wall)]
+    else:
+        rings = [(floor, wall + bend + s - floor), (bend + s, wall)] if bend + s > floor + 0.01 else [(floor, wall)]
+    hollow = stack(w, d, rings + [(h + 1, wall)], r)
+    ledge = [(wall - 0.3, seat - 1.75), (wall + 1.05, seat - 0.4), (wall + 1.05, seat), (wall - 0.3, seat)]
+    rail = [(wall - 0.3, seat + 0.37), (wall + RAIL, seat + 1.77), (wall + RAIL, h + 2), (wall - 0.3, h + 2)]
+    at, tip = wall + 4.35, wall + 0.85          # the bump the lid snaps past
+    bump = m3d.Manifold.hull_points(np.array([(x, y, z) for z in (seat - 0.1, seat + 1.4) for x, y in (
+        (at - 1.15, wall - 0.3), (at + 1.15, wall - 0.3), (at + 0.12, tip - 0.12), (at, tip), (at - 0.12, tip - 0.12))]))
+    front = along_x(ledge, 0, w) + along_x(rail, 0, w) + bump
+    hollow -= front + front.mirror([0, 1, 0]).translate([0, d, 0])
+    way = [(wall, seat), (wall, seat + 0.67), (wall + RAIL, seat + 1.77), (wall + RAIL, h + 1)]
+    way = way + [(d - y, z) for y, z in reversed(way)]          # the lid's way out through the right side
+    return outside, hollow + along_x(way[::-1], w - r, w + 1)
+
+
+def finger_notch(x, half, reach, z, h, wall):
+    """An opening in the front wall from z and up. From below the floor (z < 0) it goes `reach` in with a round end."""
+    if z < 0:
+        opening = m3d.CrossSection.circle(half, 40).translate([x, reach - half])
+        opening += m3d.CrossSection.square([2 * half, max(0.1, reach - half + 1)]).translate([x - half, -1])
+    else:
+        opening = m3d.CrossSection.square([2 * half, 2 * wall + 4]).translate([x - half, -1])
+    lead = min(3.0, half / 2)                   # wider at the top, all the way through the rail
+    inner = max(2 * wall, wall + RAIL + 0.1)
+    funnel = along_y([(x - half, h - lead), (x + half, h - lead), (x + half + lead + 1, h + 1), (x - half - lead - 1, h + 1)][::-1],
+                     -1, inner)
+    return opening.extrude(h + 5).translate([0, 0, z]) + funnel
+
+
+def floor_hole(x, y, wide, deep, floor, share):
+    """[a hole of `share` percent of wide x deep], or nothing when it would be too small to be worth it."""
+    wide, deep = (size * math.sqrt(share / 100.0) for size in (wide, deep))
+    if min(wide, deep) <= 10.0:
+        return []
+    shape = m3d.CrossSection.square([wide - 6, deep - 6], True).offset(3.0, m3d.JoinType.Round, 2.0, 24)
+    return [shape.extrude(floor + 1).translate([x, y, -1])]
+
+
+def box(p):
+    """(solid, width, depth, height) of the box, all outside."""
+    wall, clicks = p["wall"], p["bottom"] == FOOT
+    chamfer = None if clicks else p["chamfer"]
+    floor = max(p["floor"], 1.2) if clicks else p["floor"]
+    edge = max(2 * wall + 0.25, wall + RAIL + 0.05)         # from the outside to the contents: clear of the rails
+    cw, cd, columns, rows = p["width"], p["depth"], p["columns"], p["rows"]
+    w = 2 * edge + columns * cw + (columns - 1) * wall
+    d = 2 * edge + rows * cd + (rows - 1) * wall
+    slope = FOOT_HIGH + FOOT_IN + wall if clicks else chamfer           # height where the sides are straight
+    r = corner(FOOT_IN + wall if clicks else chamfer)
+    clear = (edge - r) * math.sqrt(2) + r                               # how far in the hollow may be: square corners go in too
+    rest = max(floor, slope + math.sqrt(2) * wall - clear)              # the contents lie here
+    h = max(rest + p["height"], slope + 2.0) + SEAT
+    outside, hollow = shell(w, d, h, wall, floor, chamfer)
+    top = h - SEAT - 0.4                                    # inner walls end just under the lid
+    walls = [block(edge + i * (cw + wall) - wall, 0, 0, edge + i * (cw + wall), d, top) for i in range(1, columns)]
+    walls += [block(0, edge + i * (cd + wall) - wall, 0, w, edge + i * (cd + wall), top) for i in range(1, rows)]
+    solid = outside - (hollow - union(walls) if walls else hollow)
+
+    half = min(p["notch_width"], cw * 0.5) / 2
+    through = p["notch"] == "Wall and floor"
+    reach = min(11.0, cd / 2)
+    cut = []
+    for i in range(columns):
+        x = edge + i * (cw + wall) + cw / 2
+        for j in range(rows):
+            y, taken = edge + j * (cd + wall), 0.0
+            back = rows > 1 and j == rows - 1
+            if p["notch"] != "None" and (j == 0 or back):
+                one = finger_notch(x, half, edge + reach, -1.0 if through else slope, h, wall)
+                cut.append(one.mirror([0, 1, 0]).translate([0, d, 0]) if back else one)
+                taken = reach if through else 0.0
+            middle = y + (cd - taken if back else cd + taken) / 2
+            cut += floor_hole(x, middle, cw - 14.0, cd - taken - 14.0, floor, p["open_floor"])
+    return (solid - union(cut) if cut else solid), w, d, h
+
+
+# ---- the lid --------------------------------------------------------------------------------------------------------
+def lid(w, d, wall):
+    """The lid, in the box's x and y, with its underside at z = 0."""
+    side = wall + PLAY
+    wide, deep, end = w - side - 0.1, d - 2 * side, wall + 2.2
+
+    def ring(inset, z):
+        pts = outline(wide, deep - 2 * inset, 0.0, 2.0 - inset) + [0, inset]
+        return np.column_stack([pts, np.full(len(pts), z)])
+    plate = m3d.Manifold.hull_points(np.vstack([ring(0.0, 0.0), ring(0.0, 0.5), ring(1.1, 1.6)]))
+    plate += m3d.Manifold.hull_points(np.vstack([ring(1.1, 1.5), ring(1.1, SEAT - 0.1)]))
+    cut = [block(EDGE, EDGE, PLATE, wide - end, deep - EDGE, 9)]
+    tongue = min(15.0, wide * 0.4)
+    for m in (block(-1, EDGE, -1, tongue, EDGE + 1.2, 9),
+              m3d.CrossSection([[(2.95, -1), (5.05, -1), (5.05, -0.3), (4.1, 0.65), (3.9, 0.65), (2.95, -0.3)]]).extrude(1.75)
+              .translate([0, 0, -0.1])):
+        cut += [m, m.mirror([0, 1, 0]).translate([0, deep, 0])]
+    half, mid, keep = spring(d, wall), deep / 2, []
+    if half:
+        cut += [block(-1, mid - half + 0.5, -1, 0.75, mid + half - 0.5, 9), block(EDGE, mid - half, -1, EDGE + 1, mid + half, 9),
+                block(wide - end - 1, mid - half, -1, wide - end, mid + half, 9),
+                block(wide - end + 1.2, mid - half + 0.1, -1, wide - end + 2, mid + half - 0.1, 9)]      # a nail pulls here
+        catch = [(EDGE - 0.3, 0.75), (EDGE, 1.2), (EDGE + 0.45, 1.85), (EDGE + 0.1, SEAT - 0.1), (EDGE - 0.3, SEAT - 0.1)]
+        keep = [along_y(catch, mid - CATCH, mid + CATCH),
+                along_y([(wide - end + EDGE - x, z) for x, z in catch], mid - CATCH, mid + CATCH)]
+    return union([plate - union(cut), *keep]).translate([side, side, 0])
+
+
+def run(ctx, params):
+    p = dict(params)
+    solid, w, d, h = box(p)
+    top = lid(w, d, p["wall"]).translate([0, d + 8.0, 0] if p["lid_beside"] else [0, 0, h - SEAT])
+    ctx.group(ctx.name, [ctx.solid(solid, ctx.name), ctx.solid(top, f"{ctx.name} lid", lid=True)])
+    ctx.log(f"Outside: {w:.1f} × {d:.1f} × {h:.1f} mm, lid included.")
+    if max(w, d) > 250.0:
+        ctx.log("Larger than a 256 mm build plate.")

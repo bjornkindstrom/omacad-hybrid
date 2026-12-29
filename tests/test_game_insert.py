@@ -3,6 +3,7 @@ import copy
 import json
 import math
 
+import manifold3d as m3d
 import pytest
 
 from omacad.model.document import Document
@@ -477,3 +478,53 @@ def test_a_card_larger_than_the_box_is_not_called_too_high():
     plan.update(box=[100.0, 100.0, 60.0], top=0.0)
     P.new_tray(plan, "Huge", [P.new_cell("cards", name="Huge", count=5, w=200.0, h=120.0)])
     assert "Huge: too long or too wide for the box." in pack.arrange(plan)
+
+
+def test_no_thin_flaps_beside_a_notch_or_a_label():
+    """Report 20261229-213346: the notch's wide top stopped 0.3 mm short of the inside of the lid's rail."""
+    plan = P.el_dorado()
+    next(t for t in plan["trays"] if t["name"] == "Player")["tag"] = "Player #"
+    arranged(plan)
+    trays = [p for p in solids.build(plan) if p.name.startswith(("Player", "Board")) and not p.is_lid and p.pose is None]
+    assert len(trays) == 5
+    for part in trays:
+        h = part.solid.bounding_box()[5]
+        for z in (h - 0.1, h - 0.5, h - P.SEAT - 0.1, h - P.SEAT - 0.3):
+            cut = part.solid.slice(z)
+            thick = cut.offset(-0.19, m3d.JoinType.Miter).offset(0.19, m3d.JoinType.Miter)
+            assert max((c.area() for c in (cut - thick).decompose()), default=0.0) < 0.05, (part.name, z)
+
+
+@pytest.mark.parametrize("chamfer", [0.0, 0.5, 1.0, 2.5])
+def test_a_chamfer_instead_of_the_foot(chamfer):
+    foot = arranged(P.el_dorado())
+    plan = arranged({**P.el_dorado(), "chamfer": chamfer})
+    assert [c.text for c in P.checks(plan) if c.level == "error"] == []
+    test_parts_are_whole_and_only_lid_ribs_touch(plan)
+    test_every_well_holds_its_pile(plan)
+    test_no_supports_needed(plan)
+    high = lambda p: max(a["h"] for a in p["places"] if a["tray"] == "t1")
+    assert high(plan) < high(foot) - 1.0                            # the contents lie lower
+    tray = next(p.solid for p in solids.build(plan) if p.name == "Player 1")
+    x0, _, _, x1, _, _ = tray.bounding_box()
+    a0, _, a1, _ = tray.slice(0.001).bounds()
+    assert (a0 - x0, x1 - a1) == pytest.approx((chamfer, chamfer), abs=0.01)
+
+
+def test_trays_with_a_chamfer_stand_flat_on_each_other():
+    plan, _ = sliding()
+    plan["chamfer"] = 1.0
+    low, high = P.settle(plan)
+    assert high.z == pytest.approx(low.top) and high.held and not high.nested
+    parts = [solids.in_box(p) for p in solids.build(plan)]
+    assert ((parts[0] + parts[1]) ^ (parts[2] + parts[3])).volume() < 1e-3
+
+
+def test_the_holes_in_the_floor_have_the_size_asked_for():
+    def floor_area(share):
+        plan = arranged({**P.el_dorado(), **({} if share is None else {"open": share})})
+        return next(p.solid for p in solids.build(plan) if p.name == "Market").slice(0.3).area()
+    whole, before = floor_area(0.0), floor_area(None)
+    assert floor_area(100.0) == before < whole
+    corners = (4 - math.pi) * 9.0                                   # 3 mm round corners, whatever the size
+    assert (whole - floor_area(50.0) + corners) == pytest.approx((whole - before + corners) / 2, rel=0.01)

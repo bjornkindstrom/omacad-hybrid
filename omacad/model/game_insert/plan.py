@@ -106,27 +106,36 @@ def slides(plan, tray) -> bool:
     return bool(tray["lid"]) and not tray["spacer"] and plan.get("lids") == "slide"
 
 
+def clicks(plan, tray) -> bool:
+    """True for a tray whose foot goes down into the sliding lid below. With plan["chamfer"], in mm, it has only that chamfer:
+    its contents lie lower, and it stands flat on what is below."""
+    return slides(plan, tray) and plan.get("chamfer") is None
+
+
 def slab(plan, tray) -> float:
     """Thickness of the tray's floor."""
-    return max(plan["floor"], SLIDE_FLOOR) if slides(plan, tray) else plan["floor"]
+    return max(plan["floor"], SLIDE_FLOOR) if clicks(plan, tray) else plan["floor"]
 
 
 def foot_top(plan, tray) -> float:
     """Height where the foot has widened to the tray's full size."""
-    return SLIDE_FOOT + SLIDE_IN + plan["wall"] if slides(plan, tray) else FOOT + step(plan)
+    if slides(plan, tray):
+        return SLIDE_FOOT + SLIDE_IN + plan["wall"] if clicks(plan, tray) else plan["chamfer"]
+    return FOOT + step(plan)
 
 
 def base(plan, tray) -> float:
     """Height above the tray's underside where the room for the contents has its full size: a pile lies there."""
     if not slides(plan, tray):
         return plan["floor"]
-    return max(slab(plan, tray), SLIDE_FOOT + (math.sqrt(2) - 1) * plan["wall"] + SLIDE_IN - FIT)
+    bevel = SLIDE_FOOT + SLIDE_IN + plan["wall"] if clicks(plan, tray) else plan["chamfer"]
+    return max(slab(plan, tray), bevel - (2 - math.sqrt(2)) * plan["wall"] - FIT)
 
 
 def nest(plan, upper, lower) -> Optional[float]:
     """How far `upper` goes down into `lower` of the same size. None: its foot is too narrow for that rim."""
     if slides(plan, lower):
-        return SLIDE_NEST if slides(plan, upper) else 0.0
+        return SLIDE_NEST if clicks(plan, upper) else 0.0
     return None if slides(plan, upper) else sink()
 
 
@@ -422,17 +431,18 @@ def settle(plan) -> List[Placed]:
         under = [o for o in done if o.place["level"] < me.place["level"] and me.overlaps(o)]
         outline = (me.x0, me.y0, me.x1, me.y1)
         mine = slides(plan, me.tray)
-        inset = wall + SLIDE_IN if mine else s
+        foots = clicks(plan, me.tray)
+        inset = wall + SLIDE_IN if foots else plan["chamfer"] if mine else s
         foot = (me.x0 + inset, me.y0 + inset, me.x1 - inset, me.y1 - inset)
         rests, into = [], []                                # (height, [rectangles it stands on])
         for o in under:
             edge = wall
             if slides(plan, o.tray):                        # its lid's edge carries too, and inside that the lid's plate
                 edge = wall + 2.3
-                same = mine and me.place["turned"] == o.place["turned"] and max(abs(me.x0 - o.x0), abs(me.y0 - o.y0), abs(me.x1 - o.x1), abs(me.y1 - o.y1)) < 0.2 - 1e-6
+                same = foots and me.place["turned"] == o.place["turned"] and max(abs(me.x0 - o.x0), abs(me.y0 - o.y0), abs(me.x1 - o.x1), abs(me.y1 - o.y1)) < 0.2 - 1e-6
                 clear = edge if same else edge + 0.5            # only a foot of the same size has grooves for the lid's bumps
                 room = (o.x0 + clear, o.y0 + clear, o.x1 - clear, o.y1 - clear)
-                lies = foot if mine else outline
+                lies = foot if foots else outline
                 if not me.tray["spacer"] and lies[0] >= room[0] and lies[1] >= room[1] and lies[2] <= room[2] and lies[3] <= room[3]:
                     rests.append((o.top - SLIDE_NEST, [foot]))
                     if same:

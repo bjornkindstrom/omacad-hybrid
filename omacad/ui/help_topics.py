@@ -200,7 +200,8 @@ MORE = {
     "game_insert": ("Go through the steps from the top: what to fetch, the box, what lies on top, players, cards, tokens and "
                     "figures. A picture shows what to measure, and the box beside it fills with trays. Drag trays in the plan to "
                     "move them, drag their edges to size them. In Design the trays, drag compartments and walls to make every "
-                    "tray your own. When it is all too much for the box, Ways to make it fit shows what helps. Then put them in the model or export build plates. To change an "
+                    "tray your own. When it is all too much for the box, Ways to make it fit shows what helps. The last step has the "
+                    "walls, lids, the slope of the bottom and the holes in the floor. Then put them in the model or export build plates. To change an "
                     "insert later, right-click its group in the browser.",
                     "board game box organizer organiser tray sleeve card token meeple figure stack lid measure"),
     "variants": ("First name the sizes that differ in Change Parameters and use them in the design. Then add a row for each "
