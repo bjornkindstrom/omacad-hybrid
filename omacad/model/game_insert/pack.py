@@ -14,10 +14,15 @@ CANDIDATES = 60             # arrangements that are looked at closely
 SPACER_LOW = 12.0           # height of a frame nothing stands on
 
 
-def _options(plan, tray) -> List[tuple]:
+def options(plan, tray) -> List[tuple]:
     """(w, d, h) the tray can be made in, without those another beats in every way."""
     found = set()
     room = P.usable(plan)[2] - 0.5
+    if tray.get("layout"):
+        from omacad.model.game_insert import design
+        for inside in HEIGHTS + (P.headroom(plan, tray, room),):
+            found.update(o for o in design.smallest(plan, tray, inside) if o[2] <= room)
+        return _best(tray, found, room)
     fixed = any(c["kind"] in ("cards", "stack") for c in tray["cells"])
     for inside in HEIGHTS + (P.headroom(plan, tray, room),):
         for depth in ((None,) if fixed else DEPTHS):
@@ -25,6 +30,12 @@ def _options(plan, tray) -> List[tuple]:
                 got = P.smallest(plan, tray, inside, depth, turned, rows)
                 if got and got[2] <= room and max(got[:2]) <= P.BED:
                     found.add(tuple(round(v + 0.04, 1) for v in got))
+    return _best(tray, found, room)
+
+
+def _best(tray, found, room) -> List[tuple]:
+    least = tray.get("least") or (0.0, 0.0, 0.0)            # what the user asked for at least
+    found = {(max(w, least[0]), max(d, least[1]), max(h, min(least[2], room))) for w, d, h in found}
     return sorted(o for o in found if not any(q != o and all(a <= b for a, b in zip(q, o)) for q in found))
 
 
@@ -205,11 +216,11 @@ def arrange(plan, tries: int = 6000) -> Optional[str]:
         return "The box has no room left for trays: check its size and the height of the boards."
     blocks = {}
     for tray in plan["trays"]:
-        if tray["spacer"]:
+        if tray["spacer"] or tray.get("bag"):
             continue
         if not tray["cells"]:
             return f"{tray['name']} has no contents yet."
-        blocks[tray["id"]] = _blocks(plan, tray, _options(plan, tray))
+        blocks[tray["id"]] = _blocks(plan, tray, options(plan, tray))
         if not blocks[tray["id"]]:
             return f"{tray['name']} does not fit in the box in any shape."
     if not blocks:
@@ -221,15 +232,19 @@ def arrange(plan, tries: int = 6000) -> Optional[str]:
             found.setdefault(round(got[0], 1), got[1])
     if not found:
         return "The trays do not fit in the box together. Fewer lids, thinner sleeves or fewer boards on top would help."
-    first = None
+    first = steady = None
     for cost in sorted(found)[:CANDIDATES]:                 # the cheapest where every tray also stands steadily
         trial = {**plan, "trays": list(plan["trays"])}
         trial["places"] = _fill(trial, found[cost], inner)
         level_out(trial)
         first = first or trial
-        if not any(c.level == "error" for c in P.checks(trial)):
+        wrong = P.checks(trial)
+        if any(c.level == "error" for c in wrong):
+            continue
+        steady = steady or trial
+        if not any(c.shut for c in wrong):                  # and every pile can be reached
             break
     else:
-        trial = first
+        trial = steady or first
     plan["trays"], plan["places"] = trial["trays"], trial["places"]
     return None

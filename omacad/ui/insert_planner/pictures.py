@@ -151,6 +151,20 @@ def draw_boards(d: Pen):
     d.tag(QPointF(66, 26), "Rules, boards, mats")
 
 
+def draw_board_piles(d: Pen):
+    """Piles of different sizes beside each other; the chosen one's three sizes."""
+    at = dict(at=(150, 66))
+    for i, c in enumerate((d.wood, d.blue)):
+        d.block(92, 0, i * 9, 58, 62, 8, c, **at)
+    for i, c in enumerate((d.green, d.wood, d.card)):
+        d.block(0, 0, i * 11, 84, 110, 10, c, **at)
+    q = lambda *a: d.iso(*a, **at)
+    d.size(q(0, 110, 0) + QPointF(-3, 10), q(84, 110, 0) + QPointF(-3, 10), "w", "Length", (-44, 14))
+    d.size(q(84, 0, 33) + QPointF(4, -4), q(84, 110, 33) + QPointF(4, -4), "d", "Width", (46, 14))
+    d.size(q(0, 110, 0) + QPointF(-12, 0), q(0, 110, 33) + QPointF(-12, 0), "h", "Height", (-40, 0))
+    d.tag(QPointF(66, 20), "One pile at a time")
+
+
 def draw_players(d: Pen):
     n = int(d.values.get("players") or 4)
     for i, c in enumerate((d.red, d.blue, d.green, QColor(228, 196, 92), QColor(160, 130, 205), d.wood)[:max(1, min(6, n))]):
@@ -292,7 +306,7 @@ def tool_book(d: Pen):
     d.block(-6, -6, 15, 64, 80, 16, d.blue, **at)
 
 
-PICTURES = {"box": draw_box, "boards": draw_boards, "players": draw_players, "cards": draw_card, "stack": draw_stack,
+PICTURES = {"box": draw_box, "boards": draw_boards, "board_piles": draw_board_piles, "players": draw_players, "cards": draw_card, "stack": draw_stack,
             "loose": draw_loose, "pieces": draw_pieces}
 TOOLS = {"tape": tool_tape, "ruler": tool_ruler, "caliper": tool_caliper, "jug": tool_jug, "box": tool_box, "book": tool_book}
 

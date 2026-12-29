@@ -1,4 +1,19 @@
-# Hybrid-experiment — 0.9.9.80.326
+# Hybrid-experiment — 0.9.9.80.328
+
+## 0.9.9.80.328 - 2026-12-29
+
+### Added
+- **Game Insert: design the trays yourself.** A new step shows all trays side by side to the same scale. Drag a compartment to a side of another one, or to its middle to change places, also between trays or to a new tray. Drag inner walls and a tray's sides; nothing gets smaller than its contents. For each compartment choose the side to reach in from, whether a pile lies high or on the floor, turned or not, and a hole in the floor. Split a compartment in two, add an empty one, put raised letters on a lid. Everything follows in 3D, one tray can be shown by itself, and Omacad's own design is one click away.
+- **Labels that can be changed.** A tray, or one compartment such as a deck, can have a thin strip with text in a slot in its side, like the exchangeable strips of the napkin ring. The strip goes in from above and the lid or the tray above keeps it there; it prints with its front down, in two colours, on a plate of its own. A # becomes the player's number.
+- **Steps can be skipped.** Next reads Skip where the game has nothing of the kind, and Players have nothing of their own makes everything shared.
+- **Boards in several piles.** Add each pile and measure its length, width and height by itself. Omacad works out which can lie beside each other and how much height they take together, can show them on top of the trays, and a small pile can go in a tray instead.
+- **The game is looked up by its name.** Type the name and press Enter: players and sometimes a picture come from Wikidata. With a free key of your own from BoardGameGeek the box size and picture come from there. Nothing is filled in until you choose Use it, only the name is sent, and a picture of your own can be chosen instead.
+- **Ways to make it fit.** When the trays do not fit in the box together, Omacad tries shared trays, no lids, its own smaller design and small parts in flat bags on top, and lists only what does fit. If nothing does, it says how full the box is with the bare contents.
+
+## 0.9.9.80.327 - 2026-12-29
+
+### Changed
+- **Game Insert: low piles lie on corner shelves.** Four smooth shelves that grow out of the corners replace the eight thin plates with sharp tips that stuck out of the walls.
 
 ## 0.9.9.80.326 - 2026-12-29
 

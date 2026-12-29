@@ -4,7 +4,7 @@ from PySide6.QtCore import QPointF, Qt
 
 from omacad.model.document import Document
 from omacad.model.game_insert import plan as P
-from omacad.model.game_insert import solids
+from omacad.model.game_insert import boards, solids
 from omacad.ui.viewport import Viewport3D
 
 GREY = 0.62
@@ -17,7 +17,6 @@ def contents(plan, placed) -> list:
         if a.tray["spacer"]:
             continue
         w, d, h = a.place["w"], a.place["d"], a.place["h"]
-        s = plan["wall"] + P.step(plan)
         for well in P.wells(plan, a.tray, w, d, h) or []:
             kind = a.tray["cells"][well.cell]["kind"]
             if well.fixed:
@@ -27,11 +26,13 @@ def contents(plan, placed) -> list:
                 rooms = P.pile_places(plan, well)
             else:
                 cell = a.tray["cells"][well.cell]
+                if not P.heap_volume(cell):
+                    continue
                 size = (well.width - 2, well.depth - 2, 0.0)
                 deep = P.heap_volume(cell) / (size[0] * size[1])
                 size = (*size[:2], max(1.0, min(deep, P.headroom(plan, a.tray, h) - 1.0)))
                 color = (0.86, 0.55, 0.45)
-                rooms = [(well.x, s, well.x + well.width, s + well.depth)]
+                rooms = [(well.x, well.y, well.x + well.width, well.y + well.depth)]
             for x0, y0, x1, y1 in rooms:
                 block = m3d.Manifold.cube(list(size)).translate(
                     [(x0 + x1 - size[0]) / 2, (y0 + y1 - size[1]) / 2, plan["floor"] + P.lift(plan, a.tray, h, well) + 0.02])
@@ -70,7 +71,7 @@ class BoxView(Viewport3D):
         self.azimuth, self.elevation = -60.0, 42.0
         self._from, self._fitted = QPointF(), None
 
-    def show_insert(self, plan, placed, parts, lift=0.0, lids=True, filled=True, current=-1):
+    def show_insert(self, plan, placed, parts, lift=0.0, lids=True, filled=True, current=-1, only=False, on_top=False):
         doc = self.doc
         doc.timeline.features.clear()
         doc.timeline.marker_index = 0
@@ -86,7 +87,12 @@ class BoxView(Viewport3D):
             feat = doc.add_preview_solid(name, solid.translate([0, 0, up]) if up else solid)
             doc.set_body_color(feat.created_body_id, list(color[:3]))
 
-        add("Box", frame(plan), (0.72, 0.55, 0.36), -1, 0.0)
+        if only and current >= 0:                       # one tray by itself
+            placed = [a for a in placed if a.index == current]
+            parts = [p for p in parts if p.place == current]
+        else:
+            only = False
+            add("Box", frame(plan), (0.72, 0.55, 0.36), -1, 0.0)
         for part in parts:
             up = level[part.place] * gap * 1.6
             if part.is_lid:
@@ -94,10 +100,18 @@ class BoxView(Viewport3D):
                     continue
                 up += gap * 0.6
             add(part.name, solids.in_box(part), part.color, part.place, up)
+        if on_top and not only:
+            z = P.usable(plan)[2] + (levels - 1) * gap * 1.6 + (gap if lift else 0.0)
+            lying = boards.lay_out(plan) or [boards.Lying(0, 0.0, 0.0, 0.0, *plan["box"][:2], plan["top"])]
+            for b in lying:
+                if min(b.w, b.d, b.h) > 0.1:
+                    shade = 0.62 + 0.09 * (b.index % 4)
+                    add("Boards", m3d.Manifold.cube([b.w - 0.6, b.d - 0.6, b.h - 0.2]).translate([b.x + 0.3, b.y + 0.3, z + b.z]),
+                        (shade, shade * 0.9, shade * 0.68), -1, 0.0)
         if filled:
             for solid, color, place in contents(plan, placed):
                 add("Contents", solid, color, place, level[place] * gap * 1.6)
-        size = (*plan["box"], round(lift, 2), levels)
+        size = (*plan["box"], round(lift, 2), levels, only and (current, *parts[0].solid.bounding_box()) if parts else 0)
         if size != self._fitted:
             self._fitted = size
             self.fit()

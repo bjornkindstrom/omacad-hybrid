@@ -8,9 +8,12 @@ from typing import List, NamedTuple, Optional, Tuple
 import manifold3d as m3d
 import numpy as np
 
+from omacad.model.game_insert import design
 from omacad.model.game_insert import plan as P
 
 DENSITY = 1.24e-3           # g/mm³, PLA; walls this thin are printed solid
+SHELF = 10.0                # how far a corner shelf goes in under a pile
+LETTERS = 0.6               # height of the text on a lid, three layers
 RIB = 0.05                  # how much a lid's ribs press against the rim
 
 
@@ -22,6 +25,23 @@ class Part(NamedTuple):
     turned: bool
     is_lid: bool
     place: int
+    pose: Optional[tuple] = None        # 3 x 4: from how it is printed to how it sits in its tray
+    deep: float = 0.0       # the tray's depth, for turning about its corner
+    rides: bool = False     # printed in the same place as the part before it: the letters in a strip
+
+
+class Pocket(NamedTuple):
+    """A slot for a label strip in a tray's side."""
+    text: str
+    side: str
+    at: float               # middle, along the side
+    length: float           # of the strip
+    z: float                # its lower edge
+    height: float
+
+
+STRIP, INLAY, LIP = 0.6, 0.4, 1.0       # strip thickness, how deep the letters go, how much of the wall holds the strip
+PAPER, INK = (0.94, 0.93, 0.89), (0.13, 0.13, 0.15)
 
 
 def _outline(w, d, inset, r, segments=6) -> np.ndarray:
@@ -73,18 +93,88 @@ def _notch(x, half, y_in, y_out, z, top, wall) -> m3d.Manifold:
     return opening.extrude(500).translate([0, 0, z]) + funnel
 
 
-def _bracket(at, way, along_x, reach, play, lift, top, wall) -> m3d.Manifold:
-    """A thin plate out from the wall at 45°, with the pile on its end: `reach` is how far it goes in under the pile's room,
-    `play` what it fills beside the pile."""
-    ends = [(0.0, lift - reach), (reach, lift), (play, lift), (play, top), (0.0, top)] if play > 0 else [
-        (0.0, lift - reach), (reach, lift), (0.0, lift)]
-    plate = m3d.CrossSection([ends]).extrude(wall).translate([0, 0, -wall / 2]).rotate([90, 0, 0])      # u along x, z up
-    turn = (0 if way > 0 else 180) if along_x else (90 if way > 0 else -90)
-    return plate.rotate([0, 0, turn]).translate([at[0], at[1], 0])
+def _shelf(corner, ways, gaps, under, z) -> Tuple[m3d.Manifold, float]:
+    """(solid, height) of a shelf in a corner with its flat top at z, growing out of both walls at 45° or steeper: `gaps` are
+    from the walls to the pile, `under` how far it goes in under the pile's corner."""
+    gx, gy = gaps
+    tall = max(gx + under, gy + under, (gx + gy + under) / math.sqrt(2))
+    top = [(0, 0), (gx + under, 0), (gx + under, gy), (gx, gy + under), (0, gy + under)]
+    pts = [(corner[0] + ways[0] * x, corner[1] + ways[1] * y, z) for x, y in top] + [(corner[0], corner[1], z - tall)]
+    return m3d.Manifold.hull_points(np.array(pts)), tall
 
 
-def _pile(plan, keep, cut, room, walls, need, lift, top, low, open_y, notch, closed):
-    """What holds one pile: fins that take up the play around it, or brackets when it lies higher than the floor; the
+def _text(text, room) -> m3d.CrossSection:
+    """The text as large as `room` allows, with its middle at 0, 0."""
+    from omacad.model import text_layout
+    shape = text_layout.layout(text=text, bold=True, h_align="center", box=room)
+    rings = [np.asarray(g.coords)[:-1, :2].tolist() for part in getattr(shape, "geoms", [shape]) if not part.is_empty
+             for g in (part.exterior, *part.interiors)]
+    out = m3d.CrossSection(rings, m3d.FillRule.EvenOdd) if rings else m3d.CrossSection()
+    x0, y0, x1, y1 = out.bounds() if rings else (0, 0, 0, 0)
+    return out.translate([-(x0 + x1) / 2, -(y0 + y1) / 2])
+
+
+def _pockets(plan, tray, w, d, h, number=1) -> Tuple[List[Pocket], List[str]]:
+    """(slots, texts that found no room). A # in the text becomes the player's number."""
+    if not (tray.get("tag") or any(c.get("tag") for c in tray["cells"])):
+        return [], []
+    got = design.rooms(plan, tray, w, d, h)
+    top = P.tray_height(plan, tray, h) - P.sink(tray["lid"]) - 0.2
+    z = max(P.FOOT + P.step(plan) + 0.3, top - 13.0)
+    out, left = [], []
+    for tag in design.tags(tray):
+        text = tag.text.replace("#", str(number))
+        size = w if tag.side in ("front", "back") else d
+        edge = 17.0 if tray["lid"] else 6.0                 # clear of the lid's ribs
+        lo, hi = edge, size - edge
+        if got and tag.cell is not None:
+            mine = [x for x in got.wells if design.key_of(tray, x.cell) == tag.cell]
+            a, b = ((min(x.x for x in mine), max(x.x + x.width for x in mine)) if tag.side in ("front", "back") else
+                    (min(x.y for x in mine), max(x.y + x.depth for x in mine)))
+            lo, hi = max(lo, a), min(hi, b)
+        room = hi - lo - 0.5 - 2 * plan["wall"]
+        if tag.side is None or room < 16.0 or top - z < 7.0:
+            left.append(tag.text)
+            continue
+        high = top - z - 0.2
+        x0, _, x1, _ = _text(text, (400.0, high - LIP - 2.4)).bounds()
+        out.append(Pocket(text, tag.side, round((lo + hi) / 2, 3), round(min(room, max(16.0, x1 - x0 + 2 * LIP + 5.0)), 2), z, high))
+    return out, left
+
+
+def homeless(plan, tray, w, d, h) -> List[str]:
+    return _pockets(plan, tray, w, d, h)[1]
+
+
+def _onto(side, at, w, d) -> np.ndarray:
+    """From a side's own frame (along it, inwards, up) to the tray's."""
+    turn, x, y = {"front": (0, at, 0.0), "right": (90, w, at), "back": (180, at, d), "left": (-90, 0.0, at)}[side]
+    c, s = round(math.cos(math.radians(turn))), round(math.sin(math.radians(turn)))
+    return np.array([[c, -s, 0, x], [s, c, 0, y], [0, 0, 1, 0]], dtype=float)
+
+
+def _pocket(p: Pocket, w, d, wall, high, top) -> Tuple[m3d.Manifold, m3d.Manifold, m3d.Manifold]:
+    """(the slot's walls, the slot, the window in front of it). The back wall grows out of the side at 45°, and the strip goes in
+    from above: a lid or the tray above keeps it there."""
+    deep, half, low = 2 * wall + design.SLOT, p.length / 2 + 0.25, p.z - 1.0
+    body = m3d.CrossSection([[(0.4, low - deep + 0.4), (deep, low), (deep, high), (0.4, high)]])     # inwards, up
+    body = body.extrude(2 * (half + wall)).transform(np.array([[0, 0, 1, -half - wall], [1, 0, 0, 0], [0, 1, 0, 0]], dtype=float))
+    slot = _box(-half, wall, p.z, half, wall + design.SLOT, top + 1)
+    window = _box(LIP - p.length / 2, -1, p.z + LIP, p.length / 2 - LIP, wall + 0.1, top + 1)
+    to = _onto(p.side, p.at, w, d)
+    return tuple(m.transform(to) for m in (body, slot, window))
+
+
+@lru_cache(maxsize=256)
+def _strip(text, length, height) -> Tuple[m3d.Manifold, m3d.Manifold]:
+    """(strip, its letters), with the front down on the plate, where it gets smooth."""
+    plate = m3d.CrossSection.square([length, height], True).extrude(STRIP).translate([0, 0, 0])
+    letters = _text(text, (length - 2 * LIP - 3.0, height - LIP - 2.4)).mirror([1, 0]).translate([0, LIP / 2]).extrude(INLAY)
+    return plate - letters, letters
+
+
+def _pile(plan, keep, cut, room, walls, need, lift, top, low, open_y, notch, closed, hole):
+    """What holds one pile: fins that take up the play around it, and corner shelves when it lies higher than the floor; the
     finger notch in the wall at `open_y`, and the hole in its floor.
     Only one wall is opened: with both open the tray is two halves on a thin floor."""
     wall, floor = plan["wall"], plan["floor"]
@@ -94,16 +184,19 @@ def _pile(plan, keep, cut, room, walls, need, lift, top, low, open_y, notch, clo
     half = min(P.NOTCH, need[0] * 0.5) / 2
     beside = max(need[0] * 0.38, half + 1.0 + wall)             # clear of the notch
     along = need[1] * 0.3
+    tall = 0.0
     if lift:
-        for sx in (-1, 1):
-            for x, way in ((walls[0], 1), (walls[2], -1)):
-                play = (x0 - walls[0] if way > 0 else walls[2] - x1) + play_x
-                keep.append(_bracket((x, mid_y + sx * along), way, True, play + min(8.0, need[0] / 4),
-                                     play if play_x > P.FIN_FROM else 0.0, floor + lift, top, wall))
-            for y, way in ((walls[1], 1), (walls[3], -1)):
-                play = (y0 - walls[1] if way > 0 else walls[3] - y1) + play_y
-                keep.append(_bracket((mid_x + sx * beside, y), way, False, play + min(8.0, need[1] / 4),
-                                     play if play_y > P.FIN_FROM else 0.0, floor + lift, top, wall))
+        under = min(SHELF, need[0] / 4, need[1] / 4)            # clear of the notch
+        for x, wx, gx in ((walls[0], 1, x0 - walls[0] + play_x), (walls[2], -1, walls[2] - x1 + play_x)):
+            for y, wy, gy in ((walls[1], 1, y0 - walls[1] + play_y), (walls[3], -1, walls[3] - y1 + play_y)):
+                shelf, high = _shelf((x, y), (wx, wy), (gx, gy), under, floor + lift)
+                keep.append(shelf)
+                tall = max(tall, high)
+                px, py = x + wx * (gx + under / 2), y + wy * (gy + under / 2)       # fins stand on the shelf
+                if play_x > P.FIN_FROM:
+                    keep.append(_box(min(x, x + wx * gx), py - wall / 2, floor + lift - 0.5, max(x, x + wx * gx), py + wall / 2, top))
+                if play_y > P.FIN_FROM:
+                    keep.append(_box(px - wall / 2, min(y, y + wy * gy), floor + lift - 0.5, px + wall / 2, max(y, y + wy * gy), top))
     else:
         if play_x > P.FIN_FROM:
             for y in (mid_y - along, mid_y + along):
@@ -114,6 +207,8 @@ def _pile(plan, keep, cut, room, walls, need, lift, top, low, open_y, notch, clo
                 keep.append(_box(x - wall / 2, walls[1], low, x + wall / 2, y0 + play_y, top))
                 keep.append(_box(x - wall / 2, y1 - play_y, low, x + wall / 2, walls[3], top))
     if not notch:
+        if hole and not closed and (not lift or lift > tall):
+            _floor_hole(cut, mid_x, mid_y, (x1 - x0 if lift else need[0]) - 14.0, (y1 - y0 if lift else need[1]) - 14.0, floor)
         return
     way = 1 if open_y < mid_y else -1                           # from the open wall inwards
     edge = y0 if way > 0 else y1
@@ -122,56 +217,85 @@ def _pile(plan, keep, cut, room, walls, need, lift, top, low, open_y, notch, clo
     z = max(foot, floor + lift - 12.0) if lift or closed else -1.0      # whole wall and floor below a lifted pile, and
     if z < top - 2.0:                                                   # above loose parts that could come up
         cut.append(_notch(mid_x, half, edge + way * reach, open_y - way, z, top=walls[4], wall=wall))
-    longest = max(x0 - walls[0], walls[2] - x1, y0 - walls[1], walls[3] - y1) + max(play_x, play_y) + 8.0
-    if plan["light"] and not closed and (not lift or lift > longest):      # low brackets stand on the floor
+    if hole and not closed and (not lift or lift > tall):         # low shelves stand on the floor
         reach = 0.0 if z > floor else reach
         deep, wide = y1 - y0 - reach - (play_y if reach else 0.0) - 14.0, (x1 - x0 if lift else need[0]) - 14.0
-        if min(deep, wide) > 10.0:
-            middle = edge + way * (reach + 7.0 + deep / 2)
-            cut.append(m3d.CrossSection.square([wide - 6, deep - 6], True).offset(3.0, m3d.JoinType.Round, 2.0, 24)
-                       .extrude(floor + 1).translate([mid_x, middle, -1]))
+        _floor_hole(cut, mid_x, edge + way * (reach + 7.0 + deep / 2), wide, deep, floor)
+
+
+def _floor_hole(cut, x, y, wide, deep, floor):
+    if min(deep, wide) > 10.0:
+        cut.append(m3d.CrossSection.square([wide - 6, deep - 6], True).offset(3.0, m3d.JoinType.Round, 2.0, 24)
+                   .extrude(floor + 1).translate([x, y, -1]))
+
+
+def _scoop(side, ends, edge, r, low, floor) -> m3d.Manifold:
+    """A rounded edge along one side, small parts slide up it to the finger. `ends` along the wall, `edge` its inside."""
+    a, b = ends
+    block = _box(a, -0.4, low, b, r, floor + r)
+    solid = block - m3d.Manifold.cylinder(b - a + 2, r, r, 48).rotate([0, 90, 0]).translate([a - 1, r, floor + r])
+    if side in ("back", "right"):
+        solid = solid.mirror([0, 1, 0])
+    if side in ("left", "right"):
+        solid = solid.mirror([1, -1, 0])                    # x and y change places
+    return solid.translate([edge, 0, 0] if side in ("left", "right") else [0, edge, 0])
 
 
 @lru_cache(maxsize=256)
 def _tray(key: str) -> m3d.Manifold:
-    plan, tray, w, d, h, closed = json.loads(key)
+    plan, tray, w, d, h, closed, pockets = json.loads(key)
     wall, floor = plan["wall"], plan["floor"]
     if tray["spacer"]:
         hollow = _stack(w, d, [(-1, wall), (h + 1, wall)])
         return _stack(w, d, [(0, 0), (h, 0)]) - hollow
     own = P.tray_height(plan, tray, h)
     outside, hollow = _shell(w, d, own, wall, floor, P.FOOT)
-    wells = P.wells(plan, tray, w, d, h)
-    if not wells:
+    got = design.rooms(plan, tray, w, d, h)
+    if not got or not got.wells:
         return outside - hollow
     low, high = 0.0, own - P.sink(tray["lid"]) - 0.2        # inner walls end just under the foot or lid above
+    s, into = wall + P.step(plan) + design.SLOT, wall / 2           # plates go into inner walls, not just up to them
+    to_x = lambda lo, hi: (0.0 if lo <= s else lo - into, w if hi >= w - s else hi + into)
+    to_y = lambda lo, hi: (0.0 if lo <= s else lo - into, d if hi >= d - s else hi + into)
     keep, cut = [], []
-    for a, b in zip(wells, wells[1:]):
-        x = a.x + a.width
-        keep.append(_box(x, 0, low, x + wall, d, high))
-    y0, y1 = wall + P.step(plan), d - wall - P.step(plan)
-    for i, well in enumerate(wells):
+    for a in got.walls:
+        (x0, x1), (y0, y1) = ((a.x0, a.x1), to_y(a.y0, a.y1)) if a.y1 - a.y0 > a.x1 - a.x0 else (to_x(a.x0, a.x1), (a.y0, a.y1))
+        keep.append(_box(x0, y0, low, x1, y1, high))
+    for well in got.wells:
+        cell = tray["cells"][well.cell]
+        sides = design.reach(plan, tray, well, w, d)
+        xs, ys = to_x(well.x, well.x + well.width), to_y(well.y, well.y + well.depth)
         if not well.fixed:
-            r = min(8.0, (high - floor) * 0.6, (y1 - y0) / 4)       # scoop: small parts slide up to the finger
-            if r > 2.0 and tray["cells"][well.cell]["kind"] == "loose":
-                left, right = (x0 if i else 0.0), (x1 if i < len(wells) - 1 else w)
-                block = _box(left, 0, low, right, y0 + r, floor + r)
-                tube = m3d.Manifold.cylinder(right - left + 2, r, r, 48).rotate([0, 90, 0]).translate([left - 1, y0 + r, floor + r])
-                keep.append(block - tube)
+            across = sides[0] in ("left", "right")
+            r = min(8.0, (high - floor) * 0.6, (well.width if across else well.depth) / 4)
+            if r > 2.0 and sides[0] and cell["kind"] == "loose":
+                edge = {"front": well.y, "back": well.y + well.depth, "left": well.x, "right": well.x + well.width}[sides[0]]
+                keep.append(_scoop(sides[0], ys if across else xs, edge, r, low, floor))
             continue
-        x0, x1 = well.x, well.x + well.width
-        into = wall / 2                                         # plates go into inner walls, not just up to them
-        ends = (0.0 if i == 0 else x0 - into, w if i == len(wells) - 1 else x1 + into)
         lift = P.lift(plan, tray, h, well)
         top = min(high, floor + lift + well.h)
+        hole = plan["light"] if cell.get("hole") is None else cell["hole"]
         for row, room in enumerate(P.pile_places(plan, well)):
             if row:                                             # the wall between two piles
-                keep.append(_box(ends[0], room[1] - wall, low, ends[1], room[1], high))
-            back = row == well.rows - 1 and row > 0             # the notch is in the tray's nearest wall
-            far = d if row == well.rows - 1 else room[3] + into
-            near = 0.0 if row == 0 else room[1] - into
-            _pile(plan, keep, cut, room, (ends[0], near, ends[1], far, own), P.pile_size(plan, well), lift, top, low, d if back else 0.0,
-                  well.notch, closed)
+                keep.append(_box(xs[0], room[1] - wall, low, xs[1], room[1], high))
+            walls = (xs[0], ys[0] if row == 0 else room[1] - into, xs[1], ys[1] if row == well.rows - 1 else room[3] + into)
+            side, need = sides[row], P.pile_size(plan, well)
+            across = side in ("left", "right")
+            if across:                                          # as if it were taken from the front, then x and y change places
+                room, walls, need = (room[1], room[0], room[3], room[2]), (walls[1], walls[0], walls[3], walls[2]), need[::-1]
+            back = side in ("back", "right")
+            open_y = walls[3] if back else walls[1]
+            if side and open_y not in (0.0, w if across else d):    # an inner wall: through it and no further
+                open_y = room[3] + wall - 0.9 if back else room[1] - wall + 0.9
+            more, less = [], []
+            _pile(plan, more, less, room, (*walls, own), need, lift, top, low, open_y, side is not None, closed, hole)
+            keep += [m.mirror([1, -1, 0]) for m in more] if across else more
+            cut += [m.mirror([1, -1, 0]) for m in less] if across else less
+    slots = []
+    for p in pockets:
+        body, slot, window = _pocket(Pocket(*p), w, d, wall, high, own)
+        keep.append(body)
+        slots += [slot, window]
     if keep:
         hollow = hollow - m3d.Manifold.batch_boolean(keep, m3d.OpType.Add)
     solid = outside - hollow
@@ -179,13 +303,20 @@ def _tray(key: str) -> m3d.Manifold:
         for x in (0.0, w):
             cut.append(m3d.Manifold.cylinder(2 * wall + 1, 9.0, 9.0, 48).rotate([0, 90, 0]).scale([1, 1, (P.sink(True) - 0.4) / 9.0])
                        .translate([x - wall - 0.5, d / 2, own]))
-    if cut:
-        solid = solid - m3d.Manifold.batch_boolean(cut, m3d.OpType.Add)
+    if cut or slots:
+        solid = solid - m3d.Manifold.batch_boolean(cut + slots, m3d.OpType.Add)
+    if tray.get("layout") and not closed and len(solid.slice(P.FOOT + s + 0.5).decompose()) > 1:
+        return _tray(json.dumps([plan, tray, w, d, h, True, pockets], sort_keys=True))       # notches that would leave loose halves end higher
     return solid
 
 
+def _label(text, w, d) -> m3d.CrossSection:
+    """The text as large as the lid allows, along its longer side."""
+    return _text(text, (max(w, d) * 0.8, min(12.0, min(w, d) * 0.4))).rotate(90.0 if d > w else 0.0).translate([w / 2, d / 2])
+
+
 @lru_cache(maxsize=128)
-def _lid(w, d, wall, floor) -> m3d.Manifold:
+def _lid(w, d, wall, floor, label="") -> m3d.Manifold:
     plan = {"wall": wall, "floor": floor}
     outside, hollow = _shell(w, d, P.lid_height(plan), wall, floor, P.LID_FOOT)
     s = wall + P.FIT
@@ -200,7 +331,9 @@ def _lid(w, d, wall, floor) -> m3d.Manifold:
         pts = [(x + sx * a * (1 if along_x else k), y + sy * b * (k if along_x else 1), z) for sx in (-1, 1)
                for sy in (-1, 1) for z, k in ((0.0, 0.1), (0.6, 1.0), (P.LID_FOOT, 1.0))]      # comes out slowly: no support
         ribs.append(m3d.Manifold.hull_points(np.array(pts)))
-    return (outside + m3d.Manifold.batch_boolean(ribs, m3d.OpType.Add)) - hollow
+    lid = (outside + m3d.Manifold.batch_boolean(ribs, m3d.OpType.Add)) - hollow
+    text = _label(label, w, d) if label.strip() else None
+    return lid + text.extrude(LETTERS + 0.1).translate([0, 0, floor - 0.1]) if text is not None else lid
 
 
 def build(plan, placed: Optional[List[P.Placed]] = None) -> List[Part]:
@@ -213,25 +346,35 @@ def build(plan, placed: Optional[List[P.Placed]] = None) -> List[Part]:
         low = P.FOOT + 2 * P.step(plan) + (P.lid_adds(plan) if a.tray["lid"] else 0.0)
         if not a.tray["spacer"] and (min(w, d) < 12.0 or h < low) or min(w, d, h) < 2.0:
             continue
-        spec = {"cells": a.tray["cells"], "lid": a.tray["lid"], "spacer": a.tray["spacer"]}
+        spec = {"cells": a.tray["cells"], "lid": a.tray["lid"], "spacer": a.tray["spacer"],
+                "layout": a.tray.get("layout")}
         closed = P.spills_below(plan, a, placed)
-        solid = _tray(json.dumps([short, spec, w, d, h, closed], sort_keys=True))
+        pockets = [] if a.tray["spacer"] else _pockets(plan, a.tray, w, d, h, a.place["copy"] + 1)[0]
+        solid = _tray(json.dumps([short, spec, w, d, h, closed, pockets], sort_keys=True))
         color = tuple(a.tray["color"])
         at = (a.x0, a.y0, a.z)
-        out.append(Part(a.label, solid, color, at, a.place["turned"], False, a.index))
+        out.append(Part(a.label, solid, color, at, a.place["turned"], False, a.index, None, d))
+        for p in pockets:
+            strip, letters = _strip(p.text, p.length, p.height)
+            stand = np.array([[-1, 0, 0, 0], [0, 0, 1, plan["wall"] + 0.1], [0, 1, 0, p.z + p.height / 2 + 0.02]], dtype=float)
+            pose = _onto(p.side, p.at, w, d) @ np.vstack([stand, [0, 0, 0, 1]])
+            pose = tuple(map(tuple, pose))
+            out.append(Part(f"{a.label} label {p.text}", strip, PAPER, at, a.place["turned"], False, a.index, pose, d))
+            out.append(Part(f"{a.label} letters {p.text}", letters, INK, at, a.place["turned"], False, a.index, pose, d, True))
         if a.tray["lid"]:
             up = P.tray_height(plan, a.tray, h) - P.sink(True)
             pale = tuple(c + (1 - c) * 0.45 for c in color)
-            out.append(Part(f"{a.label} lid", _lid(w, d, plan["wall"], plan["floor"]), pale,
-                            (a.x0, a.y0, a.z + up), a.place["turned"], True, a.index))
+            out.append(Part(f"{a.label} lid", _lid(w, d, plan["wall"], plan["floor"], a.tray.get("label", "")), pale,
+                            (a.x0, a.y0, a.z + up), a.place["turned"], True, a.index, None, d))
     return out
 
 
 def in_box(part: Part) -> m3d.Manifold:
     solid = part.solid
+    if part.pose is not None:
+        solid = solid.transform(np.array(part.pose))
     if part.turned:                                 # a quarter turn, back into the corner
-        solid = solid.rotate([0, 0, 90])
-        solid = solid.translate([-solid.bounding_box()[0], 0, 0])
+        solid = solid.rotate([0, 0, 90]).translate([part.deep, 0, 0])
     return solid.translate(list(part.at))
 
 
@@ -241,18 +384,33 @@ def grams(parts: List[Part]) -> float:
 
 def on_plates(parts: List[Part], bed: float = 256.0, margin: float = 5.0, gap: float = 4.0) -> List[List[m3d.Manifold]]:
     """The parts laid out for printing, one list per build plate, each with its corner at the origin.
-    Entry i of a plate is (part, solid) in the plate's own coordinates."""
+    Entry i of a plate is (part, solid) in the plate's own coordinates. Labels come on plates of their own: they are printed
+    in two colours, and the trays should not wait for that."""
+    labels = [p for p in parts if p.color in (PAPER, INK)]
+    if labels and len(labels) < len(parts):
+        return on_plates([p for p in parts if p.color not in (PAPER, INK)], bed, margin, gap) + on_plates(labels, bed, margin, gap)
     size = bed - 2 * margin
     plates = []                                     # [[(part, solid)], [[y, depth, used]]]
     turned = []
+    riders = {}                                     # which letters go with which strip
+    for before, p in zip(parts, parts[1:]):
+        if p.rides:
+            riders[id(before)] = p
     for p in parts:
+        if p.rides:
+            continue
         x0, y0, _, x1, y1, _ = p.solid.bounding_box()
         solid = p.solid
+        turn = x1 - x0 < y1 - y0
         if x1 - x0 < y1 - y0:
             solid = solid.rotate([0, 0, 90])
         x0, y0, z0, x1, y1, _ = solid.bounding_box()
-        turned.append((p, solid.translate([-x0, -y0, -z0]), x1 - x0, y1 - y0))
-    for p, solid, w, d in sorted(turned, key=lambda t: (-t[3], -t[2])):
+        move, both = [-x0, -y0, -z0], [(p, solid.translate([-x0, -y0, -z0]))]
+        if id(p) in riders:
+            other = riders[id(p)]
+            both.append((other, (other.solid.rotate([0, 0, 90]) if turn else other.solid).translate(move)))
+        turned.append((both, x1 - x0, y1 - y0))
+    for both, w, d in sorted(turned, key=lambda t: (-t[2], -t[1])):
         for items, rows in plates + [([], [])]:
             row = next((r for r in rows if d <= r[1] + 0.01 and r[2] + w <= size + 0.01), None)
             if row is None:
@@ -263,7 +421,7 @@ def on_plates(parts: List[Part], bed: float = 256.0, margin: float = 5.0, gap: f
                 rows.append(row)
             if not items:
                 plates.append((items, rows))
-            items.append((p, solid.translate([margin + row[2], margin + row[0], 0])))
+            items += [(p, solid.translate([margin + row[2], margin + row[0], 0])) for p, solid in both]
             row[2] += w + gap
             break
     return [items for items, _ in plates]

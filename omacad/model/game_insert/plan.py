@@ -14,8 +14,9 @@ RADIUS = 3.0                # outer corners
 CARD_PLAY = 1.0             # a card's well is this much larger than the card
 HEAD = 1.0                  # air above a pile
 FIN_FROM = 2.0              # more play than this beside a pile is taken up by fins
-FINGERS = 28.0              # narrowest deep well one can take loose things out of
-LIFT_FROM = 4.0             # a pile lower than its tray by more than this lies on brackets, up where it is reached
+FINGERS = 28.0              # narrowest well one can take loose things out of
+WIDE = 12.0                 # with more play than this beside it a pile stays on the floor: the shelves would be large
+LIFT_FROM = 4.0             # a pile lower than its tray by more than this lies on corner shelves, up where it is reached
 NOTCH = 22.0                # widest finger notch
 BED = 250.0                 # largest side of a tray (256 mm plate with a margin)
 AIR = 1.15                  # a poured heap settles differently each time
@@ -134,7 +135,8 @@ class Well:
     fixed: bool             # a pile that must be held still; otherwise poured and any larger size will do
     notch: bool = False
     rows: int = 1           # piles behind each other in the well, each with its notch on its own side
-    x: float = 0.0          # where the well is in the tray, and how wide (filled in by `wells`)
+    x: float = 0.0          # where the well is in the tray, and how large (filled in by `wells`)
+    y: float = 0.0
     width: float = 0.0
     depth: float = 0.0
 
@@ -208,7 +210,7 @@ def _needs(plan, tray, inside: float, depth: Optional[float], turned: bool, rows
         return None
     for i, cell in enumerate(tray["cells"]):
         if cell["kind"] in ("loose", "pieces"):
-            wide = FINGERS if inside > 18.0 else 20.0
+            wide = FINGERS
             if cell["kind"] == "pieces":
                 b, c, a = content_size(cell)
                 if a + HEAD > inside:
@@ -236,6 +238,10 @@ def smallest(plan, tray, inside: float, depth: Optional[float], turned: bool, ro
 
 def wells(plan, tray, w: float, d: float, h: float) -> Optional[List[Well]]:
     """The tray's wells when it is w x d x h outside: room to spare goes to what is poured. None: too small."""
+    if tray.get("layout"):
+        from omacad.model.game_insert import design
+        got = design.rooms(plan, tray, w, d, h)
+        return None if got is None else got.wells
     inner_w, inner_d = w - _around(plan), d - _around(plan)
     best = None
     for turned in (False, True):
@@ -253,7 +259,7 @@ def wells(plan, tray, w: float, d: float, h: float) -> Optional[List[Well]]:
     x0 = plan["wall"] + step(plan)
     for well in ws:
         well.width = well.w + (spare * well.w / total if any(well is g for g in grow) else 0.0)
-        well.x, well.depth = x0, inner_d
+        well.x, well.y, well.depth = x0, plan["wall"] + step(plan), inner_d
         x0 += well.width + plan["wall"]
     return ws
 
@@ -262,12 +268,25 @@ def lift(plan, tray, h: float, well: Well) -> float:
     """How high above the floor the pile lies: just under the lid or the tray above, so that it cannot tumble when the box
     stands on its side."""
     air = headroom(plan, tray, h) - 0.2 - well.h
-    return air if well.fixed and well.notch and air > LIFT_FROM else 0.0
+    wish = tray["cells"][well.cell].get("raised")           # None: as it is best
+    if not well.fixed or wish is False:
+        return 0.0
+    if wish is None and well.width:
+        w, d = pile_size(plan, well)
+        x0, y0, x1, y1 = pile_places(plan, well)[0]
+        if max(x1 - x0 - w, y1 - y0 - d) / 2 > WIDE:
+            return 0.0
+    return air if air > (1.0 if wish else LIFT_FROM) and (well.notch or wish) else 0.0
+
+
+def can_spill(cell) -> bool:
+    """Small things that can fall out of an open tray; an empty compartment has none."""
+    return cell["kind"] != "cards" and not (cell["kind"] == "loose" and heap_volume(cell) <= 0)
 
 
 def pile_places(plan, well: Well) -> List[Tuple[float, float, float, float]]:
     """(x0, y0, x1, y1) of the room of each pile in a fixed well: one, or two behind each other with a wall between."""
-    y0 = plan["wall"] + step(plan)
+    y0 = well.y
     each = (well.depth - (well.rows - 1) * plan["wall"]) / well.rows
     return [(well.x, y0 + r * (each + plan["wall"]), well.x + well.width, y0 + r * (each + plan["wall"]) + each)
             for r in range(well.rows)]
@@ -308,6 +327,8 @@ class Placed:
 
 
 def copies(plan, tray) -> int:
+    if tray.get("bag"):
+        return 0                                            # no tray at all
     return max(1, int(plan["players"])) if tray["per_player"] else 1
 
 
@@ -363,7 +384,7 @@ def settle(plan) -> List[Placed]:
 
 def spills_below(plan, me: Placed, all_placed: List[Placed]) -> bool:
     """True when something under this tray is open and small enough to come up through a hole in its floor."""
-    return any(not o.tray["lid"] and not o.tray["spacer"] and any(c["kind"] != "cards" for c in o.tray["cells"])
+    return any(not o.tray["lid"] and not o.tray["spacer"] and any(can_spill(c) for c in o.tray["cells"])
                for o in all_placed if o.index in me.below)
 
 
@@ -373,11 +394,24 @@ class Check:
     level: str              # "error", "warning"
     text: str
     places: tuple = ()      # indices in plan["places"]
+    shut: bool = False      # a pile nobody can reach
 
 
 def usable(plan) -> Tuple[float, float, float]:
-    """The room for trays: inside the box, under the boards and the rule book."""
-    return plan["box"][0], plan["box"][1], plan["box"][2] - plan["top"]
+    """The room for trays: inside the box, under the boards, the rule book and small parts in bags."""
+    return plan["box"][0], plan["box"][1], plan["box"][2] - plan["top"] - bags_height(plan)
+
+
+def bags_height(plan) -> float:
+    """How high the parts kept in bags lie, spread out flat on top of the trays."""
+    volume = thick = 0.0
+    for tray in plan["trays"]:
+        for cell in tray["cells"] if tray.get("bag") else ():
+            a, b, t = content_size(cell)
+            many = max(1, int(plan["players"])) if tray["per_player"] else 1
+            volume += many * (heap_volume(cell) if cell["kind"] in ("loose", "pieces") else a * b * t * cell["count"] * 1.4)
+            thick = max(thick, t)
+    return max(thick, volume / max(1.0, plan["box"][0] * plan["box"][1] * 0.7)) + 0.5 if volume else 0.0
 
 
 def _free(me: Placed, others: List[Placed], axis: int, size: float) -> float:
@@ -398,13 +432,16 @@ def _free(me: Placed, others: List[Placed], axis: int, size: float) -> float:
 
 
 def checks(plan, placed: Optional[List[Placed]] = None) -> List[Check]:
+    from omacad.model.game_insert import boards, design
     placed = settle(plan) if placed is None else placed
     lx, ly, lz = usable(plan)
     out = []
     if min(lx, ly, lz) <= 0:
         return [Check("error", "The boards on top leave no height for trays.")]
+    if boards.too_large(plan):
+        out.append(Check("error", f"{', '.join(boards.too_large(plan))} on top: larger than the box."))
     if arrange_needed(plan):
-        out.append(Check("warning", "Some trays have no place yet: press Arrange."))
+        out.append(Check("warning", "Some trays have no place yet: tick \"Arrange by itself\"."))
     for a in placed:
         w, d, h = a.place["w"], a.place["d"], a.place["h"]
         me = (a.index,)
@@ -414,8 +451,19 @@ def checks(plan, placed: Optional[List[Placed]] = None) -> List[Check]:
             out.append(Check("error", f"{a.label} is {a.top - lz:.1f} mm too high under the boards.", me))
         if max(w, d) > BED:
             out.append(Check("error", f"{a.label} is larger than the build plate ({BED:g} mm).", me))
-        if not a.tray["spacer"] and wells(plan, a.tray, w, d, h) is None:
+        ws = [] if a.tray["spacer"] else wells(plan, a.tray, w, d, h)
+        if ws is None:
             out.append(Check("error", f"{a.label} is too small for its contents.", me))
+        elif a.place["copy"] == 0:
+            shut = {x.cell for x in ws if x.fixed and x.notch and a.tray["cells"][x.cell].get("reach", "auto") != "none"
+                    and None in design.reach(plan, a.tray, x, w, d)}
+            out += [Check("warning", f"{a.tray['cells'][i]['name']} in {a.label} lies in the middle, with no side to take it "
+                          "from: move it, or choose a side.", me, True) for i in sorted(shut)]
+        if ws and a.place["copy"] == 0 and not a.tray["spacer"]:
+            from omacad.model.game_insert import solids
+            for text in solids.homeless(plan, a.tray, w, d, h):
+                out.append(Check("warning", f"No room for the label \"{text}\" in the sides of {a.label}: choose another side, or "
+                                 "put the text on the lid.", me))
         if not a.held:
             out.append(Check("error", f"{a.label} does not stand steadily on what is below it.", me))
         for b in placed:
@@ -427,7 +475,7 @@ def checks(plan, placed: Optional[List[Placed]] = None) -> List[Check]:
         above = [b for b in placed if a.index in b.below]
         if not above and not a.tray["spacer"]:
             up = lz - a.top
-            loose = not a.tray["lid"] and any(c["kind"] != "cards" for c in a.tray["cells"])
+            loose = not a.tray["lid"] and any(can_spill(c) for c in a.tray["cells"])
             if loose:
                 out.append(Check("warning", f"{a.label} has no lid: its contents can fall out when the box is on its side.", me))
             if up > 3.0:

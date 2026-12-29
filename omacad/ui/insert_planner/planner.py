@@ -5,16 +5,18 @@ from pathlib import Path
 
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QKeySequence, QShortcut
-from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QFileDialog, QHBoxLayout, QLabel, QMessageBox, QPushButton,
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QFileDialog, QHBoxLayout, QLabel, QMenu, QMessageBox, QPushButton,
                                QScrollArea, QSlider, QSplitter, QStackedWidget, QVBoxLayout, QWidget)
 
 from omacad import applog
 from omacad.hybrid_paths import DATA_DIR
-from omacad.model.game_insert import pack, solids
+from omacad.model.game_insert import boards, design, pack, rescue, solids
 from omacad.model.game_insert import plan as P
 from omacad.ui.expr_spin import ExprDoubleSpinBox
 from omacad.ui.insert_planner import guide
+from omacad.ui.insert_planner.board import DesignBoard
 from omacad.ui.insert_planner.box_view import BoxView
+from omacad.ui.insert_planner.design_page import DesignPage
 from omacad.ui.insert_planner.map_view import MapView
 
 DRAFT = DATA_DIR / "game_insert_draft.json"
@@ -25,6 +27,7 @@ class InsertPlanner(QDialog):
         super().__init__(parent)
         self.doc, self.group_id = doc, group_id
         self.draft = None if group_id else draft           # an insert in the model keeps its own plan
+        self._designed = False
         self.auto = True                                    # arranged again after every change, until a tray is moved by hand
         self.plan = self._first_plan()
         self.placed, self.parts, self.found, self.problem = [], [], [], None
@@ -65,9 +68,9 @@ class InsertPlanner(QDialog):
 
     # ---- the window -------------------------------------------------------------------------------------------------
     def _build_guide(self) -> QWidget:
-        self.tools_page, self.finish = guide.ToolsPage(self), guide.FinishPage(self)
+        self.tools_page, self.finish, self.designer = guide.ToolsPage(self), guide.FinishPage(self), DesignPage(self)
         self.pages = [self.tools_page, guide.BoxPage(self), guide.BoardsPage(self), guide.PlayersPage(self),
-                      guide.CardsPage(self), guide.TokensPage(self), guide.PiecesPage(self), self.finish]
+                      guide.CardsPage(self), guide.TokensPage(self), guide.PiecesPage(self), self.designer, self.finish]
         side = QWidget()
         lay = QVBoxLayout(side)
         lay.setContentsMargins(0, 0, 0, 0)
@@ -82,7 +85,7 @@ class InsertPlanner(QDialog):
             area.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
             area.setWidget(page)
             self.stack.addWidget(area)
-            page.changed.connect(self.changed)
+            page.changed.connect(self.design_changed if page is self.designer else self.changed)
             if isinstance(page, guide.ContentsPage):
                 page.entry_chosen.connect(self.show_tray)
         self.cmb_step.activated.connect(self.go)
@@ -112,17 +115,27 @@ class InsertPlanner(QDialog):
         self.sld_lift.setAccessibleName("Lift apart")
         self.sld_lift.valueChanged.connect(lambda _v: self.draw())
         self.chk_lids, self.chk_filled = QCheckBox("Lids"), QCheckBox("Contents")
+        self.chk_boards = QCheckBox("On top")
+        self.chk_boards.setToolTip("Shows the boards, mats and rules that lie on the trays")
+        self.chk_boards.toggled.connect(lambda _on: self.draw())
+        self.chk_only = QCheckBox("Only this tray")
+        self.chk_only.setToolTip("Shows the chosen tray by itself, larger")
+        self.chk_only.toggled.connect(lambda _on: self.draw())
         for c in (self.chk_lids, self.chk_filled):
             c.setChecked(True)
             c.toggled.connect(lambda _on: self.draw())
         self.lbl_status = QLabel("")
         self.lbl_status.setWordWrap(True)
+        self.btn_ways = self._button("Ways to make it fit…", self.show_ways)
+        self.btn_ways.setToolTip("Tries what can be left out or made simpler, and shows what does fit")
+        self.btn_ways.hide()
         top = QWidget()
         lay = QVBoxLayout(top)
         lay.setContentsMargins(0, 0, 0, 0)
         lay.addWidget(self.view, 1)
-        lay.addLayout(self._line(QLabel("Lift apart:"), self.sld_lift, self.chk_lids, self.chk_filled))
+        lay.addLayout(self._line(QLabel("Lift apart:"), self.sld_lift, self.chk_lids, self.chk_filled, self.chk_boards, self.chk_only))
         lay.addWidget(self.lbl_status)
+        lay.addLayout(self._line(self.btn_ways, None))
 
         self.cmb_level = QComboBox()
         self.cmb_level.activated.connect(self.map.set_level)
@@ -154,7 +167,14 @@ class InsertPlanner(QDialog):
         lay.addLayout(self._line(self.btn_turn, self.btn_up, self.btn_down, None))
         both = QSplitter(Qt.Orientation.Vertical)
         both.addWidget(top)
-        both.addWidget(bottom)
+        self.board = DesignBoard()
+        self.board.edited.connect(self.design_edited)
+        self.board.selected.connect(self.board_chosen)
+        self.board.told.connect(self.designer.tell)
+        self.below = QStackedWidget()                       # the plan of the box, or the board with all trays
+        self.below.addWidget(bottom)
+        self.below.addWidget(self.board)
+        both.addWidget(self.below)
         both.setSizes([430, 400])
         return both
 
@@ -176,9 +196,20 @@ class InsertPlanner(QDialog):
         index = max(0, min(index, len(self.pages) - 1))
         self.stack.setCurrentIndex(index)
         self.cmb_step.setCurrentIndex(index)
+        designing = self.pages[index] is self.designer
+        self.below.setCurrentIndex(int(designing))
+        if designing and self.board.tray() is None:
+            place = self.map.place()
+            tray = place["tray"] if place else next((s.tray["id"] for s in self.board.sheets), "")
+            self.board.select(tray)
+            self.show_tray(tray)
         self.pages[index].load()
         self.btn_back.setEnabled(index > 0)
         self.btn_next.setEnabled(index < len(self.pages) - 1)
+        self._name_next()
+
+    def _name_next(self):
+        self.btn_next.setText("Skip →" if self.page.is_empty() else "Next →")
 
     def next(self):
         self.go(self.stack.currentIndex() + 1)
@@ -193,7 +224,20 @@ class InsertPlanner(QDialog):
     # ---- changes ----------------------------------------------------------------------------------------------------
     def changed(self):
         """Something was typed in the guide: the box follows after a short pause."""
+        self._name_next()
         self.timer.start()
+
+    def design_changed(self):
+        self._designed = True
+        self.timer.start()
+
+    def design_edited(self):
+        self._designed = True
+        self.refresh()
+
+    def board_chosen(self, tray_id: str, _key: str):
+        self.show_tray(tray_id)
+        self.designer.load()
 
     def set_auto(self, on: bool):
         self.auto = on
@@ -213,11 +257,15 @@ class InsertPlanner(QDialog):
         """Arranges (when it does that by itself), checks and builds the plan as it is now, and remembers it."""
         self.timer.stop()
         self.problem = None
+        boards.measure(self.plan)                           # the box may have another size now
         if any(t["cells"] for t in self.plan["trays"]):
             if self.auto:
                 self.problem = pack.arrange(self.plan)
+            elif self._designed:                            # what was placed by hand stays there
+                design.fit_places(self.plan)
         else:
             self.plan["trays"], self.plan["places"] = [], []
+        self._designed = False
         self.plan["auto"] = self.auto
         now = json.dumps(self.plan)
         if now != self._now:
@@ -255,12 +303,20 @@ class InsertPlanner(QDialog):
         self.lbl_status.setText((("⛔ " if worst.level == "error" else "⚠ ") + worst.text + more) if worst else
                                 f"✅ Everything fits and lies still. About {weight:.0f} g." if self.parts else
                                 "The trays show here as soon as you add contents.")
+        self.btn_ways.setVisible(bool(self.problem))
+        self._name_next()
+        self.board.show_plan(self.plan)
+        if self.page is self.designer:
+            place = self.map.place()
+            if self.board.tray_id and (place is None or place["tray"] != self.board.tray_id):   # the places are new
+                self.map.current = next((a.index for a in self.placed if a.tray["id"] == self.board.tray_id), -1)
+            self.designer.load()
         self._show_tray_fields()
         self.draw()
 
     def draw(self):
         self.view.show_insert(self.plan, self.placed, self.parts, self.sld_lift.value() / 100.0, self.chk_lids.isChecked(),
-                              self.chk_filled.isChecked(), self.map.current)
+                              self.chk_filled.isChecked(), self.map.current, self.chk_only.isChecked(), self.chk_boards.isChecked())
 
     def replace_plan(self, plan):
         self.plan = plan
@@ -309,6 +365,27 @@ class InsertPlanner(QDialog):
             p["level"] = used.index(p["level"])
         self.map.level = place["level"]
         self.moved_by_hand()
+
+    # ---- when it does not fit ---------------------------------------------------------------------------------------
+    def ways_menu(self) -> QMenu:
+        menu = QMenu(self)
+        self.setCursor(Qt.CursorShape.WaitCursor)
+        try:
+            found = rescue.ways(self.plan)
+        finally:
+            self.unsetCursor()
+        for way in found:
+            menu.addAction(f"{way.text}  (about {way.grams:.0f} g)").triggered.connect(lambda _=False, w=way: self.replace_plan(w.plan))
+        return menu
+
+    def show_ways(self):
+        if self.timer.isActive():
+            self.refresh()
+        menu = self.ways_menu()
+        if menu.isEmpty():
+            self.lbl_status.setText(f"⛔ {rescue.no_way(self.plan)}")
+        else:
+            menu.exec(self.btn_ways.mapToGlobal(self.btn_ways.rect().bottomLeft()))
 
     # ---- undo -------------------------------------------------------------------------------------------------------
     def _step(self, take, give):

@@ -8,13 +8,18 @@ from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
 from omacad.model.document import Document
+from omacad.model.game_insert import lookup
 from omacad.model.game_insert import plan as P
 from omacad.ui.insert_planner import InsertPlanner, guide
 from omacad.ui.insert_planner.pictures import PICTURES, TOOLS, Picture
 
 
 @pytest.fixture
-def planner(tmp_path):
+def planner(tmp_path, monkeypatch):
+    def no_internet(_url, _token=""):
+        raise lookup.LookupFailed("No contact")
+    monkeypatch.setattr(lookup, "fetch", no_internet)
+    monkeypatch.setattr(guide, "PICTURES_DIR", tmp_path / "pictures")
     QApplication.instance() or QApplication([])
     w = InsertPlanner(Document(), draft=tmp_path / "draft.json")
     yield w
@@ -161,3 +166,196 @@ def test_no_text_is_cut_off(planner):
             if w.isVisible():
                 assert w.width() + 1 >= min(w.minimumSizeHint().width(), 400), (page.title, w)
         assert page.width() <= planner.stack.currentWidget().viewport().width() + 1, page.title
+
+
+def test_a_compartment_is_dragged_to_another_tray(planner):
+    planner.resize(1300, 900)
+    planner.replace_plan(P.el_dorado())
+    planner.go(planner.pages.index(planner.designer))
+    b = planner.board
+    b.resize(800, 420)
+    assert planner.below.currentWidget() is b and len(b.sheets) == 3
+    at = {}
+    for s in b.sheets:
+        for key, r in b.cells(s).items():
+            at[s.tray["cells"][P_index(s.tray, key)]["name"]] = r
+    start, to = at["Blockades"].center().toPoint(), at["Expedition cards"]
+    end = QPoint(int(to.center().x()), int(to.top() + 4))
+    QTest.mousePress(b, Qt.MouseButton.LeftButton, pos=start)
+    assert planner.designer.box_cell.title().endswith("Blockades")
+    drag(b, end)
+    assert b._drop[2] == "back" and not b.grab().isNull()
+    QTest.mouseRelease(b, Qt.MouseButton.LeftButton, pos=end)
+    market = next(t for t in planner.plan["trays"] if t["name"] == "Market")
+    assert [c["name"] for c in market["cells"]] == ["Expedition cards", "Blockades"] and market["layout"]["dir"] == "y"
+    assert planner.auto and "⛔" not in planner.lbl_status.text() and planner.designer.box_cell.title().endswith("Blockades")
+    planner.undo()
+    assert [len(t["cells"]) for t in planner.plan["trays"] if not t["spacer"]] == [2, 1, 2]
+
+
+def wait_for(done, ms=3000):
+    for _ in range(ms // 20):
+        if done():
+            return
+        QTest.qWait(20)
+
+
+def P_index(tray, key):
+    from omacad.model.game_insert import design
+    return design.index_of(tray, key)
+
+
+def drag(widget, to):
+    from PySide6.QtCore import QPointF
+    from PySide6.QtGui import QMouseEvent
+    QApplication.sendEvent(widget, QMouseEvent(QEvent.Type.MouseMove, QPointF(to), widget.mapToGlobal(QPointF(to)), Qt.MouseButton.NoButton,
+                                               Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier))
+
+
+def test_walls_and_sides_are_pulled(planner):
+    planner.replace_plan(P.el_dorado())
+    planner.go(planner.pages.index(planner.designer))
+    b = planner.board
+    b.resize(800, 420)
+    s = b.sheets[0]
+    side = QPoint(int(s.rect.right()), int(s.rect.center().y()))
+    QTest.mousePress(b, Qt.MouseButton.LeftButton, pos=side)
+    drag(b, side + QPoint(60, 0))
+    QTest.mouseRelease(b, Qt.MouseButton.LeftButton, pos=side + QPoint(60, 0))
+    least = planner.plan["trays"][0]["least"]
+    assert least[0] > 110 and least[1] == 0 and all(p["w"] >= least[0] - 0.1 for p in planner.plan["places"] if p["tray"] == "t1")
+    s = b.sheets[0]
+    w = s.rooms.walls[0]
+    wall = b.to_px(s, w.x0, w.y0, w.x1, w.y1).center().toPoint()
+    QTest.mousePress(b, Qt.MouseButton.LeftButton, pos=wall)
+    drag(b, wall + QPoint(12, 0))
+    QTest.mouseRelease(b, Qt.MouseButton.LeftButton, pos=wall + QPoint(12, 0))
+    assert planner.plan["trays"][0]["layout"]["share"][0] > 1
+
+
+def test_fields_of_the_designer(planner):
+    planner.replace_plan(P.el_dorado())
+    planner.go(planner.pages.index(planner.designer))
+    d, b = planner.designer, planner.board
+    b.select("t3", "#0")
+    planner.board_chosen("t3", "#0")
+    d.cmb_reach.setCurrentIndex(d.cmb_reach.findData("left"))
+    d.cmb_reach.activated.emit(d.cmb_reach.currentIndex())
+    d.txt_label.setText("Board")
+    d.txt_label.textEdited.emit("Board")
+    planner.refresh()
+    t = planner.plan["trays"][2]
+    assert t["cells"][0]["reach"] == "left" and t["label"] == "Board" and d.cmb_reach.currentData() == "left"
+    d.btn_split.click()
+    assert len(planner.plan["trays"][2]["cells"]) == 3 and d.box_cell.title().endswith("Cave tokens 2")
+    d.chk_bag.setChecked(True)
+    planner.refresh()
+    assert not any(a.tray["id"] == "t3" for a in planner.placed)
+    planner.go(len(planner.pages) - 1)
+    assert "bags" in planner.finish.lbl_weight.text()
+
+
+def test_ways_to_make_it_fit(planner):
+    plan = P.el_dorado()
+    plan["top"] = 44.0
+    planner.replace_plan(plan)
+    assert not planner.btn_ways.isHidden()
+    menu = planner.ways_menu()
+    assert menu.actions()
+    menu.actions()[0].trigger()
+    assert planner.btn_ways.isHidden() and "⛔" not in planner.lbl_status.text()
+
+
+def test_the_game_is_looked_up_by_name(planner, monkeypatch):
+    from PySide6.QtCore import QBuffer
+    from PySide6.QtGui import QPixmap
+    pix, buffer = QPixmap(40, 30), QBuffer()
+    pix.fill(Qt.GlobalColor.red)
+    pix.save(buffer, "PNG")
+    asked = []
+    game = lookup.Game("Azul", "2017 board game", "BoardGameGeek", 4, (260.0, 260.0, 70.0), "https://x/y.png")
+    monkeypatch.setattr(lookup, "search", lambda name, token="": asked.append(name) or [game])
+    monkeypatch.setattr(lookup, "picture", lambda g: (bytes(buffer.data()), "A. Person, CC BY"))
+    page = page_of(planner, guide.BoxPage)
+    page.txt_name.setText("azul")
+    before = dict(planner.plan)
+    QTest.keyClick(page.txt_name, Qt.Key.Key_Return)
+    assert planner.page is page                                     # Enter looks up, it does not go on
+    wait_for(lambda: bool(page.games), 3000)
+    assert asked == ["azul"] and planner.plan["box"] == before["box"]       # nothing is filled in by itself
+    page.btn_use.click()
+    assert planner.plan["name"] == "Azul" and planner.plan["players"] == 4
+    assert planner.plan["box"] == [256.0, 256.0, 68.0] and "measure" in planner.plan["note"]
+    wait_for(lambda: bool(planner.plan.get("picture")), 3000)
+    assert not page.lbl_picture.isHidden() and "CC BY" in page.lbl_credit.text()
+    assert (guide.PICTURES_DIR / planner.plan["picture"]).is_file()
+
+
+def test_lookup_without_internet_says_so(planner):
+    page = page_of(planner, guide.BoxPage)
+    page.txt_name.setText("Some game")
+    page.look_up()
+    wait_for(lambda: "No contact" in page.lbl_found.text(), 3000)
+    assert "No contact" in page.lbl_found.text() and page.found_row.isHidden()
+
+
+def test_piles_of_boards_are_measured_one_by_one(planner):
+    planner.replace_plan(P.el_dorado())
+    page = page_of(planner, guide.BoardsPage)
+    page.add()
+    assert planner.plan["boards"][0]["h"] == 28 and page.one.isHidden() and page.picture.name == "board_piles"
+    page.spn["h"].setValue(20)
+    page.add()
+    for key, v in (("w", 120), ("d", 260), ("h", 8)):
+        page.spn[key].setValue(v)
+    page.add()
+    for key, v in (("w", 130), ("d", 200), ("h", 6)):
+        page.spn[key].setValue(v)
+    planner.refresh()
+    assert planner.plan["top"] == 28 and "2 layers" in page.lbl_sum.text()       # the small ones beside each other
+    planner.chk_boards.setChecked(True)
+    assert sum(b.name.startswith("Boards") for b in planner.view.doc.bodies.values()) == 3
+    page.spn["w"].setValue(400)
+    assert "larger than the box" in page.lbl_sum.text()
+    page.spn["w"].setValue(100)
+    page.to_tray()
+    planner.refresh()
+    assert len(planner.plan["boards"]) == 2 and any(t["name"] == "Boards 3" for t in planner.plan["trays"])
+    page.remove()
+    page.remove()
+    assert not planner.plan["boards"] and not page.one.isHidden()
+
+
+def test_steps_without_anything_can_be_skipped(planner):
+    page = page_of(planner, guide.PiecesPage)
+    assert planner.btn_next.text() == "Skip →" and not page.lbl_skip.isHidden()
+    page.add("pieces")
+    assert planner.btn_next.text() == "Next →" and page.lbl_skip.isHidden()
+    planner.replace_plan(P.el_dorado())
+    page = page_of(planner, guide.PlayersPage)
+    page.chk_none.setChecked(True)
+    planner.refresh()
+    assert planner.btn_next.text() == "Skip →" and not any(t["per_player"] for t in planner.plan["trays"])
+    cells = {c["name"]: c["count"] for t in planner.plan["trays"] for c in t["cells"]}
+    assert cells["Starting cards"] == 32 and cells["Explorers"] == 8
+    assert page_of(planner, guide.CardsPage).chk_each.isHidden()
+
+
+def test_a_label_is_typed_in_the_designer(planner, tmp_path):
+    planner.replace_plan(P.el_dorado())
+    planner.go(planner.pages.index(planner.designer))
+    d = planner.designer
+    planner.board.select("t2", "#0")
+    planner.board_chosen("t2", "#0")
+    d.txt_cell_tag.setText("Expedition")
+    d.txt_cell_tag.textEdited.emit("Expedition")
+    planner.refresh()
+    assert planner.plan["trays"][1]["cells"][0]["tag"] == "Expedition" and d.txt_cell_tag.text() == "Expedition"
+    assert any(p.rides for p in planner.parts) and not planner.board.grab().isNull()
+    files = planner.export_to(tmp_path)
+    assert len(files) == len(solids_plates(planner))
+
+
+def solids_plates(planner):
+    from omacad.model.game_insert import solids
+    return solids.on_plates(planner.parts)

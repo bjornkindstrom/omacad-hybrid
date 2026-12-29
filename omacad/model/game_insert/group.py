@@ -70,7 +70,7 @@ class GameInsertMixin:
 
 
 def export_plates(plan: dict, folder, stem: str) -> List[str]:
-    """One 3MF per build plate, everything in one filament. Returns the files."""
+    """One 3MF per build plate, in one filament; a plate with labels in two. Returns the files."""
     from pathlib import Path
     from omacad.io.exporter import Exporter
     from omacad.model.document import Document
@@ -79,8 +79,10 @@ def export_plates(plan: dict, folder, stem: str) -> List[str]:
         doc = Document()
         for part, solid in plate:
             mesh = solid.to_mesh64()
-            doc.import_mesh(part.name, np.asarray(mesh.vert_properties, dtype=float)[:, :3].tolist(),
+            feat = doc.import_mesh(part.name, np.asarray(mesh.vert_properties, dtype=float)[:, :3].tolist(),
                             np.asarray(mesh.tri_verts, dtype=int).tolist())
+            if part.color in (solids.PAPER, solids.INK):
+                doc.set_body_color(feat.created_body_id, list(part.color))
         path = Path(folder) / f"{stem} plate {n}.3mf"
         if not Exporter.export_all_to_3mf(doc, str(path)):
             raise OSError(f"Could not write {path}")

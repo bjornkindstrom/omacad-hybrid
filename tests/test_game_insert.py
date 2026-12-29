@@ -80,7 +80,7 @@ def test_trays_are_one_ring_not_halves_on_a_thin_floor(dorado):
         tall = part.solid.bounding_box()[5]
         z = 0.1
         while z < tall - 8.0:
-            wide = [c for c in part.solid.slice(z).decompose() if c.area() > 15.0]      # brackets start as small plates
+            wide = [c for c in part.solid.slice(z).decompose() if c.area() > 15.0]      # shelves start small
             assert len(wide) == 1, (part.name, z)
             z += 1.0
 
@@ -255,3 +255,21 @@ def test_plates_hold_all_parts_apart(dorado, tmp_path):
             assert all((a ^ b).volume() < 1e-9 for _, b in plate[:i])
     files = export_plates(dorado, tmp_path, "Dorado")
     assert [f.rsplit("/", 1)[-1] for f in files] == [f"Dorado plate {i + 1}.3mf" for i in range(len(plates))]
+
+
+def test_board_piles_lie_beside_each_other_when_they_can():
+    from omacad.model.game_insert import boards
+    plan = P.default_plan()
+    pile = lambda name, w, d, h: {"name": name, "w": w, "d": d, "h": h}
+    plan.update(box=[300.0, 200.0, 70.0], boards=[pile("Map", 0, 0, 12), pile("A", 190, 140, 9), pile("B", 150, 95, 7), pile("C", 98, 149, 4)])
+    boards.measure(plan)
+    lying = boards.lay_out(plan)
+    assert plan["top"] == 25 == boards.height(plan)                         # two small ones share a layer with nothing over it
+    for i, a in enumerate(lying):
+        assert a.x + a.w <= 300.01 and a.y + a.d <= 200.01
+        for b in lying[:i]:
+            assert a.z >= b.z + b.h - 1e-6 or b.z >= a.z + a.h - 1e-6 or a.x >= b.x + b.w or b.x >= a.x + a.w \
+                or a.y >= b.y + b.d or b.y >= a.y + a.d
+    assert P.usable(plan)[2] == 45 and not boards.too_large(plan)
+    plan["boards"].append(pile("Huge", 310, 100, 2))
+    assert boards.too_large(plan) == ["Huge"] and any("larger than the box" in c.text for c in P.checks(plan))

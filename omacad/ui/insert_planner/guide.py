@@ -1,11 +1,18 @@
 """The pages of the measuring guide. Each asks for one thing, shows how to measure it, and writes it into the plan."""
+import hashlib
+import threading
+
 from PySide6.QtCore import QEvent, Qt, Signal
-from PySide6.QtWidgets import (QCheckBox, QComboBox, QFormLayout, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QListWidget,
+from PySide6.QtGui import QPixmap
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QFileDialog, QFormLayout, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QListWidget,
                                QListWidgetItem, QPushButton, QSpinBox, QStackedWidget, QVBoxLayout, QWidget)
 
+from omacad.hybrid_paths import DATA_DIR
+from omacad.model.game_insert import boards, lookup, rescue
 from omacad.model.game_insert import plan as P
 from omacad.ui.expr_spin import ExprDoubleSpinBox
 from omacad.ui.insert_planner.pictures import Picture
+from omacad.ui.settings import get_settings
 
 TOOLS = [
     ("tape", "Tape measure", "The inside of the game's box.", "A long ruler works too."),
@@ -16,6 +23,7 @@ TOOLS = [
     ("box", "Small square box", "Instead of the jug: pour the heap in, measure length, width and depth.", "A food box will do."),
     ("book", "A book", "Press lightly on a pile of sleeved cards while you measure it.", "Your hand works too."),
 ]
+PICTURES_DIR = DATA_DIR / "game_insert_pictures"
 UNITS = {"dl": 1.0, "ml": 100.0, "litres": 0.1}
 
 
@@ -113,6 +121,10 @@ class Page(QWidget):
     def fill(self):
         pass
 
+    def is_empty(self) -> bool:
+        """Nothing here for this game: the step can be skipped."""
+        return False
+
 
 class ToolsPage(Page):
     title = "Get ready"
@@ -148,6 +160,7 @@ class BoxPage(Page):
     intro = ("Measure inside the bottom half, down at the floor where it is narrowest. The height is from the floor to the "
              "edge; if the cover's own depth leaves room above that, add it.")
     needs, picture_name = "tape measure", "box"
+    answered, pictured = Signal(int, object, str), Signal(int, object, str)      # from the threads that ask
 
     def __init__(self, planner):
         super().__init__(planner)
@@ -155,7 +168,43 @@ class BoxPage(Page):
         self.lay.addLayout(form)
         self.txt_name = QLineEdit()
         self.txt_name.textEdited.connect(lambda _t: self._store())
+        self.txt_name.setToolTip("Enter looks the game up on the internet: Wikidata, and BoardGameGeek when you have a key. Only the "
+                                 "name is sent")
+        self.txt_name.installEventFilter(self)
+        self.txt_name.editingFinished.connect(self._name_done)
         form.addRow("Game:", self.txt_name)
+        self.cmb_found = QComboBox()
+        self.cmb_found.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        self.cmb_found.setMinimumContentsLength(18)
+        self.btn_use = self._small("Use it", "Fills in the players, the box and the picture as far as they are known", self.use_found)
+        self.btn_find = self._small("Look it up", "Finds the players, the box and a picture on the internet", self.look_up)
+        self.btn_picture = self._small("Picture…", "Choose a picture of the game from your computer", self.choose_picture)
+        self.btn_key = self._small("BoardGameGeek key…", "Box sizes and pictures are there. The key is free: "
+                                   "boardgamegeek.com/applications", lambda: self.txt_key.setVisible(self.txt_key.isHidden()))
+        row = QHBoxLayout()
+        for b in (self.btn_find, self.btn_picture, self.btn_key):
+            row.addWidget(b)
+        form.addRow(row)
+        self.found_row = QWidget()
+        row = QHBoxLayout(self.found_row)
+        row.setContentsMargins(0, 0, 0, 0)
+        row.addWidget(self.cmb_found, 1)
+        row.addWidget(self.btn_use)
+        form.addRow(self.found_row)
+        self.found_row.hide()
+        self.txt_key = QLineEdit(str(get_settings().get("bgg_token") or ""))
+        self.txt_key.setEchoMode(QLineEdit.EchoMode.Password)
+        self.txt_key.setPlaceholderText("Your key from boardgamegeek.com/applications")
+        self.txt_key.editingFinished.connect(self._key_typed)
+        self.txt_key.hide()
+        form.addRow(self.txt_key)
+        self.lbl_found, self.lbl_picture, self.lbl_credit = text_label(""), QLabel(), text_label("")
+        for w in (self.lbl_found, self.lbl_picture, self.lbl_credit):
+            form.addRow(w)
+            w.hide()
+        self.games, self._asked, self._turn = [], "", 0
+        self.answered.connect(self._show_found)
+        self.pictured.connect(self._show_fetched)
         self.spn = [self.number(form, label, key, 20, 900, tip) for label, key, tip in (
             ("Length inside:", "length", "Inside, along the floor"), ("Width inside:", "width", "Inside, along the floor"),
             ("Height inside:", "height", "From the floor up to where the cover closes"))]
@@ -175,34 +224,279 @@ class BoxPage(Page):
             spin.setValue(v)
         self.lbl_note.setText(f"⚠ {self.plan['note']}" if self.plan["note"] else "")
         self.lbl_note.setVisible(bool(self.plan["note"]))
+        self._asked = self.plan["name"]
+        self._draw_picture()
+
+    # ---- the game on the internet -----------------------------------------------------------------------------------
+    def _small(self, text, tip, slot):
+        b = QPushButton(text)
+        b.setToolTip(tip)
+        b.setAutoDefault(False)
+        b.clicked.connect(lambda _=False: slot())
+        return b
+
+    def eventFilter(self, watched, event):
+        if watched is getattr(self, "txt_name", None) and event.type() == QEvent.Type.KeyPress \
+                and event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
+            self.look_up()                                      # and not on to the next step
+            return True
+        return super().eventFilter(watched, event)
+
+    def _name_done(self):
+        name = self.txt_name.text().strip()
+        if len(name) > 2 and name != self._asked:
+            self.look_up()
+
+    def _key_typed(self):
+        key = self.txt_key.text().strip()
+        if key != str(get_settings().get("bgg_token") or ""):
+            get_settings().set("bgg_token", key)
+            self.look_up()
+
+    def _in_background(self, work, signal):
+        self._turn += 1
+        turn = self._turn
+
+        def run():
+            try:
+                got = (work(), "")
+            except lookup.LookupFailed as exc:
+                got = (None, str(exc))
+            try:
+                signal.emit(turn, *got)
+            except RuntimeError:                                # the window was closed meanwhile
+                pass
+        threading.Thread(target=run, name="omacad: game lookup", daemon=True).start()
+
+    def _say(self, text):
+        self.lbl_found.setText(text)
+        self.lbl_found.setVisible(bool(text))
+
+    def look_up(self):
+        name = self._asked = self.txt_name.text().strip()
+        if len(name) < 2:
+            return
+        self._say("Looking it up…")
+        token = self.txt_key.text().strip()
+        self._in_background(lambda: lookup.search(name, token), self.answered)
+
+    def _show_found(self, turn, games, problem):
+        if turn != self._turn:
+            return                                              # an older question
+        self.games = games or []
+        self.cmb_found.clear()
+        for g in self.games:
+            box = f", box {g.box[0]:.0f} × {g.box[1]:.0f} × {g.box[2]:.0f} mm" if g.box else ""
+            self.cmb_found.addItem(f"{g.name}: {g.about}{f', up to {g.players} players' if g.players else ''}{box}")
+        self.found_row.setVisible(bool(self.games))
+        self._say(problem or ("" if self.games else "No game with that name was found. Measure on as usual."))
+
+    def use_found(self):
+        if not 0 <= self.cmb_found.currentIndex() < len(self.games):
+            return
+        g = self.games[self.cmb_found.currentIndex()]
+        self.plan["name"] = g.name
+        if g.players:
+            self.plan["players"] = max(1, min(12, g.players))
+        if g.box:
+            self.plan["box"] = lookup.inside(g.box)
+            self.plan["note"] = (f"The box is {g.box[0]:.0f} × {g.box[1]:.0f} × {g.box[2]:.0f} mm outside according to {g.source}. The "
+                                 "inside is a guess from that, and editions differ: measure it.")
+        self.load()
+        self._say((f"Filled in from {g.source}. " if g.players or g.box else "") + ("" if g.box else "The box size is not known "
+                  "there: measure it."))
+        self.changed.emit()
+        if g.picture:
+            self._in_background(lambda: lookup.picture(g), self.pictured)
+
+    def _show_fetched(self, turn, got, problem):
+        if turn != self._turn:
+            return
+        if problem or not self.keep_picture(*got):
+            self._say(problem or "The picture could not be read.")
+
+    def choose_picture(self):
+        path, _ = QFileDialog.getOpenFileName(self, "Picture of the game", "", "Pictures (*.png *.jpg *.jpeg *.webp *.bmp)")
+        if path:
+            with open(path, "rb") as f:
+                if not self.keep_picture(f.read(), ""):
+                    self._say("The picture could not be read.")
+
+    def keep_picture(self, data: bytes, credit: str) -> bool:
+        """Saved small beside the draft; the plan only knows its name."""
+        pix = QPixmap()
+        if not data or not pix.loadFromData(data):
+            return False
+        name = hashlib.sha256(data).hexdigest()[:16] + ".png"
+        try:
+            PICTURES_DIR.mkdir(parents=True, exist_ok=True)
+            small = pix.scaled(480, 480, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation)
+            if not small.save(str(PICTURES_DIR / name)):
+                return False
+        except OSError:
+            return False
+        self.plan["picture"], self.plan["credit"] = name, credit
+        self._draw_picture()
+        self.changed.emit()
+        return True
+
+    def _draw_picture(self):
+        name = str(self.plan.get("picture") or "").replace("\\", "/").rsplit("/", 1)[-1]
+        pix = QPixmap(str(PICTURES_DIR / name)) if name else QPixmap()
+        if not pix.isNull():
+            self.lbl_picture.setPixmap(pix.scaled(200, 130, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation))
+        self.lbl_picture.setVisible(not pix.isNull())
+        credit = self.plan.get("credit", "") if not pix.isNull() else ""
+        self.lbl_credit.setText(f"<small>Picture: {credit}</small>")
+        self.lbl_credit.setVisible(bool(credit))
 
 
 class BoardsPage(Page):
     title = "What lies on top"
-    intro = ("Pile the boards, mats and the rule book as they will lie in the box, and measure how high they are together. They "
-             "lie on the trays and keep everything in place.")
-    needs, picture_name = "ruler", "boards"
+    intro = ("Boards, mats and the rule book lie on the trays and keep them in place. All in one pile: measure how high it is. "
+             "Several piles: add each one and measure it by itself. Omacad works out which can lie beside each other.")
+    needs, picture_name = "ruler; tape measure for large boards", "boards"
 
     def __init__(self, planner):
         super().__init__(planner)
-        form = QFormLayout()
-        self.lay.addLayout(form)
+        self.one = QWidget()
+        form = QFormLayout(self.one)
+        form.setContentsMargins(0, 0, 0, 0)
         self.spn_top = self.number(form, "Height of the pile:", "top", 0, 500)
+        self.lay.addWidget(self.one)
+        self.lst = QListWidget()
+        self.lst.setMaximumHeight(110)
+        self.lst.currentRowChanged.connect(self._chosen)
+        self.lay.addWidget(self.lst)
+        row = QHBoxLayout()
+        self.btn_add = self._button("＋ Pile", "Measure one more pile by itself", self.add)
+        self.btn_tray = self._button("In a tray instead", "For a small pile that should not lie on top", self.to_tray)
+        self.btn_remove = self._button("Remove", "", self.remove)
+        for b in (self.btn_add, self.btn_tray, self.btn_remove):
+            row.addWidget(b)
+        self.lay.addLayout(row)
+        self.many = QWidget()
+        form = QFormLayout(self.many)
+        form.setContentsMargins(0, 0, 0, 0)
+        self.txt_name = QLineEdit()
+        self.txt_name.textEdited.connect(lambda _t: self._store())
+        form.addRow("Name:", self.txt_name)
+        self.spn = {key: self.number(form, label, key, 0, 900, tip) for key, label, tip in (
+            ("w", "Length:", "The longest board in this pile. 0 = as large as the box"),
+            ("d", "Width:", "The widest board in this pile. 0 = as large as the box"),
+            ("h", "Height of the pile:", "All of this pile, pressed lightly together"))}
+        for key in "wd":
+            self.spn[key].setSpecialValueText("as large as the box")
+        self.lay.addWidget(self.many)
+        self.lbl_sum = text_label("")
+        self.lay.addWidget(self.lbl_sum)
+
+    def _button(self, text, tip, slot):
+        b = QPushButton(text)
+        b.setToolTip(tip)
+        b.setAutoDefault(False)
+        b.clicked.connect(lambda _=False: slot())
+        return b
+
+    @property
+    def piles(self) -> list:
+        return self.plan.setdefault("boards", [])
+
+    @property
+    def pile(self):
+        row = self.lst.currentRow()
+        return self.piles[row] if 0 <= row < len(self.piles) else None
+
+    def first_size(self):
+        return "w" if self.piles else "top"
 
     def values(self):
-        return {"top": self.plan["top"]}
+        return dict(self.pile or {}, top=self.plan["top"])
+
+    def is_empty(self):
+        return not self.piles and self.plan["top"] <= 0
 
     def store(self):
-        self.plan["top"] = self.spn_top.value()
+        if self.pile is None:
+            self.plan["top"] = self.spn_top.value()
+            return
+        self.pile["name"] = self.txt_name.text().strip() or "Boards"
+        self.pile.update({k: s.value() for k, s in self.spn.items()})
+        self._summary()
 
     def fill(self):
+        row, piles = self.lst.currentRow(), self.piles
+        self.picture_name = "board_piles" if piles else "boards"
+        self.lst.blockSignals(True)
+        self.lst.clear()
+        self.lst.addItems([p["name"] for p in piles])
+        self.lst.setCurrentRow(max(0, min(row, len(piles) - 1)) if piles else -1)
+        self.lst.blockSignals(False)
+        self.one.setVisible(not piles)
+        for w in (self.lst, self.many, self.btn_tray, self.btn_remove):
+            w.setVisible(bool(piles))
         self.spn_top.setValue(self.plan["top"])
+        if self.pile:
+            self.txt_name.setText(self.pile["name"])
+            for k, s in self.spn.items():
+                s.setValue(self.pile[k])
+        self._summary()
+
+    def _summary(self):
+        """How the piles lie, in the list and in words."""
+        boards.measure(self.plan)
+        lying = {b.index: b for b in boards.lay_out(self.plan)}
+        levels = sorted({b.z for b in lying.values()})
+        for i, p in enumerate(self.piles):
+            w, d, h = boards.size(self.plan, p)
+            where = f", layer {levels.index(lying[i].z) + 1}" if len(levels) > 1 else ""
+            if self.lst.item(i):
+                self.lst.item(i).setText(f"{p['name']}: {w:.0f} × {d:.0f} × {h:g} mm{where}")
+        large = boards.too_large(self.plan)
+        self.lbl_sum.setText("" if not self.piles else f"⛔ {', '.join(large)}: larger than the box." if large else
+                             f"Together they take {self.plan['top']:g} mm of the height" +
+                             (f", in {len(levels)} layers." if len(levels) > 1 else "."))
+
+    def _chosen(self, _row):
+        was, self.loading = self.loading, True
+        self.fill()
+        self.loading = was
+        self.show_picture(self.first_size())
+
+    def add(self):
+        n, first = len(self.piles) + 1, not self.piles
+        self.piles.append({"name": "Boards" if first else f"Boards {n}", "w": 0.0, "d": 0.0,
+                           "h": self.plan["top"] if first else 10.0})
+        self._changed_piles(n - 1)
+        self.txt_name.setFocus()
+        self.txt_name.selectAll()
+
+    def remove(self):
+        if self.pile:
+            row, top = self.lst.currentRow(), self.plan["top"]
+            del self.piles[row]
+            if not self.piles:
+                self.plan["top"] = top                  # the height is typed again
+            self._changed_piles(row)
+
+    def to_tray(self):
+        if self.pile:
+            row = self.lst.currentRow()
+            boards.to_tray(self.plan, row)
+            self._changed_piles(row)
+
+    def _changed_piles(self, row):
+        self.load()
+        if self.piles:
+            self.lst.setCurrentRow(min(row, len(self.piles) - 1))
+        self.changed.emit()
 
 
 class PlayersPage(Page):
     title = "The players"
     intro = ("How many can play? What each player needs of their own (starting cards, figures) can lie in one tray per player: "
-             "hand them out and start. You choose which contents that is on the next pages.")
+             "hand them out and start. You choose which contents that is on the next pages. Tick the box below if everything is "
+             "shared.")
     picture_name = "players"
 
     def __init__(self, planner):
@@ -210,15 +504,29 @@ class PlayersPage(Page):
         form = QFormLayout()
         self.lay.addLayout(form)
         self.spn_players = self.whole(form, "Players:", "players", 1, 12)
+        self.chk_none = QCheckBox("Players have nothing of their own")
+        self.chk_none.setToolTip("Everything is shared: no trays for each player")
+        self.chk_none.toggled.connect(lambda _on: self._store())
+        form.addRow(self.chk_none)
 
     def values(self):
         return {"players": self.plan["players"]}
 
     def store(self):
         self.plan["players"] = self.spn_players.value()
+        own = not self.chk_none.isChecked()
+        if self.plan.get("own", True) and not own:
+            rescue.shared(self.plan)
+        self.plan["own"] = own
+        self.spn_players.setEnabled(own)
 
     def fill(self):
         self.spn_players.setValue(self.plan["players"])
+        self.chk_none.setChecked(not self.plan.get("own", True))
+        self.spn_players.setEnabled(self.plan.get("own", True))
+
+    def is_empty(self):
+        return not self.plan.get("own", True)
 
 
 class ContentsPage(Page):
@@ -276,6 +584,8 @@ class ContentsPage(Page):
         row.addWidget(self.chk_lid)
         row.addStretch(1)
         self.lay.addLayout(row)
+        self.lbl_skip = text_label("None of these in the game? Then skip this step.")
+        self.lay.insertWidget(self.lay.indexOf(self.lst), self.lbl_skip)
         self.entry = None               # (tray, cell) being shown
 
     # ---- the list ---------------------------------------------------------------------------------------------------
@@ -292,6 +602,9 @@ class ContentsPage(Page):
         self.lst.setCurrentRow(max(0, min(row, len(found) - 1)) if found else -1)
         self.lst.blockSignals(False)
         self._show_entry()
+
+    def is_empty(self):
+        return not self.entries()
 
     def _line(self, tray, cell) -> str:
         many = f"{cell['count']} × " if "count" in cell else ""
@@ -311,6 +624,8 @@ class ContentsPage(Page):
         self.entry = found[row] if 0 <= row < len(found) else None
         for w in (self.forms, self.cmb_tray, self.chk_each, self.chk_lid, self.btn_remove):
             w.setEnabled(self.entry is not None)
+        self.chk_each.setVisible(self.plan.get("own", True))
+        self.lbl_skip.setVisible(not found)
         if self.entry is None:
             return
         tray, cell = self.entry
@@ -390,7 +705,7 @@ class ContentsPage(Page):
             tray["name"] = new
         cell["name"] = new
         getattr(self, f"store_{cell['kind']}")(cell, fields)
-        tray["per_player"], tray["lid"] = self.chk_each.isChecked(), self.chk_lid.isChecked()
+        tray["per_player"], tray["lid"] = self.chk_each.isChecked() and self.plan.get("own", True), self.chk_lid.isChecked()
         item = self.lst.currentItem()
         if item is not None:
             item.setText(self._line(tray, cell))
@@ -576,7 +891,9 @@ class FinishPage(Page):
         self.chk_light.setChecked(self.plan["light"])
 
     def show_result(self, found, weight, parts, plates):
+        bags = [t["name"] for t in self.plan["trays"] if t.get("bag")]
         self.lbl_weight.setText(f"<b>{parts} parts, about {weight:.0f} g of PLA</b> on {plates} build plate{'s' * (plates != 1)}."
+                                + (f"<br>In flat bags on top of the trays: {', '.join(bags)}." if bags else "")
                                 if parts else "No trays yet.")
         self.lst_checks.blockSignals(True)
         self.lst_checks.clear()
