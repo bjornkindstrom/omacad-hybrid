@@ -959,6 +959,14 @@ class TokensPage(ContentsPage):
                              "example 21/10", 2)
         f["count"] = self.whole(form, "Number:", "count", 1, 2000)
         f["piles"] = self.whole(form, "Piles:", "piles", 0, 40, "How many piles side by side", "as few as fit")
+        f["standing"] = QComboBox()
+        for text, value in (("Omacad chooses", None), ("Flat, in piles", False), ("On edge, in a row", True)):
+            f["standing"].addItem(text, value)
+        f["standing"].setToolTip("Small tokens stand on edge by themselves: a pile of them has no room for a notch as wide as a "
+                                 "finger. In a row they are taken from the long side")
+        f["standing"].setAccessibleName("They lie")
+        f["standing"].activated.connect(lambda _i: self._store())
+        form.addRow("They lie:", f["standing"])
         f["play"] = self.number(form, "Play around:", "play", 0, 5, "Air between the token and its hole on every side. More when it "
                                 "is hard to take out, or the outline was drawn roughly", 2)
         self.btn_outline = QPushButton("Photo or drawing…")
@@ -1010,11 +1018,15 @@ class TokensPage(ContentsPage):
         self._label_sizes(shape)
         self._sizes[0](self, cell, f)
         f["play"].setValue(P.play_of(cell) / 2)
+        f["standing"].setCurrentIndex(f["standing"].findData(cell.get("standing")))
 
     def store_stack(self, cell, f):
         was = P.play_of(cell) / 2
         cell["shape"] = list(tokens.SHAPES)[f["shape"].checkedId()]
         self._sizes[1](self, cell, f)
+        cell.pop("standing", None)
+        if f["standing"].currentData() is not None:
+            cell["standing"] = f["standing"].currentData()
         if abs(f["play"].value() - was) > 0.004:            # else the usual play, which differs from shape to shape
             cell["play"] = round(f["play"].value(), 2)
 

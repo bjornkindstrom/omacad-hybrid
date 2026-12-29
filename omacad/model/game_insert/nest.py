@@ -26,6 +26,7 @@ def _widths(plan, tray, heights, steps):
     out = np.full((2, len(tray["cells"]), len(heights), len(steps)), NEVER)
     for j, inside in enumerate(heights):
         sizes = design._Sizes(plan, flat, inside)
+        sizes.inmost = True
         for i, cell in enumerate(tray["cells"]):
             node = {"cell": cell["id"]}
             if sizes.is_poured(node):

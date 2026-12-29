@@ -168,6 +168,7 @@ class _Sizes:
         self.index = {key_of(tray, i): i for i in range(len(tray["cells"]))}
         self._memo, self._grids, self._steps = {}, {}, {}
         self._root = tree(tray)
+        self.inmost = False                                 # True: every kind as if it had others at both ends
 
     def cell(self, node) -> dict:
         return self.tray["cells"][self.index[node["cell"]]]
@@ -178,6 +179,23 @@ class _Sizes:
             return False
         return not self.tray.get("made") or {"front", "back"} <= set(outside(self._root, key))
 
+    def _in_reach(self, key, turned: bool, rows: int, many: int) -> bool:
+        """True when `many` piles beside each other, turned so, can all be taken from a side with room for a finger, or when none ever can."""
+        cell = self.tray["cells"][self.index[key]]
+        if cell["kind"] != "stack" or cell.get("turn") is not None:
+            return True
+        sides = {"front", "back"} if self.inmost else {cell["reach"]} if cell.get("reach") in SIDES else set(outside(self._root, key)) - tagged_sides(self.tray, key)
+
+        by_hand = cell.get("reach") in SIDES or not self.tray.get("made")          # then through inner walls too, as was asked for
+
+        def room(turned, alone):
+            wide = [v >= P.FINGER + 2 * P.LIP for v in P.content_size(cell)[:2]]
+            if P.on_edge(cell):                             # from the row's long side
+                wide = [True, False]
+            front, end = wide[::-1] if turned else wide
+            return front and sides & {"front", "back"} or end and alone and sides & {"left", "right"}
+        return bool(room(turned, rows == 1 and (many == 1 or by_hand))) or not any(room(t, True) for t in (False, True))
+
     def grids(self, node) -> list:
         """[(width, depth, wells across, rows, turned)] a pile's compartment can be made in."""
         key = node["cell"]
@@ -185,10 +203,10 @@ class _Sizes:
             cell, out = self.cell(node), []
             for turned in ((bool(cell["turn"]),) if cell.get("turn") is not None else (False, True)):
                 for rows in (1, 2) if self._two_deep(key) else (1,):
-                    got = P._piles(cell, self.inside, turned, rows, None, self.wall)
-                    if got is None:
+                    got = P._piles(cell, self.inside, turned, rows, None, self.wall, True)
+                    if got is None or not self._in_reach(key, turned, rows, len(got)):
                         continue
-                    if cell.get("standing"):
+                    if cell.get("standing") or P.on_edge(cell):
                         if rows > 1:
                             continue
                         if turned:                          # one behind the other from front to back
@@ -407,6 +425,11 @@ def outer_sides(plan, well: P.Well, w: float, d: float) -> List[str]:
                                   ("left", well.x <= s), ("right", well.x + well.width >= w - s)) if on]
 
 
+def opening_at(plan, cell, well: P.Well, side: str) -> float:
+    """Width of the finger notch for a pile that is taken from this side."""
+    return P.opening(P.pile_size(plan, well)[side in ("left", "right")], P.play_of(cell))
+
+
 def reach(plan, tray, well: P.Well, w: float, d: float) -> List[Optional[str]]:
     """For each pile from the front (or the one heap): the side it is taken from, or None."""
     wish = tray["cells"][well.cell].get("reach", "auto")
@@ -416,6 +439,7 @@ def reach(plan, tray, well: P.Well, w: float, d: float) -> List[Optional[str]]:
     if not well.fixed:
         return [next((s for s in SIDES if s not in taken), None) if wish == "auto" else None if wish in taken else wish]
     outer = [s for s in outer_sides(plan, well, w, d) if s not in taken]
+    outer.sort(key=lambda s: opening_at(plan, tray["cells"][well.cell], well, s) < P.FINGER - 0.01)      # where a finger has room first
     if wish in taken:
         return [None] * well.rows
     if well.rows == 2:

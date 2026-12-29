@@ -67,9 +67,22 @@ def test_the_heap_still_fits_beside_its_edges(values, cell):
         plan, tray, size, well, solid = heap_tray(cell, others, **values)
         floor, top = P.slab(plan, tray), P.slab(plan, tray) + P.headroom(plan, tray, size[2]) - P.HEAD
         room = solids._box(well.x, well.y, floor, well.x + well.width, well.y + well.depth, top) - solid
-        assert room.volume() > 1.5e5                               # what the jug said
-        assert len(solid.decompose()) == 1
+        assert max(p.volume() for p in room.decompose()) > 1.5e5   # what the jug said, without the hollows in the edges
+        assert len([p for p in solid.decompose() if p.volume() > 0]) == 1
         assert not [c.text for c in P.checks(plan) if c.level == "error"]
+
+
+def test_a_large_edge_is_hollow_behind_its_skin():
+    plan, tray, size, well, solid = heap_tray({"bottom": "chamfer", "slope": 16.0})
+    hollow, = [p for p in solid.decompose() if p.volume() < 0]
+    side = 16.0 - P.SKIN * math.sqrt(2)
+    whole = side ** 2 / 2 * well.width
+    assert 0.8 * whole < -hollow.volume() <= whole + 0.01              # the slope above the foot takes a little of it
+    x0, y0, z0, x1, y1, z1 = hollow.bounding_box()
+    assert y0 >= plan["wall"] - 1e-6 and z0 >= P.slab(plan, tray) - 1e-6      # neither the wall nor the floor gets thinner
+    assert y1 <= plan["wall"] + side + 1e-6 and x0 >= well.x - 1e-6 and x1 <= well.x + well.width + 1e-6
+    small = heap_tray({"bottom": "chamfer", "slope": 4.0})[-1]
+    assert all(p.volume() > 0 for p in small.decompose())
 
 
 def test_least_length_is_where_the_heap_just_fits():

@@ -381,7 +381,7 @@ class DesignBoard(QWidget):
                 p.setBrush(QColor(244, 238, 220) if cell["kind"] == "cards" else QColor(214, 196, 156))
                 box = self.to_px(s, cx - w / 2, cy - d / 2, cx + w / 2, cy + d / 2)
                 form = tokens.form_of(cell)
-                if tokens.is_held(form):
+                if tokens.is_cradled(cell):
                     p.drawPolygon(QPolygonF([box.center() + QPointF(x, -y) for x, y in tokens.outline(form, box.width(), box.height())]))
                 else:
                     p.drawRoundedRect(box, 3, 3)
@@ -398,7 +398,7 @@ class DesignBoard(QWidget):
                 continue
             q = self.to_px(s, x0, y0, x1, y1)
             along = q.width() if side in ("front", "back") else q.height()
-            half = min(P.NOTCH / 2 * self.scale, along * 0.25) if well.fixed else along * 0.4
+            half = design.opening_at(self.plan, cell, well, side) / 2 * self.scale if well.fixed else along * 0.4
             deep = min(half, 9.0) if well.fixed else 4.0
             box = {"front": QRectF(q.center().x() - half, q.bottom() - deep, 2 * half, deep),
                    "back": QRectF(q.center().x() - half, q.top(), 2 * half, deep),

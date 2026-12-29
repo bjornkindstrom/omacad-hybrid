@@ -17,7 +17,7 @@ def plastic(plan, tray, w: float, d: float, h: float) -> float:
     inside, wall = P.headroom(plan, tray, h), plan["wall"]
     inner = sum(max(a.x1 - a.x0, a.y1 - a.y0) for a in rooms.walls)
     cradles = sum(2 * (x.w * x.rows + x.d) * min(x.h, inside) for x in rooms.wells
-                  if x.fixed and tokens.is_held(tokens.form_of(tray["cells"][x.cell])))
-    slopes = sum(P.slope_loss(tray["cells"][x.cell], x.width, x.depth, inside) for x in rooms.wells if not x.fixed)
+                  if x.fixed and tokens.is_cradled(tray["cells"][x.cell]))
+    slopes = sum(P.slope_plastic(tray["cells"][x.cell], x.width, x.depth, inside) for x in rooms.wells if not x.fixed)
     return slopes + ((LID if tray["lid"] else 0.0) + FLOOR) * w * d + wall * (
         OUTER * 2 * (w + d) * h + INNER * inner * inside + ROUND * cradles)

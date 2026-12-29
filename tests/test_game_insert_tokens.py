@@ -202,7 +202,7 @@ def in_two_rows(plan, tray):
     return min(nest.cost_of(*size) for size, _, _ in tokens._in_rows(plan, tray, tokens._splits(cells)))
 
 
-@pytest.mark.parametrize("name, longest", (("round", 170), ("mixed", 180), ("many", 215)))
+@pytest.mark.parametrize("name, longest", (("round", 170), ("mixed", 200), ("many", 215)))
 def test_many_kinds_lie_back_to_back(name, longest):
     from omacad.model.game_insert import nest
     plan = plan_with(*(pile(shape, w, n) for shape, w, n in KINDS[name]))

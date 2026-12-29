@@ -33,6 +33,11 @@ def is_held(form: Form) -> bool:
     return form not in ("square", "rect")
 
 
+def is_cradled(cell) -> bool:
+    """True for piles that lie in a hole of the token's own shape; a row on edge stands between straight walls."""
+    return is_held(form_of(cell)) and not P.on_edge(cell)
+
+
 def outline(shape: Form, w: float, d: float) -> List[Tuple[float, float]]:
     """The token seen from above, counter clockwise around 0, 0, inside w x d. A hexagon's points lie along the longer side,
     and an own outline is turned a quarter when that is how it fits."""
@@ -79,7 +84,7 @@ def outlines(plan, tray, wells) -> Iterator[List[Tuple[float, float]]]:
         if cell["kind"] == "stack":
             w, d = (v - P.play_of(cell) for v in P.pile_size(plan, well))
             for x0, y0, x1, y1 in P.pile_places(plan, well):
-                yield [((x0 + x1) / 2 + x, (y0 + y1) / 2 + y) for x, y in outline(form_of(cell), w, d)]
+                yield [((x0 + x1) / 2 + x, (y0 + y1) / 2 + y) for x, y in outline("rect" if P.on_edge(cell) else form_of(cell), w, d)]
 
 
 # ---- which tray -----------------------------------------------------------------------------------------------------

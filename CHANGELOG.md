@@ -1,4 +1,13 @@
-# Hybrid-experiment — 0.9.9.80.345
+# Hybrid-experiment — 0.9.9.80.346
+
+## 0.9.9.80.346 - 2026-12-30
+
+### Added
+- **Game Insert: small tokens stand on edge.** Tokens under 24 mm have no room for a notch as wide as a finger when they lie in a pile. They now stand in a row and are taken from its long side. *They lie* on the tokens page chooses another way.
+
+### Changed
+- **Finger notches are at least 20 mm wide**, normally 22 mm. They used to be half as wide as the token. Long tokens turn a long side to the notch, and a notch made narrower by hand gives a warning.
+- **Large bottom edges are hollow** behind a 1.2 mm skin, so they take less plastic.
 
 ## 0.9.9.80.345 - 2026-12-30
 

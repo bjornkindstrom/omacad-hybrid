@@ -340,7 +340,7 @@ def test_board_piles_lie_beside_each_other_when_they_can():
 def test_small_trays_leave_room_and_have_no_shelves(dorado):
     small = arranged({**P.el_dorado(), "lids": dorado["lids"]})
     assert not [c for c in P.checks(small) if c.level == "error"]
-    assert solids.grams(solids.build(small)) < 0.8 * solids.grams(solids.build(dorado))
+    assert solids.grams(solids.build(small)) < 0.82 * solids.grams(solids.build(dorado))
     placed = P.settle(small)
     for a in placed:
         big = next((b for b in P.settle(dorado) if b.label == a.label and not b.tray["spacer"]), None)

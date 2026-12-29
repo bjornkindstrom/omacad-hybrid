@@ -133,7 +133,7 @@ def _slide_shell(w, d, h, wall, floor, chamfer=None) -> Tuple[m3d.Manifold, m3d.
     return outside, hollow + _along_x(way[::-1], w - r, w + 1)
 
 
-def _notch(x, half, y_in, y_out, z, top, wall) -> m3d.Manifold:
+def _notch(x, half, y_in, y_out, z, top, wall, lip=3.0) -> m3d.Manifold:
     """An opening from outside the wall (y_out) to y_in with a round end, from z and up, wider at the wall's top edge: there
     it also goes through the ledge and the rail of a sliding lid."""
     way = 1 if y_in > y_out else -1
@@ -142,7 +142,7 @@ def _notch(x, half, y_in, y_out, z, top, wall) -> m3d.Manifold:
     opening = round_end + m3d.CrossSection.square([2 * half, hi - lo]).translate([x - half, lo])
     if z > 0:                                                   # only the wall: nothing inside is in the way
         opening = m3d.CrossSection.square([2 * half, 2 * wall + 4]).translate([x - half, min(y_out, y_out + way * (2 * wall + 4))])
-    lead = min(3.0, half / 2)                                   # no sharp corners for sleeves to catch on
+    lead = min(3.0, half / 2, lip)                                   # no sharp corners for sleeves to catch on
     y0, y1 = sorted((y_out, y_out + way * (1 + max(2 * wall, wall + RAIL + 0.1))))
     funnel = m3d.CrossSection([[(x - half, top - lead), (x + half, top - lead), (x + half + lead + 1, top + 1),
                                 (x - half - lead - 1, top + 1)]]).extrude(y1 - y0).rotate([90, 0, 0]).translate([0, y1, 0])
@@ -254,7 +254,7 @@ def _cradle(own, room, walls, need, lift, top, low, floor, wall):
     return solid, pocket, under
 
 
-def _pile(plan, keep, cut, room, walls, need, lift, top, low, open_y, notch, closed, hole, floor, foot, hold=None, spare=None):
+def _pile(plan, keep, cut, room, walls, need, lift, top, low, open_y, notch, closed, hole, floor, foot, hold=None, spare=None, play=P.CARD_PLAY, sill=None):
     """What holds one pile: fins that take up the play around it, and corner shelves when it lies higher than the floor; the
     finger notch in the wall at `open_y`, and the hole in its floor.
     Only one wall is opened: with both open the tray is two halves on a thin floor. `hold`: a hole in the token's own shape around 0, 0. `spare` is
@@ -263,7 +263,7 @@ def _pile(plan, keep, cut, room, walls, need, lift, top, low, open_y, notch, clo
     x0, y0, x1, y1 = room
     mid_x, mid_y = (x0 + x1) / 2, (y0 + y1) / 2
     play_x, play_y = (x1 - x0 - need[0]) / 2, (y1 - y0 - need[1]) / 2
-    half = min(P.NOTCH, need[0] * 0.5) / 2
+    half = P.opening(need[0], play) / 2                         # no lower than `sill`, for tokens on edge
     beside = max(need[0] * 0.38, half + 1.0 + wall)             # clear of the notch
     along = need[1] * 0.3
     tall, within = 0.0, None
@@ -272,7 +272,7 @@ def _pile(plan, keep, cut, room, walls, need, lift, top, low, open_y, notch, clo
         keep.append(solid)
         within = pocket.offset(-5.0, m3d.JoinType.Round, 2.0, 48)
     elif lift:
-        under = min(SHELF, need[0] / 4, need[1] / 4)            # clear of the notch
+        under = min(SHELF, need[0] / 4, need[1] / 4, max(P.LIP + play / 2, need[0] / 2 - half))            # clear of the notch
         for x, wx, gx in ((walls[0], 1, x0 - walls[0] + play_x), (walls[2], -1, walls[2] - x1 + play_x)):
             for y, wy, gy in ((walls[1], 1, y0 - walls[1] + play_y), (walls[3], -1, walls[3] - y1 + play_y)):
                 shelf, high = _shelf((x, y), (wx, wy), (gx, gy), under, floor + lift)
@@ -300,9 +300,10 @@ def _pile(plan, keep, cut, room, walls, need, lift, top, low, open_y, notch, clo
     edge = y0 if way > 0 else y1
     dent = tokens.dent(hold, *need, half, way < 0) if hold is not None else 0.0
     reach = min(play_y + dent + 11.0, (y1 - y0) / 2)
-    z = max(foot, floor + lift - 12.0) if lift or closed else -1.0      # whole wall and floor below a lifted pile, and
+    z = max(foot, floor + lift - 12.0) if lift or closed else -1.0
+    z = z if sill is None else max(z, sill)                             # whole wall and floor below a lifted pile, and
     if z < top - 2.0:                                                   # above loose parts that could come up
-        cut.append(_notch(mid_x, half, edge + way * reach, open_y - way, z, top=walls[4], wall=wall))
+        cut.append(_notch(mid_x, half, edge + way * reach, open_y - way, z, walls[4], wall, need[0] / 2 - half))
     if hole and not closed and (not lift or lift > tall):         # low shelves stand on the floor
         reach = 0.0 if z > floor else reach
         deep, wide = y1 - y0 - reach - (play_y if reach else 0.0) - 14.0, (x1 - x0 if lift else need[0]) - 14.0
@@ -329,6 +330,11 @@ def _slope(one: heaps.Slope, ends, low, floor) -> m3d.Manifold:
         solid -= m3d.Manifold.cylinder(b - a + 2, r, r, 48).rotate([0, 90, 0]).translate([a - 1, r, floor + r])
     else:
         solid = _along_x([(-0.4, low), (r, low), (r, floor), (0, floor + r), (-0.4, floor + r)], a, b)
+    return _placed(solid, one)
+
+
+def _placed(solid, one: heaps.Slope) -> m3d.Manifold:
+    """From along x with the wall at y = 0 to the side where the edge is."""
     if one.side in ("back", "right"):
         solid = solid.mirror([0, 1, 0])
     if one.side in ("left", "right"):
@@ -362,8 +368,13 @@ def _tray(key: str) -> m3d.Manifold:
         sides = design.reach(plan, tray, well, w, d)
         xs, ys = to_x(well.x, well.x + well.width), to_y(well.y, well.y + well.depth)
         if not well.fixed:
-            keep += [_slope(one, ys if one.side in ("left", "right") else xs, low, floor)
-                     for one in heaps.slopes(plan, tray, well, w, d, h)]
+            for one in heaps.slopes(plan, tray, well, w, d, h):
+                across = one.side in ("left", "right")
+                keep.append(_slope(one, ys if across else xs, low, floor))
+                side = P.slope_void(one.shape, one.size)
+                if side:                                        # hollow behind its skin, between the walls
+                    ends = (well.y, well.y + well.depth) if across else (well.x, well.x + well.width)
+                    cut.append(_placed(_along_x([(0.0, floor), (side, floor), (0.0, floor + side)], *ends), one) ^ hollow)
             continue
         lift = P.lift(plan, tray, h, well)
         rest = P.base(plan, tray)
@@ -384,11 +395,12 @@ def _tray(key: str) -> m3d.Manifold:
                 open_y = room[3] + wall - 0.9 if back else room[1] - wall + 0.9
             more, less, mark = [], [], named.get((number, row))
             form = tokens.form_of(cell)
-            hold = tokens.hold(form, *P.pile_size(plan, well), P.play_of(cell)) if tokens.is_held(form) else None
+            hold = tokens.hold(form, *P.pile_size(plan, well), P.play_of(cell)) if tokens.is_cradled(cell) else None
             hold = hold.mirror([1, -1]) if hold is not None and across else hold
             spare = mark and (mark.band.mirror([1, -1]) if across else mark.band)
             _pile(plan, more, less, room, (*walls, own), need, lift, top, low, open_y, side is not None, closed, hole,
-                  floor, P.foot_top(plan, tray), hold, spare)
+                  floor, P.foot_top(plan, tray), hold, spare, P.play_of(cell),
+                  rest + min(P.content_size(cell)[:2]) * 0.45 if P.on_edge(cell) else None)
             keep += [m.mirror([1, -1, 0]) for m in more] if across else more
             cut += [m.mirror([1, -1, 0]) for m in less] if across else less
     cut += [m.letters.extrude(marks.DEPTH + 0.05).translate([0, 0, floor - marks.DEPTH]) for m in named.values()]

@@ -524,3 +524,19 @@ def test_the_edge_of_a_heap_is_chosen_in_the_guide(planner):
     fields["bottom"].setCurrentIndex(0)
     fields["bottom"].activated.emit(0)
     assert not {"bottom", "slope", "around"} & set(cell) and not fields["around"].isEnabled()
+
+
+def test_how_tokens_lie_is_chosen_in_the_guide(planner):
+    page = page_of(planner, guide.TokensPage)
+    page.add("stack")
+    box, cell = page.fields["stack"]["standing"], page.entry[1]
+    assert "standing" not in cell
+    for text, value in (("On edge, in a row", True), ("Flat, in piles", False)):
+        box.setCurrentText(text)
+        box.activated.emit(box.currentIndex())
+        assert cell["standing"] is value
+        page.load()
+        assert box.currentText() == text
+    box.setCurrentIndex(0)
+    box.activated.emit(0)
+    assert "standing" not in cell

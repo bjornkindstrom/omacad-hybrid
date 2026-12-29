@@ -35,7 +35,8 @@ def contents(plan, placed) -> list:
             continue
         w, d, h = a.place["w"], a.place["d"], a.place["h"]
         left = {i: int(c["count"]) for i, c in enumerate(a.tray["cells"]) if c["kind"] == "stack"}
-        for well in P.wells(plan, a.tray, w, d, h) or []:
+        wells = P.wells(plan, a.tray, w, d, h) or []
+        for well in wells:
             kind = a.tray["cells"][well.cell]["kind"]
             if well.fixed:
                 pw, pd = P.pile_size(plan, well)
@@ -57,11 +58,26 @@ def contents(plan, placed) -> list:
                 blocks = None
                 if kind == "stack":                         # the last pile has what is left
                     cell = a.tray["cells"][well.cell]
+                    if P.on_edge(cell):
+                        rolls = sum(x.cell == well.cell for x in wells)
+                        many = min(left[well.cell], -(-int(cell["count"]) // rolls))
+                        if many < 1:
+                            continue
+                        left[well.cell] -= many
+                        long, short = sorted(P.content_size(cell)[:2], reverse=True)
+                        block = token_pile(tokens.form_of(cell), short, long, cell["t"], many).rotate([0, 90, 0])
+                        block = block.translate([-many * cell["t"] / 2, 0, short / 2])
+                        if abs(pd - long - P.CARD_PLAY) > 0.01:         # the row lies from front to back
+                            block = block.rotate([0, 0, 90])
+                        blocks = [(block, color)]
+                if kind == "stack" and blocks is None:
                     many = min(left[well.cell], round(size[2] / cell["t"]))
                     if many < 1:
                         continue
                     left[well.cell] -= many
                     block = token_pile(tokens.form_of(cell), round(size[0], 3), round(size[1], 3), cell["t"], many)
+                elif blocks is not None:
+                    pass
                 elif kind == "pieces":
                     blocks = meeples.solids(plan, a.tray, cell, meeples.room(plan, a.tray, well, h), a.place["copy"])
                 else:

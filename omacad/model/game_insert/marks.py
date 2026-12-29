@@ -123,7 +123,7 @@ def _areas(plan, tray, well, w, d, h):
         if well.fixed:
             size = list(P.pile_size(plan, well))
             form, hole = tokens.form_of(cell), None
-            if tokens.is_held(form):
+            if tokens.is_cradled(cell):
                 held = (form, *size, P.play_of(cell))
                 hole = tokens.hold(*held)
             if P.lift(plan, tray, h, well):      # shelves stand in the corners
@@ -139,7 +139,7 @@ def _areas(plan, tray, well, w, d, h):
             if well.fixed:                                      # as the notch in `solids._pile`
                 across = size[1 - k % 2]
                 own = hole.mirror([1, -1]) if hole is not None and k % 2 == 0 else hole
-                dent = tokens.dent(own, across, need, min(P.NOTCH, across * 0.5) / 2, k > 1) if own is not None else 0.0
+                dent = tokens.dent(own, across, need, P.opening(across, P.play_of(cell)) / 2, k > 1) if own is not None else 0.0
                 into = min((deep - need) / 2 + dent + 11.0, deep / 2) + 1.5
             else:
                 into = 1.0

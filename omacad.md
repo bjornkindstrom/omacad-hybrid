@@ -104,6 +104,14 @@ Kör aldrig tester på den riktiga skärmen (Björns regel, `~/.claude/CLAUDE.md
 
 # Dagbok (senaste först)
 
+## Game Insert: fingeröppningar och tokens på högkant — 2026-12-30 (0.9.9.80.346, Björn)
+- **Orsak**: öppningen var halva tokenens bredd, så en token på 20 mm fick 10 mm. Någon standard för insatser finns inte på nätet. Måtten följer fingerbredd: pekfinger 20 mm och tumme 21 mm vid 95:e percentilen.
+- `P.opening` = högst `NOTCH` 22 och lämnar `LIP` 2 mm vägg på var sida. `FINGER` 20 är minsta bredd. Alla (geometri, text i botten, ritytan, kontrollen) frågar där eller i `design.opening_at`.
+- **Riktning**: `P._facing` vrider avlånga tokens mot öppningen i lådor utan delningsträd, och `_Sizes._in_reach` gör det i träd. Gaveln duger bara när sorten har en enda hög. `nest` räknar varje sort som om den låg inne i raden (`inmost`).
+- **På högkant**: `cell["standing"]` på `stack` (saknas = Omacad väljer, `P.on_edge`). Under 24 mm åt båda hållen ställs de i rader på högst `ROLL` 90 mm. Öppningen börjar vid 45 % av tokenens höjd, så väggen håller dem.
+- **Ihåliga bottenkanter**: `P.slope_void` är triangeln bakom skinnet (`SKIN` 1,2 mm). Hålrummet är slutet och blir en del med negativ volym i `decompose()`.
+- Sparade modeller från .345 och tidigare kan få nya mått när de öppnas i guiden. Inte provutskrivet. Test: `tests/test_game_insert_fingers.py`.
+
 ## Game Insert: kanten i botten på en lös hög — 2026-12-30 (0.9.9.80.345, Björn)
 - **Orsak till hyllan**: rundningen började vid fackets kant (`well.y`, 1,85 mm), men ytterväggens insida står vid 0,8 mm ovanför foten. Kvar blev en 1 mm bred hylla. `heaps.slopes` räknar nu från väggens insida.
 - En kant som är mindre än fotens egen lutning (`P.slant_top`) ritas inte, för då blir det bara en knyck. I låga lådor syns därför bara fotens 45°.
