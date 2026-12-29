@@ -2,7 +2,7 @@
 import copy
 from typing import List, NamedTuple
 
-from omacad.model.game_insert import design, pack, solids
+from omacad.model.game_insert import design, pack, solids, tokens
 from omacad.model.game_insert import plan as P
 
 
@@ -17,7 +17,7 @@ def _in_trays(plan) -> list:
 
 
 def _redraw(plan) -> bool:
-    own = [t for t in _in_trays(plan) if t.get("layout") or t.get("least")]
+    own = [t for t in _in_trays(plan) if t.get("layout") and t["layout"] != t.get("made") or t.get("least")]
     for t in own:
         design.reset(t)
     return bool(own)
@@ -79,6 +79,7 @@ def ways(plan, most: int = 6) -> List[Way]:
              ("Cards laid flat instead of on edge", (_lay_flat,)),
              ("More piles for the cards and tokens", (_split,)),
              ("Cards laid flat, in more piles", (_lay_flat, _split)),
+             ("A tray for each kind of token", (tokens.apart,)),
              ("Shared trays instead of one for each player", (shared,))]
     tries += [(f"Keep {t['name']} in a flat bag on top of the trays", (_bag(t["id"]),)) for t in small]
     mixed = [c["name"] for t in _in_trays(plan) if t not in small for c in t["cells"] if c["kind"] != "cards"]
@@ -91,7 +92,10 @@ def ways(plan, most: int = 6) -> List[Way]:
     out = []
     for text, changes in tries:
         trial = copy.deepcopy(plan)
-        if not all([change(trial) for change in changes]) or pack.arrange(trial, 2500):
+        if not all([change(trial) for change in changes]):
+            continue
+        tokens.lay_out(trial)
+        if pack.arrange(trial, 2500):
             continue
         if any(c.level == "error" for c in P.checks(trial)):
             continue

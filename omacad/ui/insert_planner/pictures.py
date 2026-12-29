@@ -6,6 +6,7 @@ from PySide6.QtGui import QColor, QFont, QPainter, QPainterPath, QPen, QPolygonF
 from PySide6.QtWidgets import QWidget
 
 from omacad.ui import theme
+from omacad.ui.insert_planner import token_pictures
 
 W, H = 380.0, 210.0         # the pictures are drawn in this size and scaled
 
@@ -203,20 +204,6 @@ def draw_card(d: Pen):
     d.tag(QPointF(62, 64), "without sleeve")
 
 
-def draw_stack(d: Pen):
-    at = dict(at=(96, 84))
-    d.block(0, 0, 0, 78, 78, 9, d.green, **at)
-    q = lambda *a: d.iso(*a, **at)
-    d.size(q(0, 86, 0), q(78, 86, 0), "w", "Width", (-20, 14))
-    d.size(q(86, 78, 0), q(86, 0, 0), "h", "Length", (22, 14))
-    at = dict(at=(290, 78))
-    for i in range(5):
-        d.block(0, 0, i * 11, 46, 46, 10, d.green, **at)
-    q = lambda *a: d.iso(*a, **at)
-    d.size(q(46, 46, 45) + QPointF(-60, -4), q(46, 46, 54) + QPointF(-60, -4), "t", "One", (-34, 0))
-    d.tag(QPointF(290, 190), "Easier: 10 in a pile, divided by 10")
-
-
 def draw_loose(d: Pen):
     if d.active in ("heap0", "heap1", "heap2"):
         at = dict(at=(190, 58))
@@ -306,7 +293,7 @@ def tool_book(d: Pen):
     d.block(-6, -6, 15, 64, 80, 16, d.blue, **at)
 
 
-PICTURES = {"box": draw_box, "boards": draw_boards, "board_piles": draw_board_piles, "players": draw_players, "cards": draw_card, "stack": draw_stack,
+PICTURES = {"box": draw_box, "boards": draw_boards, "board_piles": draw_board_piles, "players": draw_players, "cards": draw_card, **token_pictures.PICTURES,
             "loose": draw_loose, "pieces": draw_pieces}
 TOOLS = {"tape": tool_tape, "ruler": tool_ruler, "caliper": tool_caliper, "jug": tool_jug, "box": tool_box, "book": tool_book}
 

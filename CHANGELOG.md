@@ -1,4 +1,13 @@
-# Hybrid-experiment — 0.9.9.80.333
+# Hybrid-experiment — 0.9.9.80.335
+
+## 0.9.9.80.335 - 2026-12-29
+
+### Added
+- **Game Insert: tokens of different shapes.** Choose round, hexagon, square or rectangle for each kind. The pictures show where to hold the caliper and how to measure the height of a token, and round and hexagonal piles get holes of their own shape.
+- **Game Insert: one tray for all tokens, or a tray for each kind.** One tray is the start for new inserts: each kind you add gets a place in it, in rows so that every pile can be reached from outside. While you measure, that tray is shown alone and open, with every token drawn. If it does not fit, "Ways to make it fit" offers a tray for each kind. Drafts and inserts from before keep their trays.
+
+### Fixed
+- **Game Insert: a tray designed by hand could be called too small for its contents**, because its height was rounded down by a hundredth of a mm. The view from above now also shows such a tray's real walls.
 
 ## 0.9.9.80.333 - 2026-12-29
 

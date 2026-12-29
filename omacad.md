@@ -104,6 +104,14 @@ Kör aldrig tester på den riktiga skärmen (Björns regel, `~/.claude/CLAUDE.md
 
 # Dagbok (senaste först)
 
+## Game Insert: tokens i olika former, en låda för alla eller en per sort — 2026-12-29 (0.9.9.80.335, rapport 20261229-224624)
+- **Former**: `cell["shape"]` = `round`/`hex`/`square`/`rect` (saknas = `rect`). Bara rektangeln använder `h`; `content_size` räknar ut resten. Sexkanten mäts mellan två raka sidor. `solids._cradle` bygger hålet: tunn vägg i tokens form, band till väggarna, små hörn fylls. En upphöjd hög ligger på en 45°-hylla runt om.
+- **`model/game_insert/tokens.py`**: `plan["tokens"]` = `one` (nya planer), `each`, `own` (saknas nyckeln). `lay_out` lägger sorterna i en eller två rader och körs vid varje `refresh`; trädet ligger i både `layout` och `made`. Skiljer de sig åt har användaren ändrat för hand, och då rörs lådan inte. Lådor med kort eller figurer lämnas i fred.
+- **Rutan**: `token_pictures.py` ritar mätbilderna. På tokensidan visas bara den valda lådan, utan lock (`InsertPlanner._close_up`), och vyn återställs när man lämnar sidan.
+- **Rättat**: `design.smallest` gav en höjd som `_place` sedan avrundade nedåt, så lådan blev "too small". Höjden avrundas nu uppåt.
+- **Känt**: i en trång låda kan ett korthörn nudda den runda foten med 0,1 mm (fanns redan). Tokenhålen (0,5 mm spel runt om) är inte provutskrivna.
+- Test: `tests/test_game_insert_tokens.py`.
+
 ## Skjutlockslådan: kortstorlekar, plan botten för kort och lockets håll — 2026-12-29 (0.9.9.80.333, rapport 20261229-225037)
 - Bara skriptet `sliding_lid_box.py` och dess kopia i `~/.config/omacad/scripts/`; Game Insert har redan kortstorlekar men inget val av lockets håll.
 - **Fot eller fas för kort**: med foten bärs korten bara i kanterna på lutningen, 3,3 mm över golvet. Med 1 mm fas ligger de på golvet. Att välja kort byter därför till fas (`fit_card`); väljer man foten efteråt står den kvar och loggen säger hur högt korten ligger.

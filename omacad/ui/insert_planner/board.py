@@ -3,10 +3,10 @@ pulled as far as the contents allow, and a tray's right or back side makes it la
 from typing import NamedTuple, Optional
 
 from PySide6.QtCore import QPointF, QRectF, Qt, Signal
-from PySide6.QtGui import QColor, QFontMetricsF, QPainter, QPen
+from PySide6.QtGui import QColor, QFontMetricsF, QPainter, QPen, QPolygonF
 from PySide6.QtWidgets import QWidget
 
-from omacad.model.game_insert import design, solids
+from omacad.model.game_insert import design, solids, tokens
 from omacad.model.game_insert import plan as P
 from omacad.ui import theme
 
@@ -357,7 +357,12 @@ class DesignBoard(QWidget):
                 cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
                 p.setPen(QPen(QColor(140, 130, 110), 1))
                 p.setBrush(QColor(244, 238, 220) if cell["kind"] == "cards" else QColor(214, 196, 156))
-                p.drawRoundedRect(self.to_px(s, cx - w / 2, cy - d / 2, cx + w / 2, cy + d / 2), 3, 3)
+                box = self.to_px(s, cx - w / 2, cy - d / 2, cx + w / 2, cy + d / 2)
+                shape = tokens.shape_of(cell)
+                if shape in ("round", "hex"):
+                    p.drawPolygon(QPolygonF([box.center() + QPointF(x, -y) for x, y in tokens.outline(shape, box.width(), box.height())]))
+                else:
+                    p.drawRoundedRect(box, 3, 3)
             if side is None:
                 continue
             q = self.to_px(s, x0, y0, x1, y1)

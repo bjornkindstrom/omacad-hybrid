@@ -2,9 +2,10 @@
 from typing import Optional
 
 from PySide6.QtCore import QPointF, QRectF, Qt, Signal
-from PySide6.QtGui import QColor, QPainter, QPen
+from PySide6.QtGui import QColor, QPainter, QPen, QPolygonF
 from PySide6.QtWidgets import QWidget
 
+from omacad.model.game_insert import design, tokens
 from omacad.model.game_insert import plan as P
 from omacad.ui import theme
 
@@ -231,10 +232,13 @@ class MapView(QWidget):
         if not a.tray["spacer"]:
             p.setPen(QPen(color.darker(170), 1))
             w, d = a.place["w"], a.place["d"]
-            for well in (P.wells(self.plan, a.tray, w, d, a.place["h"]) or [])[1:]:
-                at = well.x - self.plan["wall"] / 2
-                line = ((a.x1, a.y0 + at), (a.x0, a.y0 + at)) if a.place["turned"] else ((a.x0 + at, a.y0), (a.x0 + at, a.y1))
-                p.drawLine(self.to_px(*line[0]), self.to_px(*line[1]))
+            rooms = design.rooms(self.plan, a.tray, w, d, a.place["h"])
+            at = lambda x, y: self.to_px(a.x0 + d - y, a.y0 + x) if a.place["turned"] else self.to_px(a.x0 + x, a.y0 + y)
+            for wall in rooms.walls if rooms else ():
+                p.drawPolygon(QPolygonF([at(wall.x0, wall.y0), at(wall.x1, wall.y0), at(wall.x1, wall.y1), at(wall.x0, wall.y1)]))
+            p.setBrush(fill.lighter(125))
+            for pile in tokens.outlines(self.plan, a.tray, rooms.wells) if rooms else ():
+                p.drawPolygon(QPolygonF([at(x, y) for x, y in pile]))
         lum = 0.3 * fill.redF() + 0.59 * fill.greenF() + 0.11 * fill.blueF()
         p.setPen(fg if a.tray["spacer"] else QColor("black") if lum > 0.42 else QColor("white"))
         w, d = P.footprint(a.place)

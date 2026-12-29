@@ -10,7 +10,7 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QFileDialog, QHBox
 
 from omacad import applog
 from omacad.hybrid_paths import DATA_DIR
-from omacad.model.game_insert import boards, design, pack, rescue, solids
+from omacad.model.game_insert import boards, design, pack, rescue, solids, tokens
 from omacad.model.game_insert import plan as P
 from omacad.ui.expr_spin import ExprDoubleSpinBox
 from omacad.ui.insert_planner import guide
@@ -42,6 +42,7 @@ class InsertPlanner(QDialog):
         split.setStretchFactor(0, 0)
         split.setStretchFactor(1, 1)
         split.setSizes([440, 800])
+        self._before_close_up = None                        # how the view was shown before the page with tokens
         self.timer = QTimer(self)
         self.timer.setSingleShot(True)
         self.timer.setInterval(250)
@@ -59,7 +60,7 @@ class InsertPlanner(QDialog):
             return self.doc.game_insert_plan(self.group_id)
         try:
             if self.draft and Path(self.draft).is_file():
-                plan = {**P.default_plan(), **json.loads(Path(self.draft).read_text(encoding="utf-8"))}
+                plan = {**P.default_plan(), "tokens": "own", **json.loads(Path(self.draft).read_text(encoding="utf-8"))}
                 P.checks(plan)
                 return plan
         except Exception as exc:                            # an unreadable draft must not stop the tool
@@ -212,9 +213,31 @@ class InsertPlanner(QDialog):
             self.board.select(tray)
             self.show_tray(tray)
         self.pages[index].load()
+        if self._close_up():
+            self._show_tray_fields()
+            self.draw()
         self.btn_back.setEnabled(index > 0)
         self.btn_next.setEnabled(index < len(self.pages) - 1)
         self._name_next()
+
+    def _close_up(self) -> bool:
+        """While tokens are measured, their tray is shown alone and open; after that the view is as it was. True: draw it."""
+        entry = self.page.entry if isinstance(self.page, guide.TokensPage) else None
+        boxes = (self.chk_only, self.chk_lids)
+        if (entry is not None) == (self._before_close_up is not None):
+            wish = None
+        elif entry is not None:
+            self._before_close_up, wish = tuple(c.isChecked() for c in boxes), (True, False)
+        else:
+            wish, self._before_close_up = self._before_close_up, None
+        for c, on in zip(boxes, wish or ()):
+            c.blockSignals(True)
+            c.setChecked(on)
+            c.blockSignals(False)
+        if entry is not None:                               # the places may be new
+            self.map.set_current(next((a.index for a in self.placed if a.tray["id"] == entry[0]["id"]), -1))
+            self.cmb_level.setCurrentIndex(self.map.level)
+        return entry is not None or wish is not None
 
     def _name_next(self):
         self.btn_next.setText("Skip →" if self.page.is_empty() else "Next →")
@@ -272,6 +295,7 @@ class InsertPlanner(QDialog):
         self.problem = None
         boards.measure(self.plan)                           # the box may have another size now
         if any(t["cells"] for t in self.plan["trays"]):
+            tokens.lay_out(self.plan)
             if self.auto:
                 self.problem = pack.arrange(self.plan)
             elif self._designed:                            # what was placed by hand stays there
@@ -331,6 +355,7 @@ class InsertPlanner(QDialog):
             if self.board.tray_id and (place is None or place["tray"] != self.board.tray_id):   # the places are new
                 self.map.current = next((a.index for a in self.placed if a.tray["id"] == self.board.tray_id), -1)
             self.designer.load()
+        self._close_up()
         self._show_tray_fields()
         self.draw()
 

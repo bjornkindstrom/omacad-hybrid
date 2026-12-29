@@ -8,7 +8,7 @@ from typing import List, NamedTuple, Optional, Tuple
 import manifold3d as m3d
 import numpy as np
 
-from omacad.model.game_insert import design
+from omacad.model.game_insert import design, tokens
 from omacad.model.game_insert import plan as P
 
 DENSITY = 1.24e-3           # g/mm³, PLA; walls this thin are printed solid
@@ -232,7 +232,28 @@ def _strip(text, length, height) -> Tuple[m3d.Manifold, m3d.Manifold]:
     return plate - letters, letters
 
 
-def _pile(plan, keep, cut, room, walls, need, lift, top, low, open_y, notch, closed, hole, floor, foot):
+def _cradle(shape, room, walls, need, lift, top, low, floor, wall):
+    """(solid, the pocket from above, height of its shelf): a thin wall in the token's own shape, tied to the walls around it.
+    Corners too small to print empty are filled. A pile that lies higher than the floor rests on a shelf around the inside."""
+    x, y = (room[0] + room[2]) / 2, (room[1] + room[3]) / 2
+    square = lambda x0, y0, x1, y1: m3d.CrossSection.square([x1 - x0, y1 - y0]).translate([x0, y0])
+    grown = lambda s, by: s.offset(by, m3d.JoinType.Round, 2.0, 48)
+    own = m3d.CrossSection([tokens.outline(shape, *need)]) ^ m3d.CrossSection.square(list(need), True)
+    pocket = own.translate([x, y])
+    empty = grown(grown(square(*room) - grown(pocket, wall), -1.2), 1.2)
+    tie = wall / 2
+    ties = square(walls[0], y - tie, walls[2], y + tie) + square(x - tie, walls[1], x + tie, walls[3])
+    solid = ((square(*walls[:4]) - empty + ties) - pocket).extrude(top - low).translate([0, 0, low])
+    under = min(6.0, min(need) / 4) if lift else 0.0
+    if lift:
+        up, wide = floor + lift, grown(own, 0.1)
+        slope = wide.extrude(under, scale_top=[1 - 2 * under / min(need)] * 2).translate([x, y, up - under])
+        shelf = wide.extrude(up - low - 0.001).translate([x, y, low]) - slope
+        solid += shelf - wide.extrude(max(0.01, up - under - low)).translate([x, y, low])
+    return solid, pocket, under
+
+
+def _pile(plan, keep, cut, room, walls, need, lift, top, low, open_y, notch, closed, hole, floor, foot, shape="rect"):
     """What holds one pile: fins that take up the play around it, and corner shelves when it lies higher than the floor; the
     finger notch in the wall at `open_y`, and the hole in its floor.
     Only one wall is opened: with both open the tray is two halves on a thin floor."""
@@ -243,8 +264,12 @@ def _pile(plan, keep, cut, room, walls, need, lift, top, low, open_y, notch, clo
     half = min(P.NOTCH, need[0] * 0.5) / 2
     beside = max(need[0] * 0.38, half + 1.0 + wall)             # clear of the notch
     along = need[1] * 0.3
-    tall = 0.0
-    if lift:
+    tall, within = 0.0, None
+    if shape in ("round", "hex"):
+        solid, pocket, tall = _cradle(shape, room, walls, need, lift, top, low, floor, wall)
+        keep.append(solid)
+        within = pocket.offset(-5.0, m3d.JoinType.Round, 2.0, 48)
+    elif lift:
         under = min(SHELF, need[0] / 4, need[1] / 4)            # clear of the notch
         for x, wx, gx in ((walls[0], 1, x0 - walls[0] + play_x), (walls[2], -1, walls[2] - x1 + play_x)):
             for y, wy, gy in ((walls[1], 1, y0 - walls[1] + play_y), (walls[3], -1, walls[3] - y1 + play_y)):
@@ -267,7 +292,7 @@ def _pile(plan, keep, cut, room, walls, need, lift, top, low, open_y, notch, clo
                 keep.append(_box(x - wall / 2, y1 - play_y, low, x + wall / 2, walls[3], top))
     if not notch:
         if hole and not closed and (not lift or lift > tall):
-            _floor_hole(cut, mid_x, mid_y, (x1 - x0 if lift else need[0]) - 14.0, (y1 - y0 if lift else need[1]) - 14.0, floor, share)
+            _floor_hole(cut, mid_x, mid_y, (x1 - x0 if lift else need[0]) - 14.0, (y1 - y0 if lift else need[1]) - 14.0, floor, share, within)
         return
     way = 1 if open_y < mid_y else -1                           # from the open wall inwards
     edge = y0 if way > 0 else y1
@@ -278,15 +303,17 @@ def _pile(plan, keep, cut, room, walls, need, lift, top, low, open_y, notch, clo
     if hole and not closed and (not lift or lift > tall):         # low shelves stand on the floor
         reach = 0.0 if z > floor else reach
         deep, wide = y1 - y0 - reach - (play_y if reach else 0.0) - 14.0, (x1 - x0 if lift else need[0]) - 14.0
-        _floor_hole(cut, mid_x, edge + way * (reach + 7.0 + deep / 2), wide, deep, floor, share)
+        _floor_hole(cut, mid_x, edge + way * (reach + 7.0 + deep / 2), wide, deep, floor, share, within)
 
 
-def _floor_hole(cut, x, y, wide, deep, floor, share=100.0):
-    """A hole of `share` percent of wide x deep, when that is worth making."""
+def _floor_hole(cut, x, y, wide, deep, floor, share=100.0, within=None):
+    """A hole of `share` percent of wide x deep, no larger than `within`, when that is worth making."""
     wide, deep = (size * math.sqrt(share / 100.0) for size in (wide, deep))
     if min(deep, wide) > 10.0:
-        cut.append(m3d.CrossSection.square([wide - 6, deep - 6], True).offset(3.0, m3d.JoinType.Round, 2.0, 24)
-                   .extrude(floor + 1).translate([x, y, -1]))
+        shape = m3d.CrossSection.square([wide - 6, deep - 6], True).offset(3.0, m3d.JoinType.Round, 2.0, 24).translate([x, y])
+        shape = shape if within is None else shape ^ within
+        if not shape.is_empty():
+            cut.append(shape.extrude(floor + 1).translate([0, 0, -1]))
 
 
 def _scoop(side, ends, edge, r, low, floor) -> m3d.Manifold:
@@ -351,7 +378,7 @@ def _tray(key: str) -> m3d.Manifold:
                 open_y = room[3] + wall - 0.9 if back else room[1] - wall + 0.9
             more, less = [], []
             _pile(plan, more, less, room, (*walls, own), need, lift, top, low, open_y, side is not None, closed, hole,
-                  floor, P.foot_top(plan, tray))
+                  floor, P.foot_top(plan, tray), tokens.shape_of(cell))
             keep += [m.mirror([1, -1, 0]) for m in more] if across else more
             cut += [m.mirror([1, -1, 0]) for m in less] if across else less
     slots = []
@@ -445,6 +472,8 @@ def build(plan, placed: Optional[List[P.Placed]] = None) -> List[Part]:
             continue
         spec = {"cells": a.tray["cells"], "lid": a.tray["lid"], "spacer": a.tray["spacer"],
                 "layout": a.tray.get("layout")}
+        if a.tray.get("made"):                              # its compartments are shared out by rules of their own
+            spec["made"] = a.tray["made"]
         closed = P.spills_below(plan, a, placed)
         pockets = [] if a.tray["spacer"] else _pockets(plan, a.tray, w, d, h, a.place["copy"] + 1)[0]
         solid = _tray(json.dumps([short, spec, w, d, h, closed, pockets], sort_keys=True))

@@ -170,13 +170,19 @@ class _Sizes:
     def cell(self, node) -> dict:
         return self.tray["cells"][self.index[node["cell"]]]
 
+    def _two_deep(self, key) -> bool:
+        """Piles may lie two deep where both can be reached; in a tray made by hand that is up to its maker."""
+        if {"front", "back"} & tagged_sides(self.tray, key):
+            return False
+        return not self.tray.get("made") or {"front", "back"} <= set(outside(tree(self.tray), key))
+
     def grids(self, node) -> list:
         """[(width, depth, wells across, rows, turned)] a pile's compartment can be made in."""
         key = node["cell"]
         if key not in self._grids:
             cell, out = self.cell(node), []
             for turned in ((bool(cell["turn"]),) if cell.get("turn") is not None else (False, True)):
-                for rows in ((1,) if {"front", "back"} & tagged_sides(self.tray, key) else (1, 2)):
+                for rows in (1, 2) if self._two_deep(key) else (1,):
                     got = P._piles(cell, self.inside, turned, rows, None, self.wall)
                     if got is None:
                         continue
@@ -344,7 +350,7 @@ def smallest(plan, tray, inside: float) -> List[Tuple[float, float, float]]:
         wide = sizes.need(root, "x", depth + EPS)
         if wide is not None and wide + s_x <= P.BED:
             tall = sizes.tallest(root, up(wide), up(depth))
-            out.append((up(wide + s_x), up(depth + s_y), P.height_for(plan, tray, tall)))
+            out.append((up(wide + s_x), up(depth + s_y), math.ceil(P.height_for(plan, tray, tall) * 100 - 1e-6) / 100))
     return out
 
 

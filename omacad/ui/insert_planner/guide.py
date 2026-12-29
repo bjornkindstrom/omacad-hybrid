@@ -2,15 +2,17 @@
 import hashlib
 import threading
 
-from PySide6.QtCore import QEvent, Qt, Signal
+from PySide6.QtCore import QEvent, QSize, Qt, Signal
 from PySide6.QtGui import QPixmap
-from PySide6.QtWidgets import (QCheckBox, QComboBox, QFileDialog, QFormLayout, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QListWidget,
-                               QListWidgetItem, QPushButton, QSpinBox, QStackedWidget, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QComboBox, QFileDialog, QFormLayout, QGridLayout, QHBoxLayout, QLabel, QLineEdit,
+                               QListWidget, QListWidgetItem, QPushButton, QSpinBox, QStackedWidget, QToolButton, QVBoxLayout, QWidget)
 
 from omacad.hybrid_paths import DATA_DIR
-from omacad.model.game_insert import boards, lookup, rescue
+from omacad.model.game_insert import boards, lookup, rescue, tokens
 from omacad.model.game_insert import plan as P
+from omacad.ui import theme
 from omacad.ui.expr_spin import ExprDoubleSpinBox
+from omacad.ui.insert_planner import token_pictures
 from omacad.ui.insert_planner.pictures import Picture
 from omacad.ui.settings import get_settings
 
@@ -648,7 +650,7 @@ class ContentsPage(Page):
         if self.entry is None:
             return
         tray, cell = self.entry
-        self.picture_name = cell["kind"]
+        self.picture_name = self.picture_of(cell)
         self.forms.setCurrentIndex(self.kinds.index(cell["kind"]))
         fields = self.fields[cell["kind"]]
         fields["name"].setText(cell["name"])
@@ -663,6 +665,15 @@ class ContentsPage(Page):
                 self.cmb_tray.addItem(f"With {', '.join(c['name'] for c in t['cells'] if c is not cell)}", t["id"])
         self.cmb_tray.setCurrentIndex(max(0, self.cmb_tray.findData(tray["id"])))
 
+    def picture_of(self, cell) -> str:
+        return cell["kind"]
+
+    def new_cell(self, kind) -> dict:
+        return P.new_cell(kind)
+
+    def settle(self):
+        """A new kind of contents has got a tray of its own: where it should be instead."""
+
     def values(self):
         if not self.entry:
             return {}
@@ -672,12 +683,13 @@ class ContentsPage(Page):
         return out
 
     def add(self, kind):
-        cell = P.new_cell(kind)
+        cell = self.new_cell(kind)
         taken = {c["name"] for t in self.plan["trays"] for c in t["cells"]}
         base, n = cell["name"], 2
         while cell["name"] in taken:
             cell["name"], n = f"{base} {n}", n + 1
         P.new_tray(self.plan, cell["name"], [cell])
+        self.settle()
         self.load()
         self.lst.setCurrentRow(next(i for i, (_t, c) in enumerate(self.entries()) if c is cell))
         self.fields[kind]["name"].setFocus()
@@ -720,7 +732,7 @@ class ContentsPage(Page):
         tray, cell = self.entry
         fields = self.fields[cell["kind"]]
         old, new = cell["name"], fields["name"].text().strip() or P.KINDS[cell["kind"]]
-        if tray["name"] == old:
+        if tray["name"] == old and len(tray["cells"]) == 1:
             tray["name"] = new
         cell["name"] = new
         getattr(self, f"store_{cell['kind']}")(cell, fields)
@@ -799,19 +811,106 @@ class CardsPage(ContentsPage):
 
 class TokensPage(ContentsPage):
     title = "Tokens and cubes"
-    intro = ("Flat tokens of one size: put them in piles. Cubes, coins and mixed bits: keep them as a loose heap in a tray with "
-             "a rounded edge, easy to scoop from.")
-    needs, picture_name = "caliper or ruler for piles; measuring jug or a square box for heaps", "stack"
+    intro = ("Add one kind at a time and watch its tray grow to the right. Flat tokens of one size lie in piles, in holes of their "
+             "own shape. Cubes and mixed bits: keep them as a loose heap, easy to scoop from.")
+    needs, picture_name = "caliper or ruler for piles; measuring jug or a square box for heaps", "stack_round"
     kinds, add_labels = ("stack", "loose"), {"stack": "＋ In piles", "loose": "＋ Loose heap"}
 
-    def build_stack(self, form, f):
-        f["count"] = self.whole(form, "Number:", "count", 1, 2000)
-        f["w"] = self.number(form, "Width:", "w", 3, 200, "Across the widest place")
-        f["h"] = self.number(form, "Length:", "h", 3, 200, "The other way; the same for round and square tokens")
-        f["t"] = self.number(form, "Thickness of one:", "t", 0.2, 60, "Measure 10 in a pile and type for example 21/10", 2)
-        f["piles"] = self.whole(form, "Piles:", "piles", 0, 40, "How many piles side by side", "as few as fit")
+    ACROSS = {"round": "Diameter:", "hex": "Flat to flat:", "square": "Side:", "rect": "Width:"}
 
-    fill_stack, store_stack = _spins(("count", "w", "h", "t", "piles"))
+    def __init__(self, planner):
+        super().__init__(planner)
+        self.last_shape = "round"
+        self.cmb_together = QComboBox()
+        for text, value in (("One tray for all tokens", "one"), ("A tray for each kind", "each"), ("As chosen for each below", "own")):
+            self.cmb_together.addItem(text, value)
+        self.cmb_together.setToolTip("Trays that tokens share with cards or figures stay as they are")
+        self.cmb_together.activated.connect(lambda _i: self.together_chosen())
+        form = QFormLayout()
+        form.addRow("Make:", self.cmb_together)
+        self.lay.insertLayout(self.lay.indexOf(self.lbl_skip), form)
+
+    def fill(self):
+        self.cmb_together.setCurrentIndex(self.cmb_together.findData(self.plan.get("tokens", "own")))
+        super().fill()
+
+    def together_chosen(self):
+        if self.loading:
+            return
+        cell = self.entry[1] if self.entry else None
+        self.plan["tokens"] = self.cmb_together.currentData()
+        {"one": tokens.gather, "each": tokens.apart}.get(self.plan["tokens"], lambda _plan: None)(self.plan)
+        self.load()
+        if cell is not None:
+            self.lst.setCurrentRow(next(i for i, (_t, c) in enumerate(self.entries()) if c is cell))
+        self.changed.emit()
+
+    def move_to_tray(self):
+        if not self.loading and self.entry and self.cmb_tray.currentData() != self.entry[0]["id"]:
+            self.plan["tokens"] = "own"
+        super().move_to_tray()
+
+    def new_cell(self, kind):
+        return P.new_cell(kind, shape=self.last_shape) if kind == "stack" else P.new_cell(kind)
+
+    def settle(self):
+        if self.plan.get("tokens") == "one":
+            tokens.gather(self.plan)
+
+    def picture_of(self, cell):
+        return f"stack_{tokens.shape_of(cell)}" if cell["kind"] == "stack" else cell["kind"]
+
+    def build_stack(self, form, f):
+        row, f["shape"] = QHBoxLayout(), QButtonGroup(self)
+        row.setSpacing(4)
+        for i, (shape, name) in enumerate(tokens.SHAPES.items()):
+            b = QToolButton()
+            b.setText(name)
+            b.setIcon(token_pictures.icon(shape))
+            b.setIconSize(QSize(30, 30))
+            b.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextUnderIcon)
+            b.setCheckable(True)
+            b.setToolTip("Also for odd shapes: measure the widest places" if shape == "rect" else f"{name} tokens, in holes of that shape")
+            f["shape"].addButton(b, i)
+            row.addWidget(b, 1)
+        hot = "rgb({:.0f}, {:.0f}, {:.0f})".format(*theme.palette().highlight[:3])
+        for b in f["shape"].buttons():
+            b.setStyleSheet(f"QToolButton:checked {{ border: 2px solid {hot}; }}")
+        f["shape"].idClicked.connect(lambda _i: self._shape_chosen())
+        form.addRow(row)
+        f["w"] = self.number(form, "Diameter:", "w", 3, 200, "As in the picture")
+        f["h"] = self.number(form, "Length:", "h", 3, 200, "The other way")
+        f["t"] = self.number(form, "Height of one:", "t", 0.2, 60, "How thick one token is. Measure 10 in a pile and type for "
+                             "example 21/10", 2)
+        f["count"] = self.whole(form, "Number:", "count", 1, 2000)
+        f["piles"] = self.whole(form, "Piles:", "piles", 0, 40, "How many piles side by side", "as few as fit")
+        self.stack_form = form
+
+    def _shape_chosen(self):
+        self._store()
+        if self.entry:
+            self.last_shape = self.entry[1]["shape"]
+            self.picture_name = self.picture_of(self.entry[1])
+            self._label_sizes(self.last_shape)
+            self.show_picture("w")
+
+    def _label_sizes(self, shape):
+        f = self.fields["stack"]
+        self.stack_form.labelForField(f["w"]).setText(self.ACROSS[shape])
+        f["w"].setAccessibleName(self.ACROSS[shape])
+        self.stack_form.setRowVisible(f["h"], shape == "rect")
+
+    _sizes = _spins(("count", "w", "h", "t", "piles"))
+
+    def fill_stack(self, cell, f):
+        shape = tokens.shape_of(cell)
+        f["shape"].button(list(tokens.SHAPES).index(shape)).setChecked(True)
+        self._label_sizes(shape)
+        self._sizes[0](self, cell, f)
+
+    def store_stack(self, cell, f):
+        cell["shape"] = list(tokens.SHAPES)[f["shape"].checkedId()]
+        self._sizes[1](self, cell, f)
 
     def build_loose(self, form, f):
         f["dl"] = self.number(form, "In the jug:", "dl", 0, 5000, "Pour them in, shake level, read the mark", 2, "")

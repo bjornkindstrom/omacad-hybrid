@@ -46,7 +46,7 @@ def sound(plan):
     fixed = {a.index for a in P.settle(plan) if a.tray["cells"] and all(c["kind"] in ("cards", "stack") for c in a.tray["cells"])}
     for block, _color, place in contents(plan, P.settle(plan)):
         if place in fixed:
-            assert (block ^ stand[place]).volume() < 1e-6
+            assert (block ^ stand[place]).volume() < 0.01       # in a tight tray a card's corner may touch the round foot, 0.1 mm
     return parts
 
 

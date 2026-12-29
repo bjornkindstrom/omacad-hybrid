@@ -1,28 +1,44 @@
 """The insert in its box in 3D: the real bodies, with their contents, that can be lifted apart layer by layer."""
+from functools import lru_cache
+
 import manifold3d as m3d
 from PySide6.QtCore import QPointF, Qt
 
 from omacad.model.document import Document
 from omacad.model.game_insert import plan as P
-from omacad.model.game_insert import boards, solids
+from omacad.model.game_insert import boards, solids, tokens
 from omacad.ui.viewport import Viewport3D
 
 GREY = 0.62
 
 
+TOKENS = [tuple(0.25 + 0.75 * v for v in P.COLORS[i]) for i in (1, 2, 3, 5, 6, 4, 0, 7)]      # one for each kind in a tray
+
+
+@lru_cache(maxsize=256)
+def token_pile(shape: str, w: float, d: float, t: float, count: int) -> m3d.Manifold:
+    """Tokens on top of each other with a groove between them, in the middle of w x d."""
+    face = m3d.CrossSection([tokens.outline(shape, w, d)])
+    groove = min(0.35, t * 0.2)
+    core = face.offset(-groove, m3d.JoinType.Miter).extrude(count * t)
+    one = face.extrude(t - groove)
+    return core + m3d.Manifold.compose([one.translate([0, 0, i * t]) for i in range(count)])
+
+
 def contents(plan, placed) -> list:
-    """[(solid, colour, place index)]: the cards, tokens and heaps as blocks lying in their wells."""
+    """[(solid, colour, place index)]: cards and heaps as blocks lying in their wells, tokens as piles of their own shape."""
     out = []
     for a in placed:
         if a.tray["spacer"]:
             continue
         w, d, h = a.place["w"], a.place["d"], a.place["h"]
+        left = {i: int(c["count"]) for i, c in enumerate(a.tray["cells"]) if c["kind"] == "stack"}
         for well in P.wells(plan, a.tray, w, d, h) or []:
             kind = a.tray["cells"][well.cell]["kind"]
             if well.fixed:
                 pw, pd = P.pile_size(plan, well)
                 size = (pw - P.CARD_PLAY, pd - P.CARD_PLAY, well.h - P.HEAD)
-                color = (0.95, 0.92, 0.84) if kind == "cards" else (0.80, 0.72, 0.55)
+                color = (0.95, 0.92, 0.84) if kind == "cards" else TOKENS[well.cell % len(TOKENS)]
                 rooms = P.pile_places(plan, well)
             else:
                 cell = a.tray["cells"][well.cell]
@@ -34,8 +50,16 @@ def contents(plan, placed) -> list:
                 color = (0.86, 0.55, 0.45)
                 rooms = [(well.x, well.y, well.x + well.width, well.y + well.depth)]
             for x0, y0, x1, y1 in rooms:
-                block = m3d.Manifold.cube(list(size)).translate(
-                    [(x0 + x1 - size[0]) / 2, (y0 + y1 - size[1]) / 2, P.base(plan, a.tray) + P.lift(plan, a.tray, h, well) + 0.02])
+                if kind == "stack":                         # the last pile has what is left
+                    cell = a.tray["cells"][well.cell]
+                    many = min(left[well.cell], round(size[2] / cell["t"]))
+                    if many < 1:
+                        continue
+                    left[well.cell] -= many
+                    block = token_pile(tokens.shape_of(cell), round(size[0], 3), round(size[1], 3), cell["t"], many)
+                else:
+                    block = m3d.Manifold.cube(list(size)).translate([-size[0] / 2, -size[1] / 2, 0])
+                block = block.translate([(x0 + x1) / 2, (y0 + y1) / 2, P.base(plan, a.tray) + P.lift(plan, a.tray, h, well) + 0.02])
                 if a.place["turned"]:           # turned about the tray's corner, not the block's own
                     block = block.rotate([0, 0, 90]).translate([d, 0, 0])
                 out.append((block.translate([a.x0, a.y0, a.z]), color, a.index))

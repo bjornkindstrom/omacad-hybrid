@@ -48,7 +48,7 @@ COLORS = [(0.36, 0.62, 0.87), (0.93, 0.60, 0.29), (0.45, 0.74, 0.48), (0.84, 0.4
 
 _DEFAULTS = {
     "cards": dict(name="Cards", count=50, w=63.0, h=88.0, sleeve="Standard", pile50=0.0, piles=0, standing=False),
-    "stack": dict(name="Tokens", count=20, w=25.0, h=25.0, t=2.0, piles=0),
+    "stack": dict(name="Tokens", count=20, shape="rect", w=25.0, h=25.0, t=2.0, piles=0),
     "loose": dict(name="Tokens", dl=0.5, heap=[0.0, 0.0, 0.0]),
     "pieces": dict(name="Figures", count=4, w=15.0, h=15.0, l=30.0),
 }
@@ -77,13 +77,13 @@ def new_tray(plan: dict, name: str, cells: List[dict], lid: Optional[bool] = Non
 
 def default_plan() -> dict:
     return {"version": 1, "name": "Game insert", "box": [290.0, 290.0, 65.0], "top": 15.0, "players": 4,
-            "wall": 0.8, "floor": 0.6, "gap": 0.5, "side": 1.0, "light": True, "compact": True, "lids": "slide", "note": "", "trays": [], "places": []}
+            "wall": 0.8, "floor": 0.6, "gap": 0.5, "side": 1.0, "light": True, "compact": True, "lids": "slide", "tokens": "one", "note": "", "trays": [], "places": []}
 
 
 def el_dorado() -> dict:
     """The Quest for El Dorado, 2017 edition. The counts are the game's; every size is a guess to be measured."""
     plan = default_plan()
-    plan.update(name="The Quest for El Dorado", box=[268.0, 268.0, 65.0], top=28.0, players=4,
+    plan.update(name="The Quest for El Dorado", box=[268.0, 268.0, 65.0], top=28.0, players=4, tokens="own",
                 note="Counts are from the rules. The box, the height of the boards and the token sizes are guesses: "
                      "measure them. The 2023 edition has larger cards.")
     card = dict(w=44.0, h=68.0, sleeve="Premium")
@@ -197,8 +197,9 @@ def content_size(cell) -> Tuple[float, float, float]:
     if cell["kind"] == "cards":
         _, dw, dh = SLEEVES[cell["sleeve"]]
         return cell["w"] + dw, cell["h"] + dh, card_thickness(cell)
-    if cell["kind"] == "stack":
-        return cell["w"], cell["h"], cell["t"]
+    if cell["kind"] == "stack":                             # only a rectangle has two sizes to measure
+        shape, w = cell.get("shape", "rect"), cell["w"]
+        return w, {"rect": cell["h"], "hex": w * 2 / math.sqrt(3)}.get(shape, w), cell["t"]
     if cell["kind"] == "pieces":
         a, b, c = sorted((cell["w"], cell["h"], cell["l"]))
         return b, c, a
