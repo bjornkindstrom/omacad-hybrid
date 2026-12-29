@@ -879,6 +879,13 @@ class FinishPage(Page):
             ("Floor:", "floor", 0.2, 3, "0.6 mm is three layers of 0.2"),
             ("Between trays:", "gap", 0.1, 5, "Play from tray to tray"),
             ("To the box:", "side", 0, 10, "Play from the trays to the sides of the box"))}
+        self.cmb_lids = QComboBox()
+        self.cmb_lids.addItem("Slide in and click", "slide")
+        self.cmb_lids.addItem("Press on", "press")
+        self.cmb_lids.setToolTip("Sliding lids lie flush in the tray, snap shut, and hold the tray stacked on top. A lid pressed on "
+                                 "goes over an open tray too, but takes more height")
+        self.cmb_lids.activated.connect(lambda _i: self._store())
+        form.addRow("Lids:", self.cmb_lids)
         self.chk_light = QCheckBox("Holes in the floor under cards (saves filament)")
         self.chk_light.toggled.connect(lambda _on: self._store())
         self.lay.addWidget(self.chk_light)
@@ -903,11 +910,13 @@ class FinishPage(Page):
         for key, spin in self.spn.items():
             self.plan[key] = spin.value()
         self.plan["light"] = self.chk_light.isChecked()
+        self.plan["lids"] = self.cmb_lids.currentData()
 
     def fill(self):
         for key, spin in self.spn.items():
             spin.setValue(self.plan[key])
         self.chk_light.setChecked(self.plan["light"])
+        self.cmb_lids.setCurrentIndex(0 if self.plan.get("lids") == "slide" else 1)
 
     def show_result(self, found, weight, parts, plates):
         bags = [t["name"] for t in self.plan["trays"] if t.get("bag")]

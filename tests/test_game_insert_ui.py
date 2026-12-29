@@ -259,6 +259,17 @@ def test_fields_of_the_designer(planner):
     assert "bags" in planner.finish.lbl_weight.text()
 
 
+def test_the_kind_of_lid_is_chosen(planner):
+    planner.replace_plan(P.el_dorado())
+    planner.go(len(planner.pages) - 1)
+    combo = planner.finish.cmb_lids
+    assert combo.currentData() == planner.plan["lids"] == "slide"
+    combo.setCurrentIndex(1)
+    combo.activated.emit(1)
+    planner.refresh()
+    assert planner.plan["lids"] == "press" and not wrong(planner)
+
+
 def test_ways_to_make_it_fit(planner):
     plan = P.el_dorado()
     plan["top"] = 44.0

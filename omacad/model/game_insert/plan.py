@@ -11,6 +11,11 @@ FIT = 0.25                  # play on each side between a foot and the rim it st
 FOOT = 1.0                  # straight part of a tray's foot
 LID_FOOT = 2.0              # ... and of a lid's, which should hold on its own
 RADIUS = 3.0                # outer corners
+SEAT = 2.3                  # a sliding lid's underside is this far below the tray's top edge
+SLIDE_NEST = 1.3            # how far a tray goes down into the sliding lid below it
+SLIDE_FOOT = 1.25           # straight part of the foot of a tray with a sliding lid
+SLIDE_IN = 2.5              # ... which stands in this much more than the wall: inside the lid's edge
+SLIDE_FLOOR = 1.2           # the foot's grooves need a floor this thick
 CARD_PLAY = 1.0             # a card's well is this much larger than the card
 HEAD = 1.0                  # air above a pile
 FIN_FROM = 2.0              # more play than this beside a pile is taken up by fins
@@ -72,7 +77,7 @@ def new_tray(plan: dict, name: str, cells: List[dict], lid: Optional[bool] = Non
 
 def default_plan() -> dict:
     return {"version": 1, "name": "Game insert", "box": [290.0, 290.0, 65.0], "top": 15.0, "players": 4,
-            "wall": 0.8, "floor": 0.6, "gap": 0.5, "side": 1.0, "light": True, "compact": True, "note": "", "trays": [], "places": []}
+            "wall": 0.8, "floor": 0.6, "gap": 0.5, "side": 1.0, "light": True, "compact": True, "lids": "slide", "note": "", "trays": [], "places": []}
 
 
 def el_dorado() -> dict:
@@ -96,6 +101,35 @@ def step(plan) -> float:
     return plan["wall"] + FIT
 
 
+def slides(plan, tray) -> bool:
+    """True for a tray whose lid slides in. Plans from before there were such lids have none."""
+    return bool(tray["lid"]) and not tray["spacer"] and plan.get("lids") == "slide"
+
+
+def slab(plan, tray) -> float:
+    """Thickness of the tray's floor."""
+    return max(plan["floor"], SLIDE_FLOOR) if slides(plan, tray) else plan["floor"]
+
+
+def foot_top(plan, tray) -> float:
+    """Height where the foot has widened to the tray's full size."""
+    return SLIDE_FOOT + SLIDE_IN + plan["wall"] if slides(plan, tray) else FOOT + step(plan)
+
+
+def base(plan, tray) -> float:
+    """Height above the tray's underside where the room for the contents has its full size: a pile lies there."""
+    if not slides(plan, tray):
+        return plan["floor"]
+    return max(slab(plan, tray), SLIDE_FOOT + (math.sqrt(2) - 1) * plan["wall"] + SLIDE_IN - FIT)
+
+
+def nest(plan, upper, lower) -> Optional[float]:
+    """How far `upper` goes down into `lower` of the same size. None: its foot is too narrow for that rim."""
+    if slides(plan, lower):
+        return SLIDE_NEST if slides(plan, upper) else 0.0
+    return None if slides(plan, upper) else sink()
+
+
 def sink(lid: bool = False) -> float:
     """How far a foot goes down into the rim below it."""
     return (LID_FOOT if lid else FOOT) + FIT
@@ -112,15 +146,19 @@ def lid_adds(plan) -> float:
 
 def tray_height(plan, tray, h: float) -> float:
     """Height of the tray itself, when it is `h` high with its lid on."""
-    return h - (lid_adds(plan) if tray["lid"] else 0.0)
+    return h - (lid_adds(plan) if tray["lid"] and not slides(plan, tray) else 0.0)
 
 
 def headroom(plan, tray, h: float) -> float:
     """Free height inside a tray that is `h` high in the box."""
+    if slides(plan, tray):
+        return h - SEAT - base(plan, tray)
     return tray_height(plan, tray, h) - plan["floor"] - sink(tray["lid"])
 
 
 def height_for(plan, tray, inside: float) -> float:
+    if slides(plan, tray):
+        return max(foot_top(plan, tray) + 2.0 + SEAT, inside + base(plan, tray) + SEAT)
     low = FOOT + step(plan) + 2.0 + sink(tray["lid"])
     return max(low, inside + plan["floor"] + sink(tray["lid"])) + (lid_adds(plan) if tray["lid"] else 0.0)
 
@@ -383,19 +421,35 @@ def settle(plan) -> List[Placed]:
     for me in sorted(out, key=lambda o: o.place["level"]):
         under = [o for o in done if o.place["level"] < me.place["level"] and me.overlaps(o)]
         outline = (me.x0, me.y0, me.x1, me.y1)
-        foot = (me.x0 + s, me.y0 + s, me.x1 - s, me.y1 - s)
+        mine = slides(plan, me.tray)
+        inset = wall + SLIDE_IN if mine else s
+        foot = (me.x0 + inset, me.y0 + inset, me.x1 - inset, me.y1 - inset)
         rests, into = [], []                                # (height, [rectangles it stands on])
         for o in under:
+            edge = wall
+            if slides(plan, o.tray):                        # its lid's edge carries too, and inside that the lid's plate
+                edge = wall + 2.3
+                same = mine and me.place["turned"] == o.place["turned"] and max(abs(me.x0 - o.x0), abs(me.y0 - o.y0), abs(me.x1 - o.x1), abs(me.y1 - o.y1)) < 0.2 - 1e-6
+                clear = edge if same else edge + 0.5            # only a foot of the same size has grooves for the lid's bumps
+                room = (o.x0 + clear, o.y0 + clear, o.x1 - clear, o.y1 - clear)
+                lies = foot if mine else outline
+                if not me.tray["spacer"] and lies[0] >= room[0] and lies[1] >= room[1] and lies[2] <= room[2] and lies[3] <= room[3]:
+                    rests.append((o.top - SLIDE_NEST, [foot]))
+                    if same:
+                        into.append(o.top - SLIDE_NEST)
+                    continue
             ring = [(o.x0, o.y0, o.x1, o.y1)]               # a pile of boards carries everywhere, a tray on its rim
             if not o.tray.get("pile"):
-                ring = [(o.x0, o.y0, o.x0 + wall, o.y1), (o.x1 - wall, o.y0, o.x1, o.y1),
-                        (o.x0 + wall, o.y0, o.x1 - wall, o.y0 + wall), (o.x0 + wall, o.y1 - wall, o.x1 - wall, o.y1)]
+                ring = [(o.x0, o.y0, o.x0 + edge, o.y1), (o.x1 - edge, o.y0, o.x1, o.y1),
+                        (o.x0 + edge, o.y0, o.x1 - edge, o.y0 + edge), (o.x0 + edge, o.y1 - edge, o.x1 - edge, o.y1)]
             on = lambda shape: [c for c in (_common(shape, r) for r in ring) if c]
             on_rim = on(foot)
             if me.tray["spacer"] or o.tray["spacer"]:              # frames have no foot and take none
                 rests.append((o.top, on(outline) if me.tray["spacer"] else on_rim))
             elif sum((c[2] - c[0]) * (c[3] - c[1]) for c in on_rim) > 0.05:
                 rests.append((o.top, on_rim))
+            elif mine or slides(plan, o.tray):              # the slanted foot would wedge in the rim: nothing to stand on
+                rests.append((o.top, []))
             else:                                                   # the foot goes down into the rim
                 rests.append((o.top - sink(), on(outline)))
                 into.append(o.top - sink())

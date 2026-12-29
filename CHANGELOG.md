@@ -1,4 +1,9 @@
-# Hybrid-experiment — 0.9.9.80.330
+# Hybrid-experiment — 0.9.9.80.331
+
+## 0.9.9.80.331 - 2026-12-29
+
+### Added
+- **Game Insert: sliding lids.** The lid slides in from the end of the tray under a rail, snaps shut and lies flush. Trays with such lids click together when stacked. Text on the lid is cut in, so the tray above stands flat. This is the new standard; choose Press on under Lids on the last page for the old ones. Inserts already in a model keep their lids. The El Dorado example takes about 134 g instead of 106 g.
 
 ## 0.9.9.80.330 - 2026-12-29
 

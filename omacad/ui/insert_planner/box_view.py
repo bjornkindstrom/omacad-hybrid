@@ -35,7 +35,7 @@ def contents(plan, placed) -> list:
                 rooms = [(well.x, well.y, well.x + well.width, well.y + well.depth)]
             for x0, y0, x1, y1 in rooms:
                 block = m3d.Manifold.cube(list(size)).translate(
-                    [(x0 + x1 - size[0]) / 2, (y0 + y1 - size[1]) / 2, plan["floor"] + P.lift(plan, a.tray, h, well) + 0.02])
+                    [(x0 + x1 - size[0]) / 2, (y0 + y1 - size[1]) / 2, P.base(plan, a.tray) + P.lift(plan, a.tray, h, well) + 0.02])
                 if a.place["turned"]:           # turned about the tray's corner, not the block's own
                     block = block.rotate([0, 0, 90]).translate([d, 0, 0])
                 out.append((block.translate([a.x0, a.y0, a.z]), color, a.index))

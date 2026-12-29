@@ -110,7 +110,7 @@ def _best(tray, found, room) -> List[tuple]:
 
 def _blocks(plan, tray, options) -> List[tuple]:
     """(w, d, h, across, deep, high, option) for the copies of a tray kept together."""
-    n, gap = P.copies(plan, tray), plan["gap"]
+    n, gap, sink = P.copies(plan, tray), plan["gap"], P.nest(plan, tray, tray)
     lx, ly, lz = P.usable(plan)
     out = []
     for w, d, h in options:
@@ -119,7 +119,7 @@ def _blocks(plan, tray, options) -> List[tuple]:
                 if n % (high * across):
                     continue
                 deep = n // (high * across)
-                size = (across * (w + gap) - gap, deep * (d + gap) - gap, high * (h - P.sink()) + P.sink())
+                size = (across * (w + gap) - gap, deep * (d + gap) - gap, high * (h - sink) + sink)
                 if size[2] <= lz - 0.5 and min(size[:2]) <= min(lx, ly) and max(size[:2]) <= max(lx, ly):
                     out.append((*size, across, deep, high))
     return out
@@ -172,7 +172,7 @@ class _Region:
 def _put_over(plan, region, tid, block, turns, piles, more) -> bool:
     """On something that is there already: beside others on a pile of boards, or on a tray of about the same size. `more` is how
     much higher the region may become for it."""
-    gap, sink = plan["gap"], P.sink()
+    gap, trays = plan["gap"], {t["id"]: t for t in plan["trays"]}
     for row, host in region.items():
         own = host.block[2]
         if host.tid in piles:
@@ -187,10 +187,15 @@ def _put_over(plan, region, tid, block, turns, piles, more) -> bool:
             if host.over and _put_over(plan, over, tid, block, turns, piles, 0.0):
                 return True
         elif tid not in piles and host.over is None and block[3:] == host.block[3:] == (1, 1, 1):
+            sink = P.nest(plan, trays[tid], trays[host.tid])
+            if sink is None:
+                continue
             high = own + block[2] - sink
             if high > region.h + max(0.0, more):
                 continue
             for turned in turns:
+                if sink == P.SLIDE_NEST and turned != host.turned:
+                    continue                                # the grooves in its foot are on two sides only
                 a, b = _Item(tid, block, turned).size
                 if 0 <= host.size[0] - a <= NEST and 0 <= host.size[1] - b <= NEST:
                     host.over = _Region(*host.size, high - own + sink, single=True)
@@ -370,7 +375,8 @@ def _fill(plan, layers, inner) -> List[dict]:
                 nx, ny = (deep, across) if item.turned else (across, deep)
                 one_a, one_b = (a - (nx - 1) * gap) / nx, (deep_row - (ny - 1) * gap) / ny
                 own = bh if small and last or item.over else tall        # what carries others is level
-                one_h = (own - P.sink()) / high + P.sink()
+                sink = P.nest(plan, trays[item.tid], trays[item.tid])
+                one_h = (own - sink) / high + sink
                 for i in range(P.copies(plan, trays[item.tid])):
                     up, rest = i // (nx * ny), i % (nx * ny)
                     w1, d1 = (one_b, one_a) if item.turned else (one_a, one_b)
@@ -378,7 +384,9 @@ def _fill(plan, layers, inner) -> List[dict]:
                                       y + (rest // nx) * (one_b + gap), w1, d1, one_h, item.turned))
                 most = max(most, high)
                 if item.over:
-                    most = max(most, 1 + region(item.over, x, y, a, deep_row, tall - bh + P.sink(), last, level + 1))
+                    guest = trays[item.over.rows[0][1][0].tid]
+                    most = max(most, 1 + region(item.over, x, y, a, deep_row, tall - bh + (P.nest(plan, guest, trays[item.tid]) or 0.0),
+                                                last, level + 1))
                 x += a + gap
             if spare_x > limit and not r.single:
                 spacer(x, y, x0 + w - x, deep_row, frame_h, level)

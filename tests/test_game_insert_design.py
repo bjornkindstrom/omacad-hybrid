@@ -11,9 +11,9 @@ from omacad.model.game_insert import plan as P
 from omacad.ui.insert_planner.box_view import contents
 
 
-@pytest.fixture(params=("small", "full"))
+@pytest.fixture(params=("small slide", "full slide", "small press", "full press"))
 def dorado(request):
-    plan = {**P.el_dorado(), "compact": request.param == "small"}
+    plan = {**P.el_dorado(), "compact": request.param.startswith("small"), "lids": request.param.split()[1]}
     assert pack.arrange(plan) is None
     return plan
 
@@ -161,7 +161,8 @@ def test_least_size_and_letters_on_the_lid(dorado):
     lid = next(p for p in sound(dorado) if p.name == "Board lid")
     t["label"] = ""
     plain = next(p for p in solids.build(dorado) if p.name == "Board lid")
-    assert lid.solid.volume() > plain.solid.volume() + 20 and weight > 0
+    more = lid.solid.volume() - plain.solid.volume()            # raised, or cut into a lid that a tray stands on
+    assert (more < -20 if dorado["lids"] == "slide" else more > 20) and weight > 0
     assert lid.solid.bounding_box() == plain.solid.bounding_box()       # the letters stay inside, under the tray above
 
 

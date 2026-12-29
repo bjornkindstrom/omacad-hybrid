@@ -25,7 +25,7 @@ class DesignPage(Page):
         self.lay.addWidget(self.lbl_told)
         self.box_tray, form = self._group("Tray")
         self.txt_name = self._text(form, "Name:")
-        self.txt_label = self._text(form, "On the lid:", "Raised letters on the lid. Empty for none")
+        self.txt_label = self._text(form, "On the lid:", "Letters on the lid. Empty for none")
         self.txt_tag = self._text(form, "In the side:", "A strip with this text in a slot in the tray's side, easy to change. # becomes the "
                                   "player's number")
         self.cmb_tag = self._choice(form, "Which side:", TAG_SIDE)
