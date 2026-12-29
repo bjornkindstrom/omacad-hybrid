@@ -27,7 +27,7 @@ def test_same_shapes_as_game_insert(chamfer):
     w, d, h = box.bounding_box()[3:]
     outside, hollow = solids._slide_shell(w, d, h, 0.8, 1.2 if chamfer is None else 0.6, chamfer)
     assert box.volume() == pytest.approx((outside - hollow).volume(), rel=1e-5)
-    assert lid.volume() == pytest.approx(solids._slide_lid(w, d, 0.8).volume(), rel=1e-5)
+    assert lid.volume() == pytest.approx(solids._slide_lid(w, d, 0.8, clicks=chamfer is None).volume(), rel=1e-5)
     room = solids._box(0, 0, 0, 68, 92, 20).translate([(w - 68) / 2, (d - 92) / 2, h - 2.3 - 20])
     assert (room ^ (box + lid)).volume() < 1e-3                     # the contents have the room that was asked for
 
@@ -107,6 +107,34 @@ def test_cards_lie_flat_on_the_chamfered_bottom():
         return free[0] - floor
     assert lies("Chamfer", 0.6) < 0.1
     assert lies("Foot that clicks", 1.2) > 3.0
+
+
+def test_only_the_foot_needs_springs_in_the_lid():
+    """The recess in a lid for a chamfered box is a plain rectangle with a whole plate; the tongues that lock it are kept."""
+    ends = lambda lid: [solids._box(x, 40, 0, x + 6, 56, 2) ^ lid for x in (1.15, 65.8)]
+    foot, plain = made(bottom="Foot that clicks", lid_beside=False)[1], made(bottom="Chamfer", lid_beside=False)[1]
+    foot, plain = (m.translate([0, 0, -m.bounding_box()[2]]) for m in (foot, plain))
+    assert all(len(end.decompose()) > 1 for end in ends(foot))      # slits beside the springs
+    assert all(len(end.decompose()) == 1 for end in ends(plain))
+    assert plain.genus() == 0 < foot.genus()
+    tongue = solids._box(0, 0, 0, 14, 6, 3)
+    assert (foot ^ tongue).volume() == pytest.approx((plain ^ tongue).volume(), rel=1e-6)
+
+
+@pytest.mark.parametrize("values", [
+    {"opens": "Front"}, {"opens": "Back"}, {"opens": "Right"}, {"opens": "Front", "notch": "Wall"}, {"opens": "Back", "rows": 2, "depth": 60.0},
+    {"opens": "Front", "columns": 2, "width": 60.0}, {"opens": "Front", "columns": 3, "width": 50.0}])
+def test_the_box_above_is_held_at_both_ends(values):
+    """The bumps go beside a notch that cuts through the foot: free when seated, in the way when lifted."""
+    test_whole_printable_and_the_lid_fits(values)
+    box, lid = made(**values, lid_beside=False)
+    w, d = box.bounding_box()[3:5]
+    down = lid.bounding_box()[2] + 1.0                              # the foot stands on the lid's plate
+    assert (lid ^ box.translate([0, 0, down])).volume() < 0.01
+    hit = lid ^ box.translate([0, 0, down + 0.45])
+    halves = ((0, -9, w, d / 2), (0, d / 2, w, d + 9)) if values["opens"] != "Right" else ((-9, 0, w / 2, d), (w / 2, 0, w + 9, d))
+    each = [(hit ^ solids._box(x0, y0, -9, x1, y1, 99)).volume() for x0, y0, x1, y1 in halves]
+    assert min(each) > 0.2, each
 
 
 def test_no_flaps_beside_the_notch():

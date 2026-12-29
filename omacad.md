@@ -104,6 +104,11 @@ Kör aldrig tester på den riktiga skärmen (Björns regel, `~/.claude/CLAUDE.md
 
 # Dagbok (senaste först)
 
+## Skjutlock: snäppen bara med fot, och bredvid fingerurtaget — 2026-12-29 (0.9.9.80.336, Björn)
+- Fjädrarna i lockets ändar håller bara foten på lådan ovanför. Med fas utelämnas de, i skriptet och i Game Insert (`_slide_lid(clicks=)`). Tungorna som låser locket är kvar.
+- **Skriptet**: `hold` väljer var en ände håller foten: en knöl i mitten, eller två kortare på var sida om ett urtag som går genom foten. `holds` ger det för båda ändarna, och skårorna i foten och knölarna i locket läser samma värden. Ryms inget blir änden slät.
+- I Game Insert går lockets håll inte att välja, så där sitter snäppen kvar i mitten. Inte provutskrivet.
+
 ## Game Insert: tokens i olika former, en låda för alla eller en per sort — 2026-12-29 (0.9.9.80.335, rapport 20261229-224624)
 - **Former**: `cell["shape"]` = `round`/`hex`/`square`/`rect` (saknas = `rect`). Bara rektangeln använder `h`; `content_size` räknar ut resten. Sexkanten mäts mellan två raka sidor. `solids._cradle` bygger hålet: tunn vägg i tokens form, band till väggarna, små hörn fylls. En upphöjd hög ligger på en 45°-hylla runt om.
 - **`model/game_insert/tokens.py`**: `plan["tokens"]` = `one` (nya planer), `each`, `own` (saknas nyckeln). `lay_out` lägger sorterna i en eller två rader och körs vid varje `refresh`; trädet ligger i både `layout` och `made`. Skiljer de sig åt har användaren ändrat för hand, och då rörs lådan inte. Lådor med kort eller figurer lämnas i fred.
@@ -122,7 +127,7 @@ Kör aldrig tester på den riktiga skärmen (Björns regel, `~/.claude/CLAUDE.md
 - Bara skriptet `sliding_lid_box.py` och dess kopia i `~/.config/omacad/scripts/`; Game Insert har redan kortstorlekar men inget val av lockets håll.
 - **Fot eller fas för kort**: med foten bärs korten bara i kanterna på lutningen, 3,3 mm över golvet. Med 1 mm fas ligger de på golvet. Att välja kort byter därför till fas (`fit_card`); väljer man foten efteråt står den kvar och loggen säger hur högt korten ligger.
 - **Kortvalet** styr `width`/`depth` via `ctx.adjust`; ändras ett av måtten går valet till *Own size*. Hylsornas mått är samma som `SLEEVES` i `game_insert/plan.py`, så ändra i båda.
-- **Lockets håll** (`opens`): skal och lock byggs alltid med utgången åt höger och vrids av `turned`. Mellanväggar och fingerurtag sitter kvar. Skjuts locket in framifrån eller bakifrån och urtaget går genom golvet klickar foten inte i den änden.
+- **Lockets håll** (`opens`): skal och lock byggs alltid med utgången åt höger och vrids av `turned`. Mellanväggar och fingerurtag sitter kvar.
 - **Appen**: `ctx.changed` var tomt vid ändring under *Settings* i trädet och vid *Run*. Då vann kortvalet över en nyss ändrad bredd. Inte provutskrivet.
 
 ## Skjutlockslådor: flärp vid fingerurtaget, valbar botten, eget skript — 2026-12-29 (0.9.9.80.332, rapport 20261229-213346)

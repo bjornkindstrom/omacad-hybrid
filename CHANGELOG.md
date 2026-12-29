@@ -1,4 +1,10 @@
-# Hybrid-experiment — 0.9.9.80.335
+# Hybrid-experiment — 0.9.9.80.336
+
+## 0.9.9.80.336 - 2026-12-29
+
+### Changed
+- **Sliding lids for boxes with a chamfer have plain ends**, in the script Box with Sliding Lid and in Game Insert. The springs there only hold the foot of a box above. The tongues that keep the lid shut are as before.
+- **Box with Sliding Lid: the snaps for the box above follow the side the lid slides in from.** When a finger notch through the floor cuts away the middle of the foot, there is one snap on each side of the notch, if there is room.
 
 ## 0.9.9.80.335 - 2026-12-29
 

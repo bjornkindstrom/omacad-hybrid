@@ -427,9 +427,9 @@ def _lid(w, d, wall, floor, label="") -> m3d.Manifold:
 
 
 @lru_cache(maxsize=128)
-def _slide_lid(w, d, wall, label="") -> m3d.Manifold:
+def _slide_lid(w, d, wall, label="", clicks=True) -> m3d.Manifold:
     """A lid that slides in under the rails, where it lies in its tray's x and y. Two tongues snap past the bumps in the rails, and
-    the ends are springs that hold the foot of the tray above."""
+    the ends are springs that hold the foot of the tray above; without a foot (`clicks`) they are left out."""
     side = wall + SLIDE_PLAY
     wide, deep, end = w - side - 0.1, d - 2 * side, wall + 2.2
     ring = lambda inset, z: np.column_stack([_outline(wide, deep - 2 * inset, 0.0, 2.0 - inset) + [0, inset], np.full(28, z)])
@@ -441,7 +441,7 @@ def _slide_lid(w, d, wall, label="") -> m3d.Manifold:
               m3d.CrossSection([[(2.95, -1), (5.05, -1), (5.05, -0.3), (4.1, 0.65), (3.9, 0.65), (2.95, -0.3)]]).extrude(1.75)
               .translate([0, 0, -0.1])):
         cut += [m, m.mirror([0, 1, 0]).translate([0, deep, 0])]
-    half, mid, keep = _spring(d, wall), deep / 2, []
+    half, mid, keep = _spring(d, wall) if clicks else 0.0, deep / 2, []
     if half:
         cut += [_box(-1, mid - half + 0.5, -1, 0.75, mid + half - 0.5, 9), _box(EDGE, mid - half, -1, EDGE + 1, mid + half, 9),
                 _box(wide - end - 1, mid - half, -1, wide - end, mid + half, 9),
@@ -491,7 +491,7 @@ def build(plan, placed: Optional[List[P.Placed]] = None) -> List[Part]:
             up = h - P.SEAT if sliding else P.tray_height(plan, a.tray, h) - P.sink(True)
             pale = tuple(c + (1 - c) * 0.45 for c in color)
             text = a.tray.get("label", "")
-            lid = _slide_lid(w, d, plan["wall"], text) if sliding else _lid(w, d, plan["wall"], plan["floor"], text)
+            lid = _slide_lid(w, d, plan["wall"], text, plan.get("chamfer") is None) if sliding else _lid(w, d, plan["wall"], plan["floor"], text)
             out.append(Part(f"{a.label} lid", lid, pale,
                             (a.x0, a.y0, a.z + up), a.place["turned"], True, a.index, None, d))
     return out
