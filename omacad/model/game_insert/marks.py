@@ -11,7 +11,7 @@ import manifold3d as m3d
 import numpy as np
 
 from omacad.model.game_insert import plan as P
-from omacad.model.game_insert import design, tokens
+from omacad.model.game_insert import design, heaps, tokens
 
 DEPTH = 0.4                 # two layers
 HIGH = 9.0                  # height of the capitals
@@ -129,6 +129,9 @@ def _areas(plan, tray, well, w, d, h):
             if P.lift(plan, tray, h, well):      # shelves stand in the corners
                 size = [size[0] / 2, size[1]]
         area = [middle[0] - size[0] / 2 + 1, middle[1] - size[1] / 2 + 1, middle[0] + size[0] / 2 - 1, middle[1] + size[1] / 2 - 1]
+        for slope in heaps.slopes(plan, tray, well, w, d, h):
+            k = {"left": 0, "front": 1, "right": 2, "back": 3}[slope.side]
+            area[k] = max(area[k], slope.face + slope.size + 1) if k < 2 else min(area[k], slope.face - slope.size - 1)
         if side:
             k = {"left": 0, "front": 1, "right": 2, "back": 3}[side]
             deep = room[2] - room[0] if k in (0, 2) else room[3] - room[1]
@@ -138,8 +141,8 @@ def _areas(plan, tray, well, w, d, h):
                 own = hole.mirror([1, -1]) if hole is not None and k % 2 == 0 else hole
                 dent = tokens.dent(own, across, need, min(P.NOTCH, across * 0.5) / 2, k > 1) if own is not None else 0.0
                 into = min((deep - need) / 2 + dent + 11.0, deep / 2) + 1.5
-            else:                                               # as the scoop
-                into = min(8.0, deep / 4) + 1.0 if cell["kind"] == "loose" else 1.0
+            else:
+                into = 1.0
             area[k] = max(area[k], room[k] + into) if k < 2 else min(area[k], room[k] - into)
         area = max(area[0], edge), max(area[1], edge), min(area[2], w - edge), min(area[3], d - edge)
         yield middle, tuple(round(v - middle[i % 2], 2) for i, v in enumerate(area)), held

@@ -48,7 +48,8 @@ def contents(plan, placed) -> list:
                 if not P.heap_volume(cell):
                     continue
                 size = (well.width - 2, well.depth - 2, 0.0)
-                deep = P.heap_volume(cell) / (size[0] * size[1])
+                lost = P.slope_loss(cell, well.width, well.depth, P.headroom(plan, a.tray, h))
+                deep = (P.heap_volume(cell) + lost) / (size[0] * size[1])
                 size = (*size[:2], max(1.0, min(deep, P.headroom(plan, a.tray, h) - 1.0)))
                 color = (0.86, 0.55, 0.45)
                 rooms = [(well.x, well.y, well.x + well.width, well.y + well.depth)]

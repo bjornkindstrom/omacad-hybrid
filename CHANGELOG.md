@@ -1,4 +1,12 @@
-# Hybrid-experiment — 0.9.9.80.344
+# Hybrid-experiment — 0.9.9.80.345
+
+## 0.9.9.80.345 - 2026-12-30
+
+### Added
+- **Game Insert: choose the bottom edge of a loose heap.** Rounded, chamfer or straight, its size, and one side or all sides. The tray grows so that the heap still fits.
+
+### Fixed
+- **No ledge above the rounded edge.** It started 1 mm inside the tray's wall and left a small shelf there. It now runs smoothly into the wall.
 
 ## 0.9.9.80.344 - 2026-12-30
 

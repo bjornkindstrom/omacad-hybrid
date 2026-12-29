@@ -29,9 +29,9 @@ def _widths(plan, tray, heights, steps):
         for i, cell in enumerate(tray["cells"]):
             node = {"cell": cell["id"]}
             if sizes.is_poured(node):
-                boxes, area = sizes.poured(node)
-                for a, b in boxes:
-                    wide = np.where(steps >= b, np.maximum(a, area / np.maximum(steps, 1.0)), NEVER)
+                long = np.array([min(NEVER, P.along(cell, inside, max(s, 1.0))) for s in steps.tolist()])
+                for a, b in sizes.poured(node):
+                    wide = np.where(steps >= b, np.maximum(a, long), NEVER)
                     out[:, i, j] = np.minimum(out[:, i, j], wide)
                 continue
             for wide, deep, _, rows, _ in sizes.grids(node):

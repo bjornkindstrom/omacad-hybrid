@@ -9,7 +9,7 @@ import manifold3d as m3d
 import numpy as np
 
 from omacad.model import build_plate
-from omacad.model.game_insert import design, marks, pieces, tokens
+from omacad.model.game_insert import design, heaps, marks, pieces, tokens
 from omacad.model.game_insert import plan as P
 
 DENSITY = 1.24e-3           # g/mm³, PLA; walls this thin are printed solid
@@ -321,16 +321,19 @@ def _floor_hole(cut, x, y, wide, deep, floor, share=100.0, within=None, spare=No
             cut.append(shape.extrude(floor + 1).translate([0, 0, -1]))
 
 
-def _scoop(side, ends, edge, r, low, floor) -> m3d.Manifold:
-    """A rounded edge along one side, small parts slide up it to the finger. `ends` along the wall, `edge` its inside."""
-    a, b = ends
-    block = _box(a, -0.4, low, b, r, floor + r)
-    solid = block - m3d.Manifold.cylinder(b - a + 2, r, r, 48).rotate([0, 90, 0]).translate([a - 1, r, floor + r])
-    if side in ("back", "right"):
+def _slope(one: heaps.Slope, ends, low, floor) -> m3d.Manifold:
+    """A rounded or slanted edge along one side of a compartment. `ends` along the wall."""
+    (a, b), r = ends, one.size
+    if one.shape == "round":
+        solid = _box(a, -0.4, low, b, r, floor + r)
+        solid -= m3d.Manifold.cylinder(b - a + 2, r, r, 48).rotate([0, 90, 0]).translate([a - 1, r, floor + r])
+    else:
+        solid = _along_x([(-0.4, low), (r, low), (r, floor), (0, floor + r), (-0.4, floor + r)], a, b)
+    if one.side in ("back", "right"):
         solid = solid.mirror([0, 1, 0])
-    if side in ("left", "right"):
+    if one.side in ("left", "right"):
         solid = solid.mirror([1, -1, 0])                    # x and y change places
-    return solid.translate([edge, 0, 0] if side in ("left", "right") else [0, edge, 0])
+    return solid.translate([one.face, 0, 0] if one.side in ("left", "right") else [0, one.face, 0])
 
 
 @lru_cache(maxsize=256)
@@ -359,11 +362,8 @@ def _tray(key: str) -> m3d.Manifold:
         sides = design.reach(plan, tray, well, w, d)
         xs, ys = to_x(well.x, well.x + well.width), to_y(well.y, well.y + well.depth)
         if not well.fixed:
-            across = sides[0] in ("left", "right")
-            r = min(8.0, (high - floor) * 0.6, (well.width if across else well.depth) / 4)
-            if r > 2.0 and sides[0] and cell["kind"] == "loose":
-                edge = {"front": well.y, "back": well.y + well.depth, "left": well.x, "right": well.x + well.width}[sides[0]]
-                keep.append(_scoop(sides[0], ys if across else xs, edge, r, low, floor))
+            keep += [_slope(one, ys if one.side in ("left", "right") else xs, low, floor)
+                     for one in heaps.slopes(plan, tray, well, w, d, h)]
             continue
         lift = P.lift(plan, tray, h, well)
         rest = P.base(plan, tray)

@@ -200,14 +200,10 @@ class _Sizes:
             self._grids[key] = out
         return self._grids[key]
 
-    def poured(self, node) -> Tuple[list, float]:
-        """([(least width, least depth)], least area) of a heap's or some figures' compartment."""
+    def poured(self, node) -> list:
+        """[(least width, least depth)] of a heap's or some figures' compartment; `P.along` says how much room they take."""
         cell = self.cell(node)
-        wide = P.FINGERS
-        area = P.least_area(cell, self.inside)
-        if cell["kind"] == "loose":
-            return [(wide, wide)], area
-        return P.piece_rooms(cell, self.inside), area
+        return [(P.FINGERS, P.FINGERS)] if cell["kind"] == "loose" else P.piece_rooms(cell, self.inside)
 
     def is_poured(self, node) -> bool:
         if "cell" in node:
@@ -225,8 +221,8 @@ class _Sizes:
         if "cell" in node:
             a, b = (0, 1) if axis == "x" else (1, 0)
             if self.is_poured(node):
-                boxes, area = self.poured(node)
-                fits = [max(o[a], area / across) for o in boxes if o[b] <= across + EPS]
+                long = P.along(self.cell(node), self.inside, max(across, EPS))
+                fits = [max(o[a], long) for o in self.poured(node) if o[b] <= across + EPS and long < math.inf]
             else:
                 fits = [g[a] for g in self.grids(node) if g[b] <= across + EPS]
             return min(fits, default=None)
@@ -311,9 +307,10 @@ class _Sizes:
     def _place_cell(self, node, x, y, w, d, out) -> bool:
         index = self.index[node["cell"]]
         if self.is_poured(node):
-            boxes, area = self.poured(node)
-            slack = 3 * EPS * (w + d)
-            if not any(a <= w + 3 * EPS and b <= d + 3 * EPS for a, b in boxes) or area > w * d + slack:
+            cell, slack = self.cell(node), 3 * EPS * (w + d)
+            area = P.least_area(cell, self.inside)
+            area += P.slope_loss(cell, w, d, self.inside) / max(1.0, self.inside - P.HEAD) if area else 0.0
+            if not any(a <= w + 3 * EPS and b <= d + 3 * EPS for a, b in self.poured(node)) or area > w * d + slack:
                 return False
             out.wells.append(P.Well(index, w, d, self.inside, False, x=x, y=y, width=w, depth=d))
             return True

@@ -173,6 +173,11 @@ def foot_top(plan, tray) -> float:
     return FOOT + step(plan)
 
 
+def slant_top(plan, tray) -> float:
+    """Height where the slope above the foot reaches the inside of the tray's wall."""
+    return foot_top(plan, tray) + (math.sqrt(2) - 1) * plan["wall"]
+
+
 def base(plan, tray) -> float:
     """Height above the tray's underside where the room for the contents has its full size: a pile lies there."""
     if not slides(plan, tray):
@@ -290,6 +295,34 @@ def least_area(cell, inside: float) -> float:
     return heap_volume(cell) / max(1.0, inside - HEAD)
 
 
+BOTTOMS = {"round": 1 - math.pi / 4, "chamfer": 0.5, "plain": 0.0}      # what such an edge takes of a square of its size
+
+
+def slope(cell, inside: float) -> float:
+    """Size of the edge chosen for the bottom of a heap, as far as the height allows. 0: none, or left to Omacad."""
+    if cell["kind"] != "loose" or not BOTTOMS.get(cell.get("bottom")):
+        return 0.0
+    return min(cell.get("slope", 8.0), 0.8 * max(0.0, inside - HEAD))
+
+
+def slope_loss(cell, wide: float, deep: float, inside: float) -> float:
+    """mm³ that the edge chosen for a heap's bottom takes from its compartment, at most."""
+    each = BOTTOMS.get(cell.get("bottom"), 0.0) * slope(cell, inside) ** 2
+    return each * (2 * (wide + deep) if cell.get("around") else max(wide, deep))
+
+
+def along(cell, inside: float, across: float) -> float:
+    """The least length of a poured compartment that is `across` wide; infinite when its sloped edges leave no room."""
+    area, size = least_area(cell, inside), slope(cell, inside)
+    if not size or not area:
+        return area / across
+    lost = BOTTOMS[cell["bottom"]] * size ** 2 / max(1.0, inside - HEAD)
+    if cell.get("around"):
+        return (area + 2 * lost * across) / (across - 2 * lost) if across > 2 * lost else math.inf
+    long = area / (across - lost) if across > lost else math.inf
+    return long if long >= across else (area + lost * across) / across
+
+
 def full_heights(tray) -> List[float]:
     """Heights inside a tray where one of its piles, or a layer of figures, ends just under the top: no air above it."""
     out = set()
@@ -354,8 +387,10 @@ def _needs(plan, tray, inside: float, depth: Optional[float], turned: bool, rows
             wide = FINGERS
             if cell["kind"] == "pieces":
                 wide = min(w for w, d in piece_rooms(cell, inside) if d <= depth + 1e-6)
-            area = least_area(cell, inside)
-            out.append(Well(i, max(wide, area / depth), depth, inside, False))
+            long = along(cell, inside, depth)
+            if long == math.inf:
+                return None
+            out.append(Well(i, max(wide, long), depth, inside, False))
     out.sort(key=lambda w: w.cell)
     return out, depth
 

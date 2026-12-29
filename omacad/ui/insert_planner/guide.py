@@ -1028,6 +1028,19 @@ class TokensPage(ContentsPage):
         for i, label in enumerate(("Or box length:", "Box width:", "Depth of heap:")):
             f[f"heap{i}"] = self.number(form, label, f"heap{i}", 0, 500, "Only without a jug: when all three are filled in, "
                                         "they are used instead")
+        f["bottom"] = QComboBox()
+        for text, value in (("Omacad chooses", None), ("Rounded", "round"), ("Chamfer", "chamfer"), ("Straight", "plain")):
+            f["bottom"].addItem(text, value)
+        f["bottom"].setToolTip("The edge between floor and walls in this heap's compartment: small parts slide up it to the finger. "
+                               "Omacad rounds the side one reaches in from. The slope above a tray's foot is always there")
+        f["bottom"].setAccessibleName("Bottom edge")
+        f["bottom"].activated.connect(lambda _i: self._store())
+        form.addRow("Bottom edge:", f["bottom"])
+        f["slope"] = self.number(form, "Edge size:", "slope", 1, 40, "How far in over the floor, and up the wall. It gets smaller "
+                                 "where there is no room. Large edges take more plastic")
+        f["around"] = QCheckBox("On all sides")
+        f["around"].toggled.connect(lambda _on: self._store())
+        form.addRow("", f["around"])
 
     def _unit_chosen(self):
         if self.entry:
@@ -1039,10 +1052,24 @@ class TokensPage(ContentsPage):
         f["dl"].setValue(cell["dl"] * UNITS[f["unit"].currentText()])
         for i in range(3):
             f[f"heap{i}"].setValue(cell["heap"][i])
+        f["bottom"].setCurrentIndex(f["bottom"].findData(cell.get("bottom")))
+        f["slope"].setValue(cell.get("slope", 8.0))
+        f["around"].setChecked(bool(cell.get("around")))
+        self._enable_edge(f)
 
     def store_loose(self, cell, f):
         cell["dl"] = f["dl"].value() / UNITS[f["unit"].currentText()]
         cell["heap"] = [f[f"heap{i}"].value() for i in range(3)]
+        for key in ("bottom", "slope", "around"):
+            cell.pop(key, None)
+        if f["bottom"].currentData():
+            cell.update(bottom=f["bottom"].currentData(), slope=f["slope"].value(), around=f["around"].isChecked())
+        self._enable_edge(f)
+
+    @staticmethod
+    def _enable_edge(f):
+        for key in ("slope", "around"):
+            f[key].setEnabled(f["bottom"].currentData() in ("round", "chamfer"))
 
 
 class PiecesPage(ContentsPage):

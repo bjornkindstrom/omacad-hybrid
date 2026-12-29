@@ -507,3 +507,20 @@ def test_the_box_waits_until_a_text_is_written(planner, monkeypatch):
     page.fields["stack"]["count"].setFocus()
     page.fields["stack"]["count"].setValue(33)
     assert planner.timer.interval() == 250
+
+
+def test_the_edge_of_a_heap_is_chosen_in_the_guide(planner):
+    page = page_of(planner, guide.TokensPage)
+    page.add("loose")
+    fields, cell = page.fields["loose"], page.entry[1]
+    assert "bottom" not in cell and not fields["slope"].isEnabled()
+    fields["bottom"].setCurrentIndex(fields["bottom"].findData("chamfer"))
+    fields["bottom"].activated.emit(fields["bottom"].currentIndex())
+    fields["slope"].setValue(14.0)
+    fields["around"].setChecked(True)
+    assert (cell["bottom"], cell["slope"], cell["around"]) == ("chamfer", 14.0, True)
+    page.load()
+    assert fields["bottom"].currentText() == "Chamfer" and fields["slope"].value() == 14.0 and fields["around"].isChecked()
+    fields["bottom"].setCurrentIndex(0)
+    fields["bottom"].activated.emit(0)
+    assert not {"bottom", "slope", "around"} & set(cell) and not fields["around"].isEnabled()

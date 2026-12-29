@@ -104,6 +104,12 @@ Kör aldrig tester på den riktiga skärmen (Björns regel, `~/.claude/CLAUDE.md
 
 # Dagbok (senaste först)
 
+## Game Insert: kanten i botten på en lös hög — 2026-12-30 (0.9.9.80.345, Björn)
+- **Orsak till hyllan**: rundningen började vid fackets kant (`well.y`, 1,85 mm), men ytterväggens insida står vid 0,8 mm ovanför foten. Kvar blev en 1 mm bred hylla. `heaps.slopes` räknar nu från väggens insida.
+- En kant som är mindre än fotens egen lutning (`P.slant_top`) ritas inte, för då blir det bara en knyck. I låga lådor syns därför bara fotens 45°.
+- **Val per hög**: `cell["bottom"]` = `round`/`chamfer`/`plain` (saknas = Omacad väljer), `slope` i mm, `around` = alla sidor. `P.along` räknar minsta längd med det som kanterna tar, och `weight.plastic` tar med deras vikt. Omacads egen rundning räknas inte av, som förut.
+- Kanterna är massiva i modellen. Gramvikten räknar dem som helt fyllda, men slicern fyller dem glest. Inte provutskrivet. Test: `tests/test_game_insert_heaps.py`.
+
 ## Skrivarens namn på byggplattan — 2026-12-30 (0.9.9.80.344, Björn)
 - `label_triangles` i `build_plate_mixin.py` ritar namnet i plattans främre vänstra hörn, som fyllda trianglar i samma genomgång som skuggningen. Versalerna är 3 % av plattans kortaste sida. Gäller även Game Insert, som ärver `render_build_plate`.
 - **Namnet sparas nu**: `print_check["printer"]` bredvid `bed`, för A1 mini och Prusa MINI är lika stora. Namnet gäller bara om måtten stämmer (`build_plate.printers_of`). Finns bara ett mått sparat står alla skrivare med det måttet på plattan.
