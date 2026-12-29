@@ -354,7 +354,8 @@ class BoxPage(Page):
 class BoardsPage(Page):
     title = "What lies on top"
     intro = ("Boards, mats and the rule book lie on the trays and keep them in place. All in one pile: measure how high it is. "
-             "Several piles: add each one and measure it by itself. Omacad works out which can lie beside each other.")
+             "Several piles: add each one and measure it by itself. Omacad works out which can lie beside each other, or down "
+             "among the trays, under or beside them.")
     needs, picture_name = "ruler; tape measure for large boards", "boards"
 
     def __init__(self, planner):
@@ -385,6 +386,12 @@ class BoardsPage(Page):
             ("w", "Length:", "The longest board in this pile. 0 = as large as the box"),
             ("d", "Width:", "The widest board in this pile. 0 = as large as the box"),
             ("h", "Height of the pile:", "All of this pile, pressed lightly together"))}
+        self.cmb_lies = QComboBox()
+        for text, value in (("Omacad chooses", "auto"), ("On top of the trays", "top"), ("Down among the trays", "beside")):
+            self.cmb_lies.addItem(text, value)
+        self.cmb_lies.setToolTip("Among the trays needs a pile that is smaller than the box; trays may stand on it")
+        self.cmb_lies.activated.connect(lambda _i: self._store())
+        form.addRow("Lies:", self.cmb_lies)
         for key in "wd":
             self.spn[key].setSpecialValueText("as large as the box")
         self.lay.addWidget(self.many)
@@ -421,7 +428,7 @@ class BoardsPage(Page):
             self.plan["top"] = self.spn_top.value()
             return
         self.pile["name"] = self.txt_name.text().strip() or "Boards"
-        self.pile.update({k: s.value() for k, s in self.spn.items()})
+        self.pile.update({k: s.value() for k, s in self.spn.items()}, lies=self.cmb_lies.currentData())
         self._summary()
 
     def fill(self):
@@ -440,6 +447,7 @@ class BoardsPage(Page):
             self.txt_name.setText(self.pile["name"])
             for k, s in self.spn.items():
                 s.setValue(self.pile[k])
+            self.cmb_lies.setCurrentIndex(self.cmb_lies.findData(self.pile.get("lies", "auto")))
         self._summary()
 
     def _summary(self):
@@ -449,13 +457,23 @@ class BoardsPage(Page):
         levels = sorted({b.z for b in lying.values()})
         for i, p in enumerate(self.piles):
             w, d, h = boards.size(self.plan, p)
-            where = f", layer {levels.index(lying[i].z) + 1}" if len(levels) > 1 else ""
+            where = f", {self._lies(p)}" if i not in lying else f", layer {levels.index(lying[i].z) + 1}" if len(levels) > 1 else ""
             if self.lst.item(i):
                 self.lst.item(i).setText(f"{p['name']}: {w:.0f} × {d:.0f} × {h:g} mm{where}")
         large = boards.too_large(self.plan)
         self.lbl_sum.setText("" if not self.piles else f"⛔ {', '.join(large)}: larger than the box." if large else
-                             f"Together they take {self.plan['top']:g} mm of the height" +
-                             (f", in {len(levels)} layers." if len(levels) > 1 else "."))
+                             f"On top of the trays they take {self.plan['top']:g} mm" +
+                             (f", in {len(levels)} layers." if len(levels) > 1 else ".") +
+                             (" Type length and width: piles as large as the box cannot lie beside each other."
+                              if sum(not p["w"] or not p["d"] for p in self.piles) > 1 else ""))
+
+    def _lies(self, pile) -> str:
+        """Where the packer put a pile that is not on top."""
+        me = next((a for a in self.planner.placed if a.tray.get("pile") and a.tray["name"] == pile["name"]), None)
+        if me is None:
+            return "beside the trays"
+        over = any(me.index in a.below for a in self.planner.placed if not a.tray["spacer"])
+        return "under trays" if over else "between the trays" if me.below else "beside the trays"
 
     def _chosen(self, _row):
         was, self.loading = self.loading, True
@@ -464,8 +482,9 @@ class BoardsPage(Page):
         self.show_picture(self.first_size())
 
     def add(self):
-        n, first = len(self.piles) + 1, not self.piles
-        self.piles.append({"name": "Boards" if first else f"Boards {n}", "w": 0.0, "d": 0.0,
+        n, first, taken = len(self.piles) + 1, not self.piles, {p["name"] for p in self.piles}
+        name = "Boards" if first else next(f"Boards {i}" for i in range(n, 2 * n + 2) if f"Boards {i}" not in taken)
+        self.piles.append({"name": name, "w": 0.0, "d": 0.0,
                            "h": self.plan["top"] if first else 10.0})
         self._changed_piles(n - 1)
         self.txt_name.setFocus()
@@ -898,11 +917,11 @@ class FinishPage(Page):
         self.lst_checks.blockSignals(True)
         self.lst_checks.clear()
         for c in found:
-            item = QListWidgetItem(("⛔ " if c.level == "error" else "⚠ ") + c.text)
+            item = QListWidgetItem({"error": "⛔ ", "warning": "⚠ ", "note": "ℹ "}[c.level] + c.text)
             item.setData(Qt.ItemDataRole.UserRole, c.places[0] if c.places else -1)
             self.lst_checks.addItem(item)
-        if not found and parts:
-            item = QListWidgetItem("✅ Everything fits and lies still.")
+        if not any(c.level != "note" for c in found) and parts:
+            item = QListWidgetItem("✅ Everything fits.")
             item.setData(Qt.ItemDataRole.UserRole, -1)
             self.lst_checks.addItem(item)
         self.lst_checks.blockSignals(False)

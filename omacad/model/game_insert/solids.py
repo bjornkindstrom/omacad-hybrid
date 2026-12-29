@@ -339,11 +339,13 @@ def _lid(w, d, wall, floor, label="") -> m3d.Manifold:
 def build(plan, placed: Optional[List[P.Placed]] = None) -> List[Part]:
     """All parts to print. A tray too small for its contents is built as an empty one, so that it still shows."""
     placed = P.settle(plan) if placed is None else placed
-    short = {k: plan[k] for k in ("wall", "floor", "light")}
+    short = {**{k: plan[k] for k in ("wall", "floor", "light")}, "compact": bool(plan.get("compact"))}
     out = []
     for a in placed:
         w, d, h = a.place["w"], a.place["d"], a.place["h"]
         low = P.FOOT + 2 * P.step(plan) + (P.lid_adds(plan) if a.tray["lid"] else 0.0)
+        if a.tray.get("pile"):
+            continue                                        # boards, not something to print
         if not a.tray["spacer"] and (min(w, d) < 12.0 or h < low) or min(w, d, h) < 2.0:
             continue
         spec = {"cells": a.tray["cells"], "lid": a.tray["lid"], "spacer": a.tray["spacer"],
@@ -382,6 +384,19 @@ def grams(parts: List[Part]) -> float:
     return sum(p.solid.volume() for p in parts) * DENSITY
 
 
+CORNER = (19.0, 29.0)       # Bambu printers cut the filament in the plate's front left corner: nothing may lie there
+
+
+def _new_row(y, w, d, size, margin) -> List[float]:
+    """[y, depth, used] of a row that starts at y or a little further back, clear of the corner."""
+    if y + margin >= CORNER[1]:
+        return [y, d, 0.0]
+    if w + CORNER[0] - margin <= size:
+        return [y, d, CORNER[0] - margin]
+    back = CORNER[1] - margin
+    return [back, d, 0.0] if back + d <= size else [y, d, 0.0]
+
+
 def on_plates(parts: List[Part], bed: float = 256.0, margin: float = 5.0, gap: float = 4.0) -> List[List[m3d.Manifold]]:
     """The parts laid out for printing, one list per build plate, each with its corner at the origin.
     Entry i of a plate is (part, solid) in the plate's own coordinates. Labels come on plates of their own: they are printed
@@ -415,9 +430,9 @@ def on_plates(parts: List[Part], bed: float = 256.0, margin: float = 5.0, gap: f
             row = next((r for r in rows if d <= r[1] + 0.01 and r[2] + w <= size + 0.01), None)
             if row is None:
                 y = rows[-1][0] + rows[-1][1] + gap if rows else 0.0
-                if y + d > size + 0.01 and rows:
+                row = _new_row(y, w, d, size, margin)
+                if row[0] + d > size + 0.01 and rows:
                     continue
-                row = [y, d, 0.0]
                 rows.append(row)
             if not items:
                 plates.append((items, rows))

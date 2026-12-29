@@ -135,7 +135,14 @@ class InsertPlanner(QDialog):
         lay.addWidget(self.view, 1)
         lay.addLayout(self._line(QLabel("Lift apart:"), self.sld_lift, self.chk_lids, self.chk_filled, self.chk_boards, self.chk_only))
         lay.addWidget(self.lbl_status)
-        lay.addLayout(self._line(self.btn_ways, None))
+        self.cmb_size = QComboBox()
+        self.cmb_size.addItem("As small as they can be", True)
+        self.cmb_size.addItem("Fill the box", False)
+        self.cmb_size.setAccessibleName("Size of the trays")
+        self.cmb_size.setToolTip("Small trays leave room for more, and low piles lie on the floor. Trays that fill the box hold everything still "
+                                 "when it stands on its side, with low piles on shelves up under the lid")
+        self.cmb_size.activated.connect(lambda _i: self.size_chosen())
+        lay.addLayout(self._line(self.btn_ways, None, QLabel("Trays:"), self.cmb_size))
 
         self.cmb_level = QComboBox()
         self.cmb_level.activated.connect(self.map.set_level)
@@ -245,6 +252,11 @@ class InsertPlanner(QDialog):
         self.chk_auto.setChecked(on)
         self.chk_auto.blockSignals(False)
 
+    def size_chosen(self):
+        self.plan["compact"] = self.cmb_size.currentData()
+        self.set_auto(True)
+        self.refresh()
+
     def auto_toggled(self, on: bool):
         self.auto = on
         self.refresh()
@@ -298,13 +310,20 @@ class InsertPlanner(QDialog):
             self.cmb_level.addItem(f"Layer {i + 1}" + (" (bottom)" if i == 0 else ""))
         self.cmb_level.setCurrentIndex(self.map.level)
         self.finish.show_result(self.found, weight, len(self.parts), len(solids.on_plates(self.parts)))
-        worst = self.found[0] if self.found else None
-        more = f"  (+{len(self.found) - 1} more in the last step)" if len(self.found) > 1 else ""
-        self.lbl_status.setText((("⛔ " if worst.level == "error" else "⚠ ") + worst.text + more) if worst else
-                                f"✅ Everything fits and lies still. About {weight:.0f} g." if self.parts else
+        self.cmb_size.setCurrentIndex(0 if self.plan.get("compact") else 1)
+        w, d, h = P.free_room(self.plan, self.placed)
+        room = f"  Free: {w:.0f} × {d:.0f} × {h:.0f} mm." if self.parts and min(w, d) > 15 else ""
+        wrong = [c for c in self.found if c.level != "note"]
+        worst = wrong[0] if wrong else None
+        flat = any(c.level == "note" and "flat" in c.text for c in self.found)                 # low trays, with air above them
+        more = f"  (+{len(wrong) - 1} more in the last step)" if len(wrong) > 1 else ""
+        self.lbl_status.setText((("⛔ " if worst.level == "error" else "⚠ ") + worst.text + more + room) if worst else
+                                f"✅ Everything fits{'. Store the box lying flat' if flat else ' and lies still'}. About {weight:.0f} g.{room}" if self.parts else
                                 "The trays show here as soon as you add contents.")
         self.btn_ways.setVisible(bool(self.problem))
         self._name_next()
+        if isinstance(self.page, guide.BoardsPage):
+            self.page._summary()                            # which ones lie beside the trays
         self.board.show_plan(self.plan)
         if self.page is self.designer:
             place = self.map.place()

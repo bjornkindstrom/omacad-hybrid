@@ -27,6 +27,10 @@ def planner(tmp_path, monkeypatch):
     w.deleteLater()
 
 
+def wrong(planner):
+    return [c for c in planner.found if c.level != "note"]
+
+
 def page_of(planner, kind):
     index = next(i for i, p in enumerate(planner.pages) if isinstance(p, kind))
     planner.go(index)
@@ -55,7 +59,7 @@ def test_measured_things_become_trays(planner):
     cells = [c for t in planner.plan["trays"] for c in t["cells"]]
     assert (cells[0]["w"], cells[0]["h"], cells[0]["count"], cells[0]["sleeve"]) == (44.0, 68.0, 40, "Premium")
     assert cells[1]["dl"] == pytest.approx(0.75)
-    assert planner.placed and not planner.found
+    assert planner.placed and not wrong(planner)
     assert len(planner.view.doc.bodies) > len(planner.parts)        # the box, the trays and their contents
     assert "Everything fits" in planner.lbl_status.text()
 
@@ -111,7 +115,7 @@ def test_dragging_moves_a_tray_and_stops_the_automatic(planner):
     assert any("overlap" in c.text for c in planner.found)
     planner.undo()
     assert planner.plan["places"][a.index]["y"] == before["y"]
-    assert planner.auto and not planner.found
+    assert planner.auto and not wrong(planner)
     planner.redo()
     assert planner.plan["places"][a.index]["y"] == pytest.approx(before["y"] + 40)
 
@@ -311,6 +315,9 @@ def test_piles_of_boards_are_measured_one_by_one(planner):
     page.add()
     for key, v in (("w", 130), ("d", 200), ("h", 6)):
         page.spn[key].setValue(v)
+    for pile in planner.plan["boards"]:
+        pile["lies"] = "top"
+    page.load()
     planner.refresh()
     assert planner.plan["top"] == 28 and "2 layers" in page.lbl_sum.text()       # the small ones beside each other
     planner.chk_boards.setChecked(True)
@@ -359,3 +366,15 @@ def test_a_label_is_typed_in_the_designer(planner, tmp_path):
 def solids_plates(planner):
     from omacad.model.game_insert import solids
     return solids.on_plates(planner.parts)
+
+
+def test_small_trays_or_a_full_box(planner):
+    planner.replace_plan(P.el_dorado())
+    high = lambda: max(p["h"] for p in planner.plan["places"])
+    small = high()
+    assert planner.cmb_size.currentData() is True and "Free:" in planner.lbl_status.text()
+    planner.cmb_size.setCurrentIndex(1)
+    planner.size_chosen()
+    assert high() > small + 10 and "Everything fits" in planner.lbl_status.text()
+    planner.undo()
+    assert high() == small and planner.cmb_size.currentIndex() == 0

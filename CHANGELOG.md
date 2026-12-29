@@ -1,4 +1,13 @@
-# Hybrid-experiment — 0.9.9.80.328
+# Hybrid-experiment — 0.9.9.80.329
+
+## 0.9.9.80.329 - 2026-12-29
+
+### Changed
+- **Game Insert trays are as small as they can be.** They no longer grow to fill the box, low piles lie on the floor without shelves, and the room that is left is kept together and its size is shown, so there is place for more. The example takes about 110 g instead of 148 g. Choose Fill the box under the 3D view for trays that hold everything still when the box stands on its side.
+- **Trays and boards are puzzled together.** Piles of boards can lie beside, under or between the trays: a card tray stands on a low pile, several trays share one, two piles share a layer, and trays stand on each other inside a layer. Omacad improves its puzzle step by step and takes what makes everything lowest. With tall figures, two decks and a pile of boards a 43 mm high box is enough where 58 mm was needed. For each pile you can still decide On top or Down among the trays.
+
+### Fixed
+- Game Insert's build plates keep clear of the front left corner, where Bambu printers cut the filament; a plate with a part there could be refused by the slicer.
 
 ## 0.9.9.80.328 - 2026-12-29
 

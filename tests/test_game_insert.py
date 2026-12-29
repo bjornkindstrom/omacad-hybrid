@@ -18,7 +18,8 @@ def arranged(plan):
 
 @pytest.fixture
 def dorado():
-    return arranged(P.el_dorado())
+    """Trays that fill the box."""
+    return arranged({**P.el_dorado(), "compact": False})
 
 
 def two_layers():
@@ -42,7 +43,7 @@ def test_el_dorado_fits_and_lies_still(dorado):
 
 
 def test_same_plan_gives_the_same_arrangement(dorado):
-    assert arranged(P.el_dorado())["places"] == dorado["places"]
+    assert arranged({**P.el_dorado(), "compact": False})["places"] == dorado["places"]
 
 
 def test_parts_are_whole_and_only_lid_ribs_touch(dorado):
@@ -202,12 +203,13 @@ def test_no_floor_holes_above_an_open_heap():
     assert floor_area(1) < closed - 1000
 
 
+@pytest.mark.parametrize("compact", (True, False))
 @pytest.mark.parametrize("seed", range(12))
-def test_other_games_arrange_without_errors(seed):
+def test_other_games_arrange_without_errors(seed, compact):
     import random
     rng = random.Random(seed)
     plan = P.default_plan()
-    plan.update(box=[rng.uniform(220, 300), rng.uniform(220, 300), rng.uniform(60, 95)], top=rng.uniform(5, 15),
+    plan.update(box=[rng.uniform(220, 300), rng.uniform(220, 300), rng.uniform(60, 95)], top=rng.uniform(5, 15), compact=compact,
                 players=rng.randint(2, 5))
     P.new_tray(plan, "Player", [P.new_cell("loose", dl=rng.uniform(0.2, 0.6))], per_player=True)
     P.new_tray(plan, "Deck", [P.new_cell("cards", count=rng.randint(20, 120))])
@@ -251,6 +253,7 @@ def test_plates_hold_all_parts_apart(dorado, tmp_path):
     for plate in plates:
         for i, (_, a) in enumerate(plate):
             x0, y0, z0, x1, y1, _ = a.bounding_box()
+            assert x0 >= 18 or y0 >= 28                     # the corner where the printer cuts the filament
             assert min(x0, y0) >= 4.9 and max(x1, y1) <= 251.1 and abs(z0) < 1e-9
             assert all((a ^ b).volume() < 1e-9 for _, b in plate[:i])
     files = export_plates(dorado, tmp_path, "Dorado")
@@ -273,3 +276,107 @@ def test_board_piles_lie_beside_each_other_when_they_can():
     assert P.usable(plan)[2] == 45 and not boards.too_large(plan)
     plan["boards"].append(pile("Huge", 310, 100, 2))
     assert boards.too_large(plan) == ["Huge"] and any("larger than the box" in c.text for c in P.checks(plan))
+
+
+def test_small_trays_leave_room_and_have_no_shelves(dorado):
+    small = arranged(P.el_dorado())
+    assert not [c for c in P.checks(small) if c.level == "error"]
+    assert solids.grams(solids.build(small)) < 0.8 * solids.grams(solids.build(dorado))
+    placed = P.settle(small)
+    for a in placed:
+        big = next((b for b in P.settle(dorado) if b.label == a.label and not b.tray["spacer"]), None)
+        if big is None or a.tray["spacer"]:
+            continue
+        assert a.place["h"] < big.place["h"] - 10
+        for well in P.wells(small, a.tray, a.place["w"], a.place["d"], a.place["h"]):
+            assert P.lift(small, a.tray, a.place["h"], well) == 0
+    low = solids.build(small)
+    small["trays"][0]["cells"][0]["raised"] = False              # said in so many words: the bodies are the same
+    assert [p.solid.volume() for p in solids.build(small)] == [p.solid.volume() for p in low]
+    w, d, h = P.free_room(small, placed)
+    assert w * d > 268 * 268 * 0.3 and h == P.usable(small)[2]
+    small["trays"][0]["cells"][0]["raised"] = True                  # still there for the one who asks
+    player = next(a for a in placed if a.label == "Player 1")
+    assert P.lift(small, player.tray, player.place["h"], P.wells(small, player.tray, *(player.place[k] for k in "wdh"))[0]) > 5
+
+
+def test_free_room_is_the_largest_empty_block():
+    plan = two_layers()
+    plan["box"] = [200.0, 100.0, 60.0]
+    assert P.free_room(plan, P.settle(plan)) == (121.0, 100.0, 60.0)
+
+
+def test_a_small_pile_of_boards_lies_beside_the_trays():
+    plan = P.el_dorado()
+    pile = lambda name, w, d, h, **k: {"name": name, "w": w, "d": d, "h": h, **k}
+    plan["boards"] = [pile("Map", 0, 0, 12), pile("Strips", 220, 70, 16)]
+    arranged(plan)
+    assert plan["top"] == 12 and plan["boards"][1]["down"] and "down" not in plan["boards"][0]
+    assert not [c.text for c in P.checks(plan) if c.level == "error"]
+    a = next(a for a in P.settle(plan) if a.tray.get("pile"))
+    assert (a.place["w"], a.place["d"], a.place["h"]) == (220, 70, 16) and a.z == 0
+    parts = solids.build(plan)
+    assert not any(p.name == "Strips" for p in parts)                        # boards are not printed
+    import manifold3d as m3d
+    block = m3d.Manifold.cube([a.x1 - a.x0, a.y1 - a.y0, 16]).translate([a.x0, a.y0, a.z])
+    assert all((block ^ solids.in_box(p)).volume() < 1e-6 for p in parts)
+    again = json.loads(json.dumps(plan))
+    arranged(plan)
+    assert plan["places"] == again["places"] and plan["trays"] == again["trays"]      # the same once more
+    plan["boards"][1]["lies"] = "top"
+    arranged(plan)
+    assert plan["top"] == 28 and not any(t.get("pile") for t in plan["trays"])
+    plan["boards"][1].update(lies="beside", w=260, d=260, h=45)
+    assert "fit" in pack.arrange(plan)
+
+
+def test_a_changed_pile_goes_back_on_top_when_placed_by_hand():
+    from omacad.model.game_insert import boards
+    plan = P.el_dorado()
+    plan["boards"] = [{"name": "Map", "w": 0, "d": 0, "h": 12}, {"name": "Strips", "w": 220, "d": 70, "h": 16}]
+    arranged(plan)
+    boards.measure(plan)
+    assert plan["top"] == 12
+    plan["boards"][1]["h"] = 20
+    boards.measure(plan)
+    assert plan["top"] == 32 and not any(t.get("pile") for t in plan["trays"]) and not P.arrange_needed(plan)
+
+
+def test_two_piles_share_a_layer():
+    from omacad.model.game_insert import boards
+    plan = P.el_dorado()
+    half = lambda name, h: {"name": name, "w": 134, "d": 268, "h": h}
+    plan["boards"] = [half("Left", 14), half("Right", 12)]                  # together exactly as wide as the box
+    arranged(plan)
+    a, b = boards.lay_out(plan)
+    assert plan["top"] == 14 and a.z == b.z == 0 and abs(a.x - b.x) == 134
+    plan["boards"] = [{"name": n, "w": 120, "d": 80, "h": 15} for n in ("A", "B")]      # small ones: both beside the trays
+    arranged(plan)
+    assert plan["top"] == 0 and all(p["down"] for p in plan["boards"])
+    assert not [c.text for c in P.checks(plan) if c.level == "error"]
+
+
+@pytest.mark.parametrize("room, sizes", [((268, 150), [(200, 95, 14)]), ((268, 190), [(130, 120, 14), (125, 120, 12)])])
+def test_card_trays_stand_on_low_boards_beside_tall_things(room, sizes):
+    plan = P.default_plan()
+    plan.update(box=[*map(float, room), 46.0], top=0.0, players=1)
+    P.new_tray(plan, "Giants", [P.new_cell("pieces", count=3, w=36.0, h=36.0, l=50.0)])
+    for name in "AB":
+        P.new_tray(plan, f"Deck {name}", [P.new_cell("cards", name=name, count=12, w=44.0, h=68.0)])
+    P.new_tray(plan, "Cubes", [P.new_cell("loose", dl=0.8)])
+    plan["boards"] = [{"name": f"Boards {i}", "w": w, "d": d, "h": h, "lies": "top"} for i, (w, d, h) in enumerate(sizes)]
+    assert "fit" in pack.arrange(plan)                              # not when all boards must lie on top
+    for pile in plan["boards"]:
+        pile["lies"] = "auto"
+    arranged(plan)
+    assert not [c.text for c in P.checks(plan) if c.level == "error"]
+    placed = P.settle(plan)
+    piles = {a.index for a in placed if a.tray.get("pile")}
+    assert any(piles & set(a.below) for a in placed if not a.tray["spacer"])
+    bodies = [(p.place, solids.in_box(p)) for p in solids.build(plan)]
+    import manifold3d as m3d
+    bodies += [(a.index, m3d.Manifold.cube([a.x1 - a.x0, a.y1 - a.y0, a.place["h"]]).translate([a.x0, a.y0, a.z]))
+               for a in placed if a.index in piles]
+    for i, (p, a) in enumerate(bodies):
+        for q, b in bodies[:i]:
+            assert (a ^ b).volume() < (5.0 if p == q else 1e-3)

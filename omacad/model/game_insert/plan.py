@@ -72,7 +72,7 @@ def new_tray(plan: dict, name: str, cells: List[dict], lid: Optional[bool] = Non
 
 def default_plan() -> dict:
     return {"version": 1, "name": "Game insert", "box": [290.0, 290.0, 65.0], "top": 15.0, "players": 4,
-            "wall": 0.8, "floor": 0.6, "gap": 0.5, "side": 1.0, "light": True, "note": "", "trays": [], "places": []}
+            "wall": 0.8, "floor": 0.6, "gap": 0.5, "side": 1.0, "light": True, "compact": True, "note": "", "trays": [], "places": []}
 
 
 def el_dorado() -> dict:
@@ -269,7 +269,7 @@ def lift(plan, tray, h: float, well: Well) -> float:
     stands on its side."""
     air = headroom(plan, tray, h) - 0.2 - well.h
     wish = tray["cells"][well.cell].get("raised")           # None: as it is best
-    if not well.fixed or wish is False:
+    if not well.fixed or wish is False or wish is None and plan.get("compact"):
         return 0.0
     if wish is None and well.width:
         w, d = pile_size(plan, well)
@@ -343,9 +343,35 @@ def arrange_needed(plan) -> bool:
     return want != {(p["tray"], p["copy"]) for p in plan["places"]}
 
 
+def _common(a, b) -> Optional[tuple]:
+    """Where two rectangles (x0, y0, x1, y1) lie over each other."""
+    x0, y0, x1, y1 = max(a[0], b[0]), max(a[1], b[1]), min(a[2], b[2]), min(a[3], b[3])
+    return (x0, y0, x1, y1) if x1 > x0 and y1 > y0 else None
+
+
+def _steady(rects, x: float, y: float, margin: float = 3.0) -> bool:
+    """True when the point is well inside the hull of the rectangles something stands on."""
+    points = sorted({(px, py) for r in rects for px in (r[0], r[2]) for py in (r[1], r[3])})
+
+    def half(points):
+        out = []
+        for p in points:
+            while len(out) > 1 and ((out[-1][0] - out[-2][0]) * (p[1] - out[-2][1])
+                                    - (out[-1][1] - out[-2][1]) * (p[0] - out[-2][0])) <= 0:
+                out.pop()
+            out.append(p)
+        return out[:-1]
+    hull = half(points) + half(points[::-1])
+    if len(hull) < 3:
+        return False
+    for (ax, ay), (bx, by) in zip(hull, hull[1:] + hull[:1]):        # counter clockwise: the inside is to the left
+        if (bx - ax) * (y - ay) - (by - ay) * (x - ax) <= margin * math.hypot(bx - ax, by - ay):
+            return False
+    return True
+
+
 def settle(plan) -> List[Placed]:
     """Every tray with its height in the box: each stands on what lies on lower levels under it."""
-    from shapely.geometry import MultiPoint, Point, box
     trays = {t["id"]: t for t in plan["trays"]}
     out = []
     for i, p in enumerate(plan["places"]):
@@ -356,28 +382,28 @@ def settle(plan) -> List[Placed]:
     done: List[Placed] = []
     for me in sorted(out, key=lambda o: o.place["level"]):
         under = [o for o in done if o.place["level"] < me.place["level"] and me.overlaps(o)]
-        outline = box(me.x0, me.y0, me.x1, me.y1)
-        foot = box(me.x0 + s, me.y0 + s, me.x1 - s, me.y1 - s)
-        rests, into = [], []
+        outline = (me.x0, me.y0, me.x1, me.y1)
+        foot = (me.x0 + s, me.y0 + s, me.x1 - s, me.y1 - s)
+        rests, into = [], []                                # (height, [rectangles it stands on])
         for o in under:
-            ring = box(o.x0, o.y0, o.x1, o.y1).difference(box(o.x0 + wall, o.y0 + wall, o.x1 - wall, o.y1 - wall))
-            on_rim = foot.intersection(ring)
+            ring = [(o.x0, o.y0, o.x1, o.y1)]               # a pile of boards carries everywhere, a tray on its rim
+            if not o.tray.get("pile"):
+                ring = [(o.x0, o.y0, o.x0 + wall, o.y1), (o.x1 - wall, o.y0, o.x1, o.y1),
+                        (o.x0 + wall, o.y0, o.x1 - wall, o.y0 + wall), (o.x0 + wall, o.y1 - wall, o.x1 - wall, o.y1)]
+            on = lambda shape: [c for c in (_common(shape, r) for r in ring) if c]
+            on_rim = on(foot)
             if me.tray["spacer"] or o.tray["spacer"]:              # frames have no foot and take none
-                rests.append((o.top, outline.intersection(ring)))
-            elif on_rim.area > 0.05:
+                rests.append((o.top, on(outline) if me.tray["spacer"] else on_rim))
+            elif sum((c[2] - c[0]) * (c[3] - c[1]) for c in on_rim) > 0.05:
                 rests.append((o.top, on_rim))
             else:                                                   # the foot goes down into the rim
-                rests.append((o.top - sink(), outline.intersection(ring)))
+                rests.append((o.top - sink(), on(outline)))
                 into.append(o.top - sink())
         me.below = tuple(o.index for o in under)
         if rests:
             me.z = max(z for z, _ in rests)
             me.nested = any(z > me.z - 0.3 for z in into)
-            points = [xy for z, g in rests if z > me.z - 0.3 and not g.is_empty
-                      for part in getattr(g, "geoms", [g]) if part.geom_type == "Polygon" for xy in part.exterior.coords]
-            hull = MultiPoint(points).convex_hull if points else None
-            middle = Point((me.x0 + me.x1) / 2, (me.y0 + me.y1) / 2)
-            me.held = hull is not None and hull.geom_type == "Polygon" and hull.buffer(-3.0).contains(middle)
+            me.held = _steady([c for z, found in rests if z > me.z - 0.3 for c in found], (me.x0 + me.x1) / 2, (me.y0 + me.y1) / 2)
         done.append(me)
     return sorted(done, key=lambda o: o.index)
 
@@ -391,7 +417,7 @@ def spills_below(plan, me: Placed, all_placed: List[Placed]) -> bool:
 # ---- what is wrong --------------------------------------------------------------------------------------------------
 @dataclass
 class Check:
-    level: str              # "error", "warning"
+    level: str              # "error", "warning", or "note": good to know, nothing wrong
     text: str
     places: tuple = ()      # indices in plan["places"]
     shut: bool = False      # a pile nobody can reach
@@ -412,6 +438,24 @@ def bags_height(plan) -> float:
             volume += many * (heap_volume(cell) if cell["kind"] in ("loose", "pieces") else a * b * t * cell["count"] * 1.4)
             thick = max(thick, t)
     return max(thick, volume / max(1.0, plan["box"][0] * plan["box"][1] * 0.7)) + 0.5 if volume else 0.0
+
+
+def free_room(plan, placed: List[Placed]) -> Tuple[float, float, float]:
+    """The largest empty block from the box's floor up to the boards, where frames may stand: room for more."""
+    lx, ly, lz = usable(plan)
+    there = [a for a in placed if not a.tray["spacer"] or a.tray.get("pile")]
+    xs = sorted({0.0, lx} | {round(v, 2) for a in there for v in (a.x0, a.x1)})
+    ys = sorted({0.0, ly} | {round(v, 2) for a in there for v in (a.y0, a.y1)})
+    best = (0.0, 0.0, 0.0)
+    for i, x0 in enumerate(xs):
+        for x1 in xs[i + 1:]:
+            column = sorted((a.y0, a.y1) for a in there if a.x0 < x1 - 0.05 and a.x1 > x0 + 0.05)
+            y = 0.0
+            for lo, hi in column + [(ly, ly)]:
+                if (x1 - x0) * (lo - y) > best[0] * best[1]:
+                    best = (x1 - x0, lo - y, lz)
+                y = max(y, hi)
+    return best
 
 
 def _free(me: Placed, others: List[Placed], axis: int, size: float) -> float:
@@ -442,6 +486,7 @@ def checks(plan, placed: Optional[List[Placed]] = None) -> List[Check]:
         out.append(Check("error", f"{', '.join(boards.too_large(plan))} on top: larger than the box."))
     if arrange_needed(plan):
         out.append(Check("warning", "Some trays have no place yet: tick \"Arrange by itself\"."))
+    airy = []
     for a in placed:
         w, d, h = a.place["w"], a.place["d"], a.place["h"]
         me = (a.index,)
@@ -449,7 +494,7 @@ def checks(plan, placed: Optional[List[Placed]] = None) -> List[Check]:
             out.append(Check("error", f"{a.label} reaches outside the box.", me))
         if a.top > lz + 0.01:
             out.append(Check("error", f"{a.label} is {a.top - lz:.1f} mm too high under the boards.", me))
-        if max(w, d) > BED:
+        if max(w, d) > BED and not a.tray.get("pile"):
             out.append(Check("error", f"{a.label} is larger than the build plate ({BED:g} mm).", me))
         ws = [] if a.tray["spacer"] else wells(plan, a.tray, w, d, h)
         if ws is None:
@@ -471,7 +516,7 @@ def checks(plan, placed: Optional[List[Placed]] = None) -> List[Check]:
                 out.append(Check("error", f"{a.label} and {b.label} overlap.", (a.index, b.index)))
         slide = max(_free(a, placed, 0, lx), _free(a, placed, 1, ly))
         if slide > 4.0 and not a.nested:
-            out.append(Check("warning", f"{a.label} can slide {slide:.0f} mm.", me))
+            out.append(Check("note" if a.tray["spacer"] and not a.tray.get("pile") else "warning", f"{a.label} can slide {slide:.0f} mm.", me))
         above = [b for b in placed if a.index in b.below]
         if not above and not a.tray["spacer"]:
             up = lz - a.top
@@ -479,6 +524,11 @@ def checks(plan, placed: Optional[List[Placed]] = None) -> List[Check]:
             if loose:
                 out.append(Check("warning", f"{a.label} has no lid: its contents can fall out when the box is on its side.", me))
             if up > 3.0:
-                out.append(Check("warning", f"{a.label} has {up:.0f} mm of air above it.", me))
-    order = {"error": 0, "warning": 1}
+                airy.append((a, up))
+    if airy and plan.get("compact"):
+        out.append(Check("note", f"There is up to {max(up for _, up in airy):.0f} mm of air above {len(airy)} of the trays. Store the box "
+                         "lying flat, or choose Fill the box.", (airy[0][0].index,)))
+    else:
+        out += [Check("warning", f"{a.label} has {up:.0f} mm of air above it.", (a.index,)) for a, up in airy]
+    order = {"error": 0, "warning": 1, "note": 2}
     return sorted(out, key=lambda c: order[c.level])

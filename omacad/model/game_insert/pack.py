@@ -1,7 +1,7 @@
-"""Finds places for all trays: rows of trays in layers, grown to fill the box so that nothing can slide.
+"""Finds places for all trays and piles of boards: rows in layers, where trays also stand on a low pile or on each other.
 
-A seeded random search over which shape each tray gets, how one player's copies are stacked, and the order of the rows;
-the same plan always gives the same answer."""
+A seeded search over which shape each tray gets, how one player's copies are stacked, what stands on what and the order of the
+rows; the same plan always gives the same answer."""
 import random
 from typing import List, Optional
 
@@ -10,7 +10,11 @@ from omacad.model.game_insert import plan as P
 HEIGHTS = (8.0, 11.0, 14.0, 18.0, 22.0, 27.0, 33.0, 40.0, 50.0, 65.0)     # inside a tray
 DEPTHS = (35.0, 45.0, 60.0, 80.0, 105.0)                                   # tried for trays that are only poured
 SPACER_FROM = 45.0          # a frame costs less than growing the trays by more than this
-CANDIDATES = 60             # arrangements that are looked at closely
+FRAME_FROM = 9.0            # trays that stay small: a frame takes any gap larger than this
+LARGE = 1e9
+GRAMS_A_MM = 3.0            # plastic that is worth one mm of height
+STARTS = 6                  # random puzzles that are each made better
+NEST = 25.0                 # a tray may grow by this much to stand on another one
 SPACER_LOW = 12.0           # height of a frame nothing stands on
 
 
@@ -56,93 +60,215 @@ def _blocks(plan, tray, options) -> List[tuple]:
     return out
 
 
-def _try(plan, blocks, rng, inner) -> Optional[tuple]:
-    """One random arrangement: (cost, layers); a layer is (height, [row]) and a row (depth, [(tray, block, turned)])."""
-    width, length, height = inner
-    gap = plan["gap"]
-    order = list(blocks)
-    rng.shuffle(order)
-    chosen = [(tid, rng.choice(blocks[tid])) for tid in order]
-    if rng.random() < 0.7:
-        chosen.sort(key=lambda c: -c[1][2])                     # tall ones together
-    layers = []
-    for tid, block in chosen:
-        w, d, h = block[:3]
-        turns = [False, True]
-        rng.shuffle(turns)
-        spot = None
-        for layer in layers:
-            if h > layer[0] + 0.01:
+class _Item:
+    """A block where it lies in a row. `over` is what stands on it: a region on a pile of boards, one more tray on a tray."""
+    __slots__ = ("tid", "block", "turned", "over")
+
+    def __init__(self, tid, block, turned):
+        self.tid, self.block, self.turned, self.over = tid, block, turned, None
+
+    @property
+    def size(self):
+        w, d = self.block[:2]
+        return (d, w) if self.turned else (w, d)
+
+
+class _Region:
+    """Rows of items on a floor of w x d with h of height: a layer of the box, or the top of a pile."""
+    __slots__ = ("w", "d", "h", "rows", "used", "single")
+
+    def __init__(self, w, d, h, single=False):
+        self.w, self.d, self.h, self.rows, self.used, self.single = w, d, h, [], 0.0, single     # row: [depth, items, width used]
+
+    def put(self, tid, block, turns, gap) -> Optional[_Item]:
+        if block[2] > self.h + 0.01 or self.single and self.rows:
+            return None
+        for turned in turns:
+            item = _Item(tid, block, turned)
+            a, b = item.size
+            for row in self.rows:
+                if row[2] + a <= self.w + 0.01 and b <= row[0] + 0.01:
+                    break
+            else:
+                if self.used + b > self.d + 0.01 or a > self.w + 0.01:
+                    continue
+                row = [b, [], 0.0]
+                self.rows.append(row)
+                self.used += b + gap
+            row[1].append(item)
+            row[2] += a + gap
+            return item
+        return None
+
+    def items(self):
+        return [(row, item) for row in self.rows for item in row[1]]
+
+
+def _put_over(plan, region, tid, block, turns, piles, more) -> bool:
+    """On something that is there already: beside others on a pile of boards, or on a tray of about the same size. `more` is how
+    much higher the region may become for it."""
+    gap, sink = plan["gap"], P.sink()
+    for row, host in region.items():
+        own = host.block[2]
+        if host.tid in piles:
+            over = host.over or _Region(*host.size, 0.0)
+            over.h = region.h - own
+            grow = block[2] - over.h
+            if 0 < grow <= more:
+                over.h += grow
+            if over.put(tid, block, turns, gap):
+                host.over, region.h = over, max(region.h, own + over.h)
+                return True
+            if host.over and _put_over(plan, over, tid, block, turns, piles, 0.0):
+                return True
+        elif tid not in piles and host.over is None and block[3:] == host.block[3:] == (1, 1, 1):
+            high = own + block[2] - sink
+            if high > region.h + max(0.0, more):
                 continue
             for turned in turns:
-                a, b = (d, w) if turned else (w, d)
-                for row in layer[1]:
-                    if row[2] + a <= width + 0.01 and b <= row[0] + 0.01:
-                        spot = (row, a, turned)
-                        break
-                if spot is None and layer[2] + b <= length + 0.01 and a <= width + 0.01:
-                    row = [b, [], 0.0]
-                    layer[1].append(row)
-                    layer[2] += b + gap
-                    spot = (row, a, turned)
-                if spot:
-                    break
-            if spot:
-                break
-        if spot is None:
-            turned = next((t for t in turns if (d if t else w) <= width + 0.01 and (w if t else d) <= length + 0.01), None)
-            if turned is None or sum(l[0] for l in layers) + h > height + 0.01:
-                return None
-            a, b = (d, w) if turned else (w, d)
-            row = [b, [], 0.0]
-            layers.append([h, [row], b + gap])
-            spot = (row, a, turned)
-        row, a, turned = spot
-        row[1].append((tid, block, turned))
-        row[2] += a + gap
-    return _cost(plan, layers, inner), layers
+                a, b = _Item(tid, block, turned).size
+                if 0 <= host.size[0] - a <= NEST and 0 <= host.size[1] - b <= NEST:
+                    host.over = _Region(*host.size, high - own + sink, single=True)
+                    host.over.put(tid, block, (turned,), gap)
+                    region.h = max(region.h, high)
+                    return True
+    return False
 
 
-def _cost(plan, layers, inner) -> float:
-    """Plastic in mm³ once the layers are grown to fill the box, and a little for every extra layer to lift out."""
+def _start(blocks, rng, piles) -> list:
+    """A random puzzle: [tray, which of its shapes, turned first, looks for something to stand on first] in the order they are put down."""
+    state = [[tid, rng.randrange(len(shapes)), rng.random() < 0.5, rng.random() < 0.4] for tid, shapes in blocks.items()]
+    rng.shuffle(state)
+    if rng.random() < 0.7:
+        state.sort(key=lambda s: -blocks[s[0]][s[1]][2])        # tall ones together
+    if piles and rng.random() < 0.5:
+        state.sort(key=lambda s: s[0] not in piles)             # boards first: others can stand on them
+    return state
+
+
+def _change(state, blocks, rng) -> list:
+    """The puzzle with one or two pieces changed."""
+    new = [list(s) for s in state]
+    for _ in range(rng.choice((1, 1, 2))):
+        i, what = rng.randrange(len(new)), rng.random()
+        if what < 0.4 and len(blocks[new[i][0]]) > 1:
+            new[i][1] = rng.randrange(len(blocks[new[i][0]]))
+        elif what < 0.7:
+            new.insert(rng.randrange(len(new)), new.pop(i))
+        elif what < 0.85:
+            new[i][2] = not new[i][2]
+        else:
+            new[i][3] = not new[i][3]
+    return new
+
+
+def _try(plan, blocks, state, inner, piles) -> Optional[tuple]:
+    """(cost, layers, mm too high) of one puzzle. None: something is wider than the box."""
+    width, length, height = inner
+    gap, layers = plan["gap"], []
+    for tid, which, turned, up_first in state:
+        block, turns = blocks[tid][which], (turned, not turned)
+        left = max(0.0, height - sum(l.h for l in layers))
+        up = lambda: any(_put_over(plan, l, tid, block, turns, piles, left) for l in layers)
+        flat = lambda: any(l.put(tid, block, turns, gap) for l in layers)
+        if (up() or flat()) if up_first else (flat() or up()):
+            continue
+        layer = _Region(width, length, block[2])
+        if not layer.put(tid, block, turns, gap):
+            return None
+        layers.append(layer)
+    over = max(0.0, sum(l.h for l in layers) - height)
+    return _cost(plan, layers, inner, piles) if over < 0.01 else 0.0, layers, over
+
+
+def _search(plan, blocks, inner, piles, tries) -> Optional[dict]:
+    """The best plan found: from several random puzzles, each made better a little at a time. One that is only too high, or has a
+    tray that rocks, is a step on the way but never the answer when there is a sound one."""
+    rng, tested, answer = random.Random(1), {}, None
+
+    def test(cost, layers):
+        """(what is wrong: 0 nothing, 1 a pile nobody reaches, 2 an error; the plan with places)."""
+        key = round(cost, 1)
+        if key not in tested:
+            trial = {**plan, "trays": list(plan["trays"])}
+            trial["places"] = _fill(trial, layers, inner)
+            level_out(trial)
+            wrong = P.checks(trial)
+            tested[key] = 2 if any(c.level == "error" for c in wrong) else int(any(c.shut for c in wrong)), trial
+        return tested[key]
+
+    for _ in range(STARTS):
+        best = state = None                                 # (mm too high, what is wrong, cost)
+        for step in range(tries // STARTS):
+            trial = _start(blocks, rng, piles) if best is None or step < 40 else _change(state, blocks, rng)
+            got = _try(plan, blocks, trial, inner, piles)
+            if got is None:
+                continue
+            cost, layers, over = got
+            if over >= 0.01:
+                rank = (over, 0, 0.0)
+            elif best is not None and (0.0, 0, cost) > best:
+                continue                                    # no better even if nothing is wrong with it
+            else:
+                wrong, done = test(cost, layers)
+                rank = (0.0, wrong, cost)
+                if answer is None or rank < answer[0]:
+                    answer = rank, done
+            if best is None or rank <= best:
+                best, state = rank, trial
+    return answer and answer[1]
+
+
+def _cost(plan, layers, inner, piles) -> float:
+    """Plastic in mm³, and how much of the box is taken from everything else."""
     width, length, height = inner
     wall, floor, gap = plan["wall"], plan["floor"], plan["gap"]
-    grow_z = (height - sum(l[0] for l in layers)) / len(layers)
-    cost = 0.0
+    small = plan.get("compact")
+    grow_z = 0.0 if small else max(0.0, height - sum(l.h for l in layers)) / len(layers)
 
     def spare(size_x, size_y, tall, grown):            # grown trays: more floor and wall; a frame: four walls
         if min(size_x, size_y) > SPACER_FROM:
             return wall * 2 * (size_x + size_y) * tall + 400.0
         return floor * size_x * size_y + wall * 2 * grown * tall
 
-    for i, (h, rows, used) in enumerate(layers):
-        tall = h + grow_z
-        frame = min(tall, max(SPACER_LOW, tall / 3)) if i == len(layers) - 1 else tall
-        for depth, items, wide in rows:
-            spare_x = width - wide + gap
-            cost += spare(spare_x, depth, frame if spare_x > SPACER_FROM else tall, spare_x)
-            for _, (bw, bd, _h, across, deep, high), turned in items:
-                n = across * deep * high
-                one_h = tall / high + P.sink()
-                cost += floor * bw * bd * high + n * wall * 2 * (bw / across + bd / deep) * one_h
-                cost += floor * (bd if turned else bw) * (depth - (bw if turned else bd)) * high
-        spare_y = length - used + gap
-        cost += spare(width, spare_y, frame if spare_y > SPACER_FROM else tall, spare_y)
-    return cost + 800.0 * (len(layers) - 1)
+    def region(r, tall, last) -> float:
+        cost = 0.0
+        frame = min(tall, max(SPACER_LOW, tall / 3)) if last else tall
+        for depth, items, wide in r.rows:
+            if small:
+                cost += 0.01 * tall * depth * r.w
+            else:
+                spare_x = r.w - wide + gap
+                cost += spare(spare_x, depth, frame if spare_x > SPACER_FROM else tall, spare_x)
+            for item in items:
+                bw, bd, bh, across, deep, high = item.block
+                if item.over:
+                    cost += region(item.over, max(0.0, tall - bh), last)
+                if item.tid in piles:
+                    continue
+                one_h = bh if small or item.over else tall / high + P.sink()
+                cost += floor * bw * bd * high + across * deep * high * wall * 2 * (bw / across + bd / deep) * one_h
+                if not small:
+                    cost += floor * item.size[0] * (depth - item.size[1]) * high
+        if not small:
+            spare_y = r.d - r.used + gap
+            cost += spare(r.w, spare_y, frame if spare_y > SPACER_FROM else tall, spare_y)
+        return cost
+    total = sum(region(l, l.h + grow_z, i == len(layers) - 1) for i, l in enumerate(layers)) + 800.0 * (len(layers) - 1)
+    return total + 0.02 * width * length * sum(l.h for l in layers) if small else total
 
 
 def _fill(plan, layers, inner) -> List[dict]:
     """Places with real sizes: rows and trays share the room that is left, or a frame takes it when it is large."""
     width, length, height = inner
-    gap, side = plan["gap"], plan["side"]
+    gap, side, small = plan["gap"], plan["side"], bool(plan.get("compact"))
+    limit = FRAME_FROM if small else SPACER_FROM
     trays = {t["id"]: t for t in plan["trays"]}
-    plan["trays"] = [t for t in plan["trays"] if not t["spacer"]]
-    out, level, z = [], 0, 0.0
-    layers = sorted(layers, key=lambda l: -sum(r[0] * r[2] for r in l[1]))      # the fullest layer carries the others
-    spare_z = height - sum(l[0] for l in layers)
+    plan["trays"] = [t for t in plan["trays"] if not t["spacer"] or t.get("pile")]
+    out = []
 
     def spacer(x, y, w, d, h, at):
-        if min(w, d) < 8.0:
+        if min(w, d) < 8.0 or h < 4.0:
             return
         parts = [(x, y, w, d)]
         while max(max(p[2], p[3]) for p in parts) > P.BED:
@@ -154,37 +280,53 @@ def _fill(plan, layers, inner) -> List[dict]:
             tray["color"] = [0.55, 0.57, 0.60]
             out.append(_place(tray["id"], 0, at, px, py, pw, pd, h, False))
 
-    for n, (tall, rows, used) in enumerate(layers):
-        last = n == len(layers) - 1
-        tall += spare_z / len(layers)
+    def region(r, x0, y0, w, d, tall, last, level) -> int:
+        """Places a region's items; returns how many levels they take."""
         frame_h = min(tall, max(SPACER_LOW, tall / 3)) if last else tall
-        spare_y = length - used + gap
-        grow_y = 0.0 if spare_y > SPACER_FROM else spare_y / len(rows)
-        y, most = side, 0
-        for depth, items, wide in rows:
+        spare_y = d - r.used + gap
+        grow_y = 0.0 if spare_y > limit and not r.single else spare_y / len(r.rows)
+        y, most = y0, 1
+        for depth, items, wide in r.rows:
             deep_row = depth + grow_y
-            spare_x = width - wide + gap
-            grow_x = 0.0 if spare_x > SPACER_FROM else spare_x / len(items)
-            x = side
-            for tid, (bw, bd, _bh, across, deep, high), turned in items:
-                a = (bd if turned else bw) + grow_x
-                nx, ny = (deep, across) if turned else (across, deep)
+            spare_x = w - wide + gap
+            grow_x = 0.0 if spare_x > limit and not r.single else spare_x / len(items)
+            x = x0
+            for item in items:
+                pile = trays[item.tid].get("pile")
+                bh, across, deep, high = item.block[2:]
+                a = item.size[0] + grow_x
+                if pile:                                        # boards do not grow
+                    pw, pd = item.size
+                    out.append({**_place(item.tid, 0, level, x, y, 1, 1, bh, item.turned), **dict(zip("wdh", trays[item.tid]["size"]))})
+                    if item.over:
+                        most = max(most, 1 + region(item.over, x, y, pw, pd, tall - bh, last, level + 1))
+                    x += a + gap
+                    continue
+                nx, ny = (deep, across) if item.turned else (across, deep)
                 one_a, one_b = (a - (nx - 1) * gap) / nx, (deep_row - (ny - 1) * gap) / ny
-                one_h = (tall - P.sink()) / high + P.sink()
-                for i in range(P.copies(plan, trays[tid])):
+                own = bh if small and last or item.over else tall        # what carries others is level
+                one_h = (own - P.sink()) / high + P.sink()
+                for i in range(P.copies(plan, trays[item.tid])):
                     up, rest = i // (nx * ny), i % (nx * ny)
-                    w, d = (one_b, one_a) if turned else (one_a, one_b)
-                    out.append(_place(tid, i, level + up, x + (rest % nx) * (one_a + gap),
-                                      y + (rest // nx) * (one_b + gap), w, d, one_h, turned))
+                    w1, d1 = (one_b, one_a) if item.turned else (one_a, one_b)
+                    out.append(_place(item.tid, i, level + up, x + (rest % nx) * (one_a + gap),
+                                      y + (rest // nx) * (one_b + gap), w1, d1, one_h, item.turned))
                 most = max(most, high)
+                if item.over:
+                    most = max(most, 1 + region(item.over, x, y, a, deep_row, tall - bh + P.sink(), last, level + 1))
                 x += a + gap
-            if spare_x > SPACER_FROM:
-                spacer(x, y, side + width - x, deep_row, frame_h, level)
+            if spare_x > limit and not r.single:
+                spacer(x, y, x0 + w - x, deep_row, frame_h, level)
             y += deep_row + gap
-        if spare_y > SPACER_FROM:
-            spacer(side, y, width, side + length - y, frame_h, level)
-        level += most
-        z += tall
+        if spare_y > limit and not r.single:
+            spacer(x0, y, w, y0 + d - y, frame_h, level)
+        return most
+
+    level = 0
+    layers = sorted(layers, key=lambda l: -sum(r[0] * r[2] for r in l.rows))    # the fullest layer carries the others
+    more = 0.0 if small else (height - sum(l.h for l in layers)) / len(layers)
+    for n, layer in enumerate(layers):
+        level += region(layer, side, side, width, length, layer.h + more, n == len(layers) - 1, level)
     return out
 
 
@@ -208,6 +350,51 @@ def level_out(plan) -> None:
 
 
 def arrange(plan, tries: int = 6000) -> Optional[str]:
+    """Gives every tray a place in `plan`, and piles of boards one beside them where that makes it all lower.
+    Returns what stands in the way, or None; then the places are left as they were."""
+    from omacad.model.game_insert import boards, solids
+    piles = plan.get("boards") or []
+    if not piles:
+        boards.lift_out(plan)
+        return _arrange(plan, tries)
+    lx, ly = (v - 2 * plan["side"] for v in plan["box"][:2])
+    fits = lambda i: (lambda w, d, _h: min(w, d) <= min(lx, ly) and max(w, d) <= max(lx, ly))(*boards.size(plan, piles[i]))
+    down = [i for i, p in enumerate(piles) if p.get("lies") == "beside"]
+    maybe = [i for i, p in enumerate(piles) if p.get("lies", "auto") == "auto" and fits(i)] if plan.get("compact") else []
+
+    def attempt(which, tries):
+        trial = {**plan, "trays": list(plan["trays"]), "places": list(plan["places"]), "boards": [dict(p) for p in piles]}
+        boards.put_down(trial, which)
+        boards.measure(trial)
+        said = _arrange(trial, tries)
+        if said:
+            return LARGE, said, trial
+        placed = P.settle(trial)                            # lower is better, but not for any amount of plastic
+        return trial["top"] + max(a.top for a in placed) + solids.grams(solids.build(trial, placed)) / GRAMS_A_MM, None, trial
+    best = attempt(down, tries)
+    for _ in range(4):                                      # piles that share a layer on top only help together
+        on_top = {}
+        for b in boards.lay_out({**plan, "boards": [{**p, "down": i in down} for i, p in enumerate(piles)]}):
+            on_top.setdefault(b.z, []).append(b.index)
+        groups = [g for g in on_top.values() if all(i in maybe for i in g)]
+        groups += [[i] for i in maybe if i not in down and [i] not in groups]
+        got = min((attempt(down + g, 1500) + (g,) for g in groups[:8]), key=lambda t: t[0], default=None)
+        if got is None or got[0] >= best[0] - 0.5:
+            break
+        best, down = got[:3], down + got[3]
+    _, said, trial = best
+    if said:
+        boards.lift_out(plan)
+        boards.measure(plan)
+        return said
+    for pile, new in zip(piles, trial["boards"]):           # the guide holds on to the piles themselves
+        pile.pop("down", None)
+        pile.update(new)
+    plan.update({k: trial[k] for k in ("trays", "places", "top")})
+    return None
+
+
+def _arrange(plan, tries: int) -> Optional[str]:
     """Gives every tray a place in `plan`. Returns what stands in the way, or None; then the plan is left as it was."""
     lx, ly, lz = P.usable(plan)
     side = plan["side"]
@@ -216,6 +403,12 @@ def arrange(plan, tries: int = 6000) -> Optional[str]:
         return "The box has no room left for trays: check its size and the height of the boards."
     blocks = {}
     for tray in plan["trays"]:
+        if tray.get("pile"):
+            w, d, h = tray["size"]
+            if h > inner[2]:
+                return f"{tray['name']} is too high to lie beside the trays."
+            blocks[tray["id"]] = [(w, d, h, 1, 1, 1)]
+            continue
         if tray["spacer"] or tray.get("bag"):
             continue
         if not tray["cells"]:
@@ -223,28 +416,10 @@ def arrange(plan, tries: int = 6000) -> Optional[str]:
         blocks[tray["id"]] = _blocks(plan, tray, options(plan, tray))
         if not blocks[tray["id"]]:
             return f"{tray['name']} does not fit in the box in any shape."
-    if not blocks:
+    if not any(not t["spacer"] and not t.get("bag") for t in plan["trays"]):
         return "Add some contents first."
-    rng, found = random.Random(1), {}
-    for _ in range(tries):
-        got = _try(plan, blocks, rng, inner)
-        if got:
-            found.setdefault(round(got[0], 1), got[1])
-    if not found:
+    trial = _search(plan, blocks, inner, {t["id"] for t in plan["trays"] if t.get("pile")}, tries)
+    if trial is None:
         return "The trays do not fit in the box together. Fewer lids, thinner sleeves or fewer boards on top would help."
-    first = steady = None
-    for cost in sorted(found)[:CANDIDATES]:                 # the cheapest where every tray also stands steadily
-        trial = {**plan, "trays": list(plan["trays"])}
-        trial["places"] = _fill(trial, found[cost], inner)
-        level_out(trial)
-        first = first or trial
-        wrong = P.checks(trial)
-        if any(c.level == "error" for c in wrong):
-            continue
-        steady = steady or trial
-        if not any(c.shut for c in wrong):                  # and every pile can be reached
-            break
-    else:
-        trial = steady or first
     plan["trays"], plan["places"] = trial["trays"], trial["places"]
     return None

@@ -14,6 +14,9 @@ def contents(plan, placed) -> list:
     """[(solid, colour, place index)]: the cards, tokens and heaps as blocks lying in their wells."""
     out = []
     for a in placed:
+        if a.tray.get("pile"):
+            block = m3d.Manifold.cube([a.x1 - a.x0 - 0.2, a.y1 - a.y0 - 0.2, a.place["h"] - 0.1])
+            out.append((block.translate([a.x0 + 0.1, a.y0 + 0.1, a.z + 0.05]), tuple(a.tray["color"]), a.index))
         if a.tray["spacer"]:
             continue
         w, d, h = a.place["w"], a.place["d"], a.place["h"]
@@ -111,7 +114,7 @@ class BoxView(Viewport3D):
         if filled:
             for solid, color, place in contents(plan, placed):
                 add("Contents", solid, color, place, level[place] * gap * 1.6)
-        size = (*plan["box"], round(lift, 2), levels, only and (current, *parts[0].solid.bounding_box()) if parts else 0)
+        size = (*plan["box"], round(lift, 2), levels, (current, *parts[0].solid.bounding_box()) if only and parts else 0)
         if size != self._fitted:
             self._fitted = size
             self.fit()

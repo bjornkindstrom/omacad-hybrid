@@ -11,9 +11,9 @@ from omacad.model.game_insert import plan as P
 from omacad.ui.insert_planner.box_view import contents
 
 
-@pytest.fixture
-def dorado():
-    plan = P.el_dorado()
+@pytest.fixture(params=("small", "full"))
+def dorado(request):
+    plan = {**P.el_dorado(), "compact": request.param == "small"}
     assert pack.arrange(plan) is None
     return plan
 
