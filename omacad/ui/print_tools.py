@@ -37,7 +37,7 @@ def run_check(window) -> None:
 
     def check():
         limits = dlg.values()
-        get_settings().set("print_check", limits)
+        get_settings().set("print_check", {**(get_settings().get("print_check") or {}), **limits})    # keeps the printer's name
         viewport.update()                   # the build plate has the same size
         bodies = [window.doc.bodies[bid] for bid in chosen if bid in window.doc.bodies]
         issues = busy.run("Checking for printing…", lambda: print_check.check_bodies(
@@ -57,10 +57,10 @@ def run_check(window) -> None:
     check()
 
 
-def set_printer(window, bed) -> None:
+def set_printer(window, bed, name=None) -> None:
     """The printer's size, for the build plate and Print Check alike; choosing one shows the plate."""
-    limits = dict(get_settings().get("print_check") or {})
-    get_settings().set("print_check", {**limits, "bed": [float(v) for v in bed]})
+    from omacad.ui.printer_choice import store_bed
+    store_bed(bed, name)
     if not get_settings().get("build_plate", False):
         window.viewport.toggle_build_plate()
     window.viewport.update()
@@ -69,17 +69,16 @@ def set_printer(window, bed) -> None:
 
 def fill_printer_menu(window, menu) -> None:
     """View > Printer: the known printers, the one in use ticked, and one's own size."""
-    from omacad.model.build_plate import PRINTERS
-    from omacad.ui.viewport.build_plate_mixin import printer_bed
+    from omacad.model.build_plate import PRINTERS, printers_of
+    from omacad.ui.viewport.build_plate_mixin import chosen_printer, printer_bed
     menu.clear()
     now = printer_bed()
-    known = False
+    known = printers_of(now, chosen_printer())[:1]
     for name, bed in PRINTERS.items():
         act = menu.addAction(name)
         act.setCheckable(True)
-        act.setChecked(list(bed) == now)
-        known = known or list(bed) == now
-        act.triggered.connect(lambda _=False, b=bed: set_printer(window, b))
+        act.setChecked(name in known)
+        act.triggered.connect(lambda _=False, b=bed, n=name: set_printer(window, b, n))
     menu.addSeparator()
     own = menu.addAction("Other size…" if known else f"Other size ({' × '.join(f'{v:g}' for v in now)} mm)…")
     own.setCheckable(True)

@@ -9,7 +9,7 @@ from PySide6.QtWidgets import QInputDialog, QLabel
 from omacad.model import build_plate as bp
 from omacad.ui import print_tools
 from omacad.ui.settings import get_settings
-from omacad.ui.viewport.build_plate_mixin import box_segments, printer_bed
+from omacad.ui.viewport.build_plate_mixin import box_segments, chosen_printer, label_triangles, printer_bed
 from tests.test_box_select_ui import click
 from tests.test_press_pull_and_solid_bar_ui import window     # noqa: F401
 
@@ -169,7 +169,7 @@ def test_the_printer_is_chosen_in_the_settings():
     dlg.chk_build_plate.setChecked(True)
     dlg.chk_split_printer.setChecked(False)
     dlg.save_and_close()
-    assert printer_bed() == [180, 180, 180] and get_settings().get("print_check")["angle"] == 40.0
+    assert printer_bed() == [180, 180, 180] and chosen_printer() == "Prusa MINI" and get_settings().get("print_check")["angle"] == 40.0
     assert get_settings().get("build_plate") and get_settings().get("split_to_printer") is False
     dlg = SettingsDialog()
     dlg.printer.cmb.setCurrentIndex(dlg.printer.cmb.count() - 1)
@@ -181,3 +181,57 @@ def test_the_printer_is_chosen_in_the_settings():
     dlg.printer.txt.editingFinished.emit()
     assert dlg.printer.bed() == [300, 310, 320] and dlg.printer.txt.text() == "300 × 310 × 320"
     dlg.reject()
+
+
+def test_the_plate_says_whose_it_is():
+    small = (180, 180, 180)
+    assert bp.printer_label(BED) == "Bambu Lab A1, P1, X1 (256 mm)"
+    assert bp.printer_label(small) == "Bambu Lab A1 mini / Prusa MINI"             # only the size is known
+    assert bp.printer_label(small, "Prusa MINI") == "Prusa MINI"
+    assert bp.printer_label(BED, "Prusa MINI") == "Bambu Lab A1, P1, X1 (256 mm)"  # a name from before the size was changed
+    assert bp.printer_label((50, 45.5, 100)) == "Own printer, 50 × 45.5 × 100 mm"
+
+
+def test_the_label_is_small_and_inside_the_plate():
+    from PySide6.QtWidgets import QApplication
+    QApplication.instance() or QApplication([])
+    from omacad.model import text_layout
+    for bed in (BED, (250, 210, 220), (50, 300, 100)):
+        text = bp.printer_label(bed)
+        found = label_triangles(text, *bed[:2])
+        low, high = found.reshape(-1, 2).min(axis=0), found.reshape(-1, 2).max(axis=0)
+        assert low[0] > -bed[0] / 2 and low[1] > -bed[1] / 2 and high[0] < bed[0] / 2 and high[1] < 0
+        assert high[1] - low[1] < 0.05 * min(bed[:2])
+        a, b = found[:, 1] - found[:, 0], found[:, 2] - found[:, 0]
+        area = np.abs(a[:, 0] * b[:, 1] - a[:, 1] * b[:, 0]).sum() / 2
+        shape = text_layout.layout(text=text, height=10.0)
+        scale = (high[0] - low[0]) / (shape.bounds[2] - shape.bounds[0])
+        assert area == pytest.approx(shape.area * scale ** 2, rel=1e-3)             # filled, with open counters
+
+
+def test_printers_of_one_size_are_told_apart(window):
+    menu = next(a.menu() for a in window.command_actions["build_plate"].associatedObjects()[0].actions()
+                if a.text() == "Printer")
+    for name in ("Prusa MINI", "Bambu Lab A1 mini"):
+        print_tools.fill_printer_menu(window, menu)
+        next(a for a in menu.actions() if a.text() == name).trigger()
+        print_tools.fill_printer_menu(window, menu)
+        assert [a.text() for a in menu.actions() if a.isChecked()] == [name]
+        assert chosen_printer() == name and printer_bed() == [180, 180, 180]
+    from omacad.ui.printer_choice import PrinterChoice
+    field, said = PrinterChoice(printer_bed()), []
+    field.changed.connect(lambda: said.append(field.printer()))
+    field.cmb.setCurrentIndex(field.cmb.findText("Prusa MINI"))
+    field.cmb.activated.emit(field.cmb.currentIndex())
+    assert said == ["Prusa MINI"]
+
+
+@needs_gl
+def test_the_name_is_drawn_on_the_plate(window, monkeypatch):
+    from omacad.ui.viewport import build_plate_mixin
+    print_tools.set_printer(window, BED)
+    window.viewport.zoom_fit()
+    window.viewport.distance = 500.0
+    with_name = window.viewport.grabFramebuffer()
+    monkeypatch.setattr(build_plate_mixin, "label_triangles", lambda *_: np.zeros((0, 3, 2)))
+    assert window.viewport.grabFramebuffer() != with_name

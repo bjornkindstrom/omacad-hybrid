@@ -19,9 +19,15 @@ EPS = 1e-6
 Box = Sequence[float]        # (x0, y0, z0, x1, y1, z1)
 
 
-def printer_name(bed: Sequence[float]) -> Optional[str]:
-    """The first printer of this size; None for a size of one's own."""
-    return next((name for name, size in PRINTERS.items() if all(abs(a - b) < 1e-3 for a, b in zip(size, bed))), None)
+def printers_of(bed: Sequence[float], chosen: Optional[str] = None) -> List[str]:
+    """The chosen printer when it has this size, else all printers of this size; none for a size of one's own."""
+    names = [name for name, size in PRINTERS.items() if all(abs(a - b) < 1e-3 for a, b in zip(size, bed))]
+    return [chosen] if chosen in names else names
+
+
+def printer_label(bed: Sequence[float], chosen: Optional[str] = None) -> str:
+    """Whose plate this is, as written on it."""
+    return " / ".join(printers_of(bed, chosen)) or f"Own printer, {' × '.join(f'{v:g}' for v in bed)} mm"
 
 
 def size_of(box: Box) -> List[float]:

@@ -104,6 +104,10 @@ Kör aldrig tester på den riktiga skärmen (Björns regel, `~/.claude/CLAUDE.md
 
 # Dagbok (senaste först)
 
+## Skrivarens namn på byggplattan — 2026-12-30 (0.9.9.80.344, Björn)
+- `label_triangles` i `build_plate_mixin.py` ritar namnet i plattans främre vänstra hörn, som fyllda trianglar i samma genomgång som skuggningen. Versalerna är 3 % av plattans kortaste sida. Gäller även Game Insert, som ärver `render_build_plate`.
+- **Namnet sparas nu**: `print_check["printer"]` bredvid `bed`, för A1 mini och Prusa MINI är lika stora. Namnet gäller bara om måtten stämmer (`build_plate.printers_of`). Finns bara ett mått sparat står alla skrivare med det måttet på plattan.
+
 ## Game Insert: väntar medan man skriver — 2026-12-30 (0.9.9.80.343, Björn)
 - `InsertPlanner._soon`: 0,25 s efter siffror och val, men 1,5 s (`WRITING`) när fokus ligger i ett textfält som ändrats. Enter eller att lämna fältet ritar direkt. Gäller alla `QLineEdit` i fönstret, även nya, utan egen koppling. Texten sparas i planen för varje tecken; bara packning och ritning väntar.
 - Ångra räknar först in det som väntar.

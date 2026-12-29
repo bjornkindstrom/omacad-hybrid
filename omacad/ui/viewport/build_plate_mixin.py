@@ -1,10 +1,14 @@
 """View > Build Plate: the printer's plate under the model, and a mark on each body that does not fit the printer."""
 from __future__ import annotations
 
+from functools import lru_cache
+
+import manifold3d as m3d
 import numpy as np
 from OpenGL import GL
+from shapely.geometry.polygon import orient
 
-from omacad.model import build_plate
+from omacad.model import build_plate, text_layout
 from omacad.ui.settings import get_settings
 
 TOO_LARGE = (0.90, 0.22, 0.18)
@@ -15,6 +19,26 @@ BOX_EDGES = ((0, 1), (1, 3), (3, 2), (2, 0), (4, 5), (5, 7), (7, 6), (6, 4), (0,
 def printer_bed() -> list:
     """The printer's size (X, Y, Z), shared with Inspect > Print Check."""
     return list((get_settings().get("print_check") or {}).get("bed") or build_plate.BED)
+
+
+def chosen_printer():
+    """The name of the printer that was chosen; None when only a size is known."""
+    return (get_settings().get("print_check") or {}).get("printer")
+
+
+@lru_cache(maxsize=16)
+def label_triangles(text: str, width: float, depth: float) -> np.ndarray:
+    """The text as triangles (n, 3, 2), small in the front left corner of a plate with its middle at 0, 0."""
+    shape = text_layout.layout(text=text, height=10.0)
+    x0, y0, x1, _ = shape.bounds
+    scale = min(0.003 * min(width, depth), 0.9 * width / (x1 - x0))         # capitals are 3 % of the plate
+    found = []
+    for part in getattr(shape, "geoms", [shape]):
+        part = orient(part)
+        rings = [np.asarray(r.coords)[:-1, :2] for r in (part.exterior, *part.interiors)]
+        found.append(np.concatenate(rings)[m3d.triangulate(rings)])
+    corner = np.array([0.05 * width - width / 2, 0.03 * depth - depth / 2])
+    return (np.concatenate(found) - (x0, y0)) * scale + corner
 
 
 def box_segments(low, high) -> list:
@@ -82,6 +106,10 @@ class BuildPlateMixin:
         GL.glUniform4f(GL.glGetUniformLocation(self.prog_flat, "u_color"), *PLATE, 0.13)
         self.draw_buffer_arrays(GL.GL_TRIANGLES, GL.glGetAttribLocation(self.prog_flat, "in_pos"),
                                 np.array([a, b, c, a, c, d], dtype=np.float32).reshape(-1))
+        flat = label_triangles(build_plate.printer_label(bed, chosen_printer()), *bed[:2]).reshape(-1, 2)
+        GL.glUniform4f(GL.glGetUniformLocation(self.prog_flat, "u_color"), *PLATE, 0.95)
+        self.draw_buffer_arrays(GL.GL_TRIANGLES, GL.glGetAttribLocation(self.prog_flat, "in_pos"),
+                                np.column_stack([flat + (x, y), np.full(len(flat), z)]).astype(np.float32).reshape(-1))
         GL.glUseProgram(0)
         self.draw_thick_lines(mvp, [v for p, q in ((a, b), (b, c), (c, d), (d, a)) for v in (*p, *q)],
                               (*PLATE, 0.95), 2.0, halo=False)

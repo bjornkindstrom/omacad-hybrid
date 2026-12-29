@@ -1,4 +1,12 @@
-# Hybrid-experiment — 0.9.9.80.343
+# Hybrid-experiment — 0.9.9.80.344
+
+## 0.9.9.80.344 - 2026-12-30
+
+### Added
+- **The build plate says whose it is.** The printer's name is written small in the front left corner of the shaded plate, in the 3D view and in Game Insert. A size of your own shows its measurements.
+
+### Fixed
+- **Prusa MINI can be chosen.** It has the same size as the Bambu Lab A1 mini, so both were ticked in View > Printer and the settings went back to the A1 mini.
 
 ## 0.9.9.80.343 - 2026-12-30
 

@@ -2,18 +2,21 @@
 from PySide6.QtCore import Signal
 from PySide6.QtWidgets import QComboBox, QLineEdit, QVBoxLayout, QWidget
 
-from omacad.model.build_plate import PRINTERS
+from omacad.model.build_plate import PRINTERS, printers_of
 from omacad.ui.settings import get_settings
+from omacad.ui.viewport.build_plate_mixin import chosen_printer
 
 
-def store_bed(bed) -> None:
+def store_bed(bed, printer=None) -> None:
+    """The size, and which printer it is: several have the same size."""
     limits = dict(get_settings().get("print_check") or {})
-    if list(limits.get("bed") or ()) != [float(v) for v in bed]:
-        get_settings().set("print_check", {**limits, "bed": [float(v) for v in bed]})
+    new = {**limits, "bed": [float(v) for v in bed], "printer": printer}
+    if new != limits:
+        get_settings().set("print_check", new)
 
 
 class PrinterChoice(QWidget):
-    """Says `changed` when another size is chosen; nothing is saved here."""
+    """Says `changed` when another printer or size is chosen; nothing is saved here."""
     changed = Signal()
 
     def __init__(self, bed, parent=None):
@@ -38,10 +41,14 @@ class PrinterChoice(QWidget):
     def bed(self) -> list:
         return list(self._bed)
 
+    def printer(self):
+        """The name of the chosen printer; None for a size of one's own."""
+        return self._printer
+
     def set_bed(self, bed) -> None:
         self._bed = [float(v) for v in bed]
-        known = next((i for i in range(self.cmb.count()) if self.cmb.itemData(i) == self._bed), self.cmb.count() - 1)
-        self.cmb.setCurrentIndex(known)
+        self._printer = next(iter(printers_of(self._bed, chosen_printer())), None)
+        self.cmb.setCurrentIndex(self.cmb.findText(self._printer) if self._printer else self.cmb.count() - 1)
         self._show_size()
 
     def _show_size(self):
@@ -50,8 +57,9 @@ class PrinterChoice(QWidget):
 
     def _chosen(self, _index):
         size = self.cmb.currentData()
-        if size is not None and list(size) != self._bed:
-            self._bed = list(size)
+        name = self.cmb.currentText() if size is not None else None
+        if size is not None and name != self._printer:
+            self._bed, self._printer = list(size), name
             self.changed.emit()
         self._show_size()
 
@@ -59,6 +67,6 @@ class PrinterChoice(QWidget):
         from omacad.ui.print_tools import parse_size
         size = parse_size(self.txt.text())
         if size and size != self._bed:
-            self._bed = size
+            self._bed, self._printer = size, None
             self.changed.emit()
         self._show_size()                       # what cannot be read goes back to what it was

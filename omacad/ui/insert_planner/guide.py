@@ -1156,7 +1156,7 @@ class FinishPage(Page):
     def _printer_chosen(self):
         """The printer is the same everywhere in Omacad, so it is kept in the settings."""
         if not self.loading:
-            store_bed(self.printer.bed())
+            store_bed(self.printer.bed(), self.printer.printer())
             get_settings().set("split_to_printer", self.chk_split.isChecked())
             self.planner.use_printer()
             self.changed.emit()
