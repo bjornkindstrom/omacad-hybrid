@@ -149,16 +149,28 @@ class SketchToolsMixin:
         ids = set(self.selected_entities)
         handle = self._offset_handle_frame(sk, ids)   # #218: drag arrow in the view for the distance
 
+        from omacad.model.sketch_entities import SketchArc, SketchSpline
+        picked = [e for e in map(sk.get_entity, ids) if e is not None]
+        has_ctrl_spline = any(isinstance(e, SketchSpline) and e.control_points for e in picked)
+        has_arc = any(isinstance(e, SketchArc) and not e.is_construction for e in picked)
+        # one checkbox: with a control spline in the selection it is about the link, and corners stay rounded
+        chk_label = ("Länka kopians form till originalet" if has_ctrl_spline
+                     else "Keep fillets that don't fit" if has_arc else None)
+
+        def keep_fillets(checked):
+            return has_ctrl_spline or checked
+
         def preview(value):
             if handle is not None:
                 self.set_extrude_handle(handle[0], handle[1], value, show_value=True)
+            box = getattr(getattr(self, "value_prompt", None), "checkbox", None)
             segs = []
             if abs(value) > 1e-9:
                 from omacad.model.sketch import Sketch
                 tmp = Sketch.from_dict(sk.to_dict())
                 n0 = len(tmp.entities)
                 try:
-                    tmp.offset_entities(ids, value)
+                    tmp.offset_entities(ids, value, keep_fillets=keep_fillets(box is None or box.isChecked()))
                 except Exception:
                     tmp.entities = tmp.entities[:n0]
                 for ent in tmp.entities[n0:]:
@@ -167,10 +179,6 @@ class SketchToolsMixin:
             self.offset_preview = np.array(segs, dtype=np.float32) if segs else None
             self.update()
 
-        from omacad.model.sketch_entities import SketchSpline
-        has_ctrl_spline = any(isinstance(sk.get_entity(eid), SketchSpline) and sk.get_entity(eid).control_points
-                              for eid in ids if sk.get_entity(eid) is not None)
-        chk_label = "Länka kopians form till originalet" if has_ctrl_spline else None
         try:
             res = self.prompt_dimension_value("Offset", "Distance (negative = inward for a closed shape, positive = outward; for an open curve: positive = left of its direction):",
                                               5.0, lo=-5000.0, hi=5000.0, on_change=preview,
@@ -183,9 +191,9 @@ class SketchToolsMixin:
             self.update()
         if res is None or abs(res[0]) < 1e-9:
             return
-        link_copy = res[2] if len(res) > 2 else True
+        checked = res[2] if len(res) > 2 else True
         before = sk.to_dict()
-        new = sk.offset_entities(self.selected_entities, res[0], link_splines=link_copy)
+        new = sk.offset_entities(self.selected_entities, res[0], link_splines=checked, keep_fillets=keep_fillets(checked))
         if not new:
             self.status_message.emit("Offset: nothing could be offset by that distance (a shape can't shrink past its own size).")
             return

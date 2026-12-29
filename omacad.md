@@ -112,6 +112,12 @@ Kör aldrig tester på den riktiga skärmen (Björns regel, `~/.claude/CLAUDE.md
 - **Känt**: i en trång låda kan ett korthörn nudda den runda foten med 0,1 mm (fanns redan). Tokenhålen (0,5 mm spel runt om) är inte provutskrivna.
 - Test: `tests/test_game_insert_tokens.py`.
 
+## Skissens Offset inåt tappade rundningarna — 2026-12-29 (0.9.9.80.334, rapport 20261229-225453)
+- **Orsak**: en offset behåller bågens mittpunkt, så R5 med 5 mm inåt blir radie 0 och bågen togs bort. Geometriskt rätt, men inte det man vill ha.
+- **Lösning**: `_round_lost_fillets` i `sketch_offset.py` rundar hörnet med den ursprungliga radien, eller den största som lämnar halva linjen till nästa hörn. Gäller bara en båge som tangerar en linje på var sida. Bågar som har radie kvar är koncentriska som förut (R5 med 4 mm ger R1).
+- Kryssrutan *Keep fillets that don't fit* i Offset är på som standard; av ger exakt parallellkurva. I modellen är `keep_fillets` av som standard. Finns en kontrollpunktsspline i urvalet gäller rutan länken i stället, och rundningarna behålls alltid.
+- Test: `tests/test_sketch_offset.py`.
+
 ## Skjutlockslådan: kortstorlekar, plan botten för kort och lockets håll — 2026-12-29 (0.9.9.80.333, rapport 20261229-225037)
 - Bara skriptet `sliding_lid_box.py` och dess kopia i `~/.config/omacad/scripts/`; Game Insert har redan kortstorlekar men inget val av lockets håll.
 - **Fot eller fas för kort**: med foten bärs korten bara i kanterna på lutningen, 3,3 mm över golvet. Med 1 mm fas ligger de på golvet. Att välja kort byter därför till fas (`fit_card`); väljer man foten efteråt står den kvar och loggen säger hur högt korten ligger.

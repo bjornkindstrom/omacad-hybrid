@@ -70,6 +70,95 @@ def test_inward_offset_larger_than_the_radius_drops_the_arcs_and_stays_closed():
     assert shape_polygon(sk, [e.entity_id for e in new]).area == pytest.approx((40 - 7) * (24 - 7), rel=1e-6)
 
 
+def radii_of(entities):
+    return [e.get_circle_params()[1] for e in entities if e.entity_type == "arc"]
+
+
+@pytest.mark.parametrize("dist, radius", [(-4.0, 1.0), (-5.0, 5.0), (-8.0, 5.0)])
+def test_a_fillet_without_room_keeps_its_radius(dist, radius):
+    """Report 20261229-225453: a 100 x 150 rectangle with R5 corners, 5 mm inward, got sharp corners."""
+    d, sk = rounded_rect(5.0, 100.0, 150.0)
+    new = sk.offset_entities([e.entity_id for e in sk.entities], dist, keep_fillets=True)
+    assert radii_of(new) == [pytest.approx(radius, abs=1e-6)] * 4
+    assert len(new) == 8 and is_closed_chain(new)
+    want = (100 + 2 * dist) * (150 + 2 * dist) - (4 - math.pi) * radius ** 2
+    assert shape_polygon(sk, [e.entity_id for e in new]).area == pytest.approx(want, abs=0.02)
+
+
+def test_a_kept_fillet_shrinks_to_what_fits():
+    d, sk = rounded_rect(5.0, 40.0, 24.0)
+    new = sk.offset_entities([e.entity_id for e in sk.entities], -9.0, keep_fillets=True)     # 22 x 6 mm is left
+    assert radii_of(new) == [pytest.approx(3.0, abs=1e-6)] * 4
+    assert is_closed_chain(new) and [e.entity_type for e in new].count("line") == 2
+    assert shape_polygon(sk, [e.entity_id for e in new]).area == pytest.approx(16 * 6 + math.pi * 9, abs=0.02)
+
+
+def test_kept_fillets_in_an_l_shape_turn_the_right_way():
+    """Inward the five outer corners lose their radius, outward the inner one does."""
+    pts = [(0, 0), (60, 0), (60, 30), (30, 30), (30, 60), (0, 60)]
+    for dist, concentric in ((-4.0, 1), (4.0, 5)):
+        sk = Document().start_sketch("XY")
+        sk.add_loop(pts, closed=True)
+        for pt, la, lb, _a, _b in sk.find_corners():
+            sk.fillet_corner(la, lb, 3.0, pt)
+        new = sk.offset_entities([e.entity_id for e in sk.entities], dist, keep_fillets=True)
+        assert sorted(round(r, 6) for r in radii_of(new)) == [3.0] * (6 - concentric) + [7.0] * concentric
+        assert is_closed_chain(new)
+        poly = shape_polygon(sk, [e.entity_id for e in new])
+        w = 60 + 2 * dist
+        k = 1 - math.pi / 4
+        outer, inner = (3.0, 7.0) if dist < 0 else (7.0, 3.0)
+        assert poly.is_valid
+        assert poly.area == pytest.approx(w * w - 900 - 5 * k * outer ** 2 + k * inner ** 2, abs=0.05)
+
+
+def test_an_open_chain_keeps_its_fillet():
+    from omacad.model.sketch import SketchArc, SketchLine
+    sk = Document().start_sketch("XY")
+    sk.entities = [SketchLine("a", (0, 0), (10, 0)), SketchArc("b", (10, 0), (13.5355339, 1.4644661), (15, 5)),
+                   SketchLine("c", (15, 5), (15, 25))]
+    new = sk.offset_entities(["a", "b", "c"], 6.0, keep_fillets=True)
+    assert radii_of(new) == [pytest.approx(4.5, abs=1e-5)]     # half of the 9 mm line that is left
+    assert is_open_connected(new)
+
+
+@pytest.mark.parametrize("checked, arcs", [(True, 4), (False, 0)])
+def test_the_offset_box_asks_about_fillets_and_the_preview_follows(checked, arcs):
+    from PySide6.QtCore import QTimer
+    from PySide6.QtWidgets import QApplication
+    from omacad.ui.expr_spin import ExprDoubleSpinBox
+    from omacad.ui.viewport.viewport import Viewport3D
+
+    app = QApplication.instance() or QApplication([])
+    doc, sk = rounded_rect(5.0, 100.0, 150.0)
+    viewport = Viewport3D(doc)
+    viewport.selected_entities = {e.entity_id for e in sk.entities}
+    n0, sizes, errors = len(sk.entities), [], []
+
+    def answer():
+        dlg = viewport.value_prompt
+        try:
+            dlg.findChild(ExprDoubleSpinBox).setValue(-5.0)
+            assert dlg.checkbox.isChecked()
+            sizes.append(len(viewport.offset_preview))
+            dlg.checkbox.setChecked(checked)
+            sizes.append(len(viewport.offset_preview))
+        except Exception as e:
+            errors.append(e)
+        dlg.accept()
+
+    QTimer.singleShot(50, answer)
+    try:
+        viewport.offset_selected()
+        assert not errors, errors
+        assert (sizes[0] == sizes[1]) is checked      # sharp corners take fewer lines to draw
+        assert [e.entity_type for e in sk.entities[n0:]].count("arc") == arcs
+    finally:
+        viewport.close()
+        viewport.deleteLater()
+        app.processEvents()
+
+
 def test_open_chain_of_a_line_an_arc_and_a_line():
     d = Document()
     sk = d.start_sketch("XY")

@@ -509,6 +509,9 @@ class DimensionOverlayMixin:
             chk = QCheckBox(checkbox_text)
             chk.setChecked(bool(checkbox_checked))
             lay.addWidget(chk)
+            dlg.checkbox = chk
+            if on_change is not None:
+                chk.toggled.connect(lambda *_: on_change(spin.value()))
         if on_change is not None:
             spin.valueChanged.connect(lambda *_: on_change(spin.value()))
             QTimer.singleShot(0, lambda: on_change(spin.value()))   # show the first preview at once

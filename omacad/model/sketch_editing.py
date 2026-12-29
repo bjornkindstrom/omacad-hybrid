@@ -138,9 +138,10 @@ def _ring_pieces(ring, max_turn_deg: float = 20.0, length_ratio: float = 3.0):
 class SketchEditingMixin:
     """Entity editing and geometry construction methods inherited by :class:`Sketch`."""
 
-    def offset_entities(self, ids, distance: float, link_splines: bool = True) -> list:
+    def offset_entities(self, ids, distance: float, link_splines: bool = True, keep_fillets: bool = False) -> list:
         """Parallel copies of the given elements, `distance` mm away: outward for closed shapes and circles
-        (negative = inward), to the left of the drawing direction for open curves. Returns the new elements."""
+        (negative = inward), to the left of the drawing direction for open curves. `keep_fillets`: a fillet too small
+        for the distance keeps its radius instead of turning into a sharp corner. Returns the new elements."""
         from shapely.geometry import LineString, Polygon
         from shapely.ops import linemerge
         ids = set(ids)
@@ -181,7 +182,7 @@ class SketchEditingMixin:
         # lines and arcs: whole chains, radii follow along, joints are remade
         from omacad.model.sketch_offset import offset_entities_chains
         chain_in = [e for e in self.entities if e.entity_id in ids and not e.is_construction and isinstance(e, (SketchLine, SketchArc))]
-        pieces, _ = offset_entities_chains(chain_in, distance)
+        pieces, _ = offset_entities_chains(chain_in, distance, keep_fillets)
         for seg in pieces:
             if seg.kind == "line":
                 n = SketchLine(self._new_entity_id("line"), seg.p, seg.q)

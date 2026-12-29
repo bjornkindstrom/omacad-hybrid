@@ -9,6 +9,11 @@
 ### Fixed
 - **Game Insert: a tray designed by hand could be called too small for its contents**, because its height was rounded down by a hundredth of a mm. The view from above now also shows such a tray's real walls.
 
+## 0.9.9.80.334 - 2026-12-29
+
+### Fixed
+- **Sketch Offset keeps rounded corners.** A fillet whose radius is no larger than the inward distance (R5 moved 5 mm in) became a sharp corner. It now keeps its own radius, or the largest that fits. Fillets with room left follow as before. Untick *Keep fillets that don't fit* for the exact parallel curve with sharp corners.
+
 ## 0.9.9.80.333 - 2026-12-29
 
 ### Added

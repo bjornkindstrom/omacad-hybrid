@@ -458,9 +458,67 @@ def _angle(c: Pt, p: Pt) -> float:
     return math.atan2(p[1] - c[1], p[0] - c[0]) % TAU
 
 
-def offset_chain(chain: List[Seg], closed: bool, d_left: float) -> List[Seg]:
+def _tangent(a: Seg, b: Seg) -> bool:
+    """b goes on in the direction a ends in."""
+    ta, tb = a.tangent_at_end(), b.tangent_at_start()
+    return abs(ta[0] * tb[1] - ta[1] * tb[0]) < 1e-3 and ta[0] * tb[0] + ta[1] * tb[1] > 0
+
+
+def _round_lost_fillets(chain: List[Seg], closed: bool, kept) -> List[Seg]:
+    """Rounds the sharp corners left where a fillet between two lines had no room for its offset radius. They get the
+    fillet's own radius, or the largest that leaves half of each line for the corner at its other end.
+    `kept` = [(original element, offset element)]."""
+    at = {id(s): i for i, s in enumerate(chain)}
+    segs = [o for _, o in kept]
+    n = len(segs)
+    lengths = [math.hypot(o.q[0] - o.p[0], o.q[1] - o.p[1]) for o in segs]
+    corners = {}                              # index of the element before the corner -> the new arc
+    for i in range(n if closed else n - 1):
+        j = (i + 1) % n
+        s, s2 = kept[i][0], kept[j][0]
+        if s.kind != "line" or s2.kind != "line" or (at[id(s2)] - at[id(s)]) % len(chain) != 2:
+            continue
+        lost = chain[(at[id(s)] + 1) % len(chain)]
+        if lost.kind != "arc" or not (_tangent(s, lost) and _tangent(lost, s2)):
+            continue
+        u, v = segs[i].tangent_at_end(), segs[j].tangent_at_start()
+        turn = math.atan2(u[0] * v[1] - u[1] * v[0], u[0] * v[0] + u[1] * v[1])
+        tan_half = math.tan(abs(turn) / 2)
+        if not 1e-6 < tan_half < 1e6:
+            continue
+        cut = min(lost.r * tan_half, lengths[i] / 2, lengths[j] / 2)
+        r = cut / tan_half
+        if r <= EPS:
+            continue
+        corner, side = segs[i].q, 1.0 if turn > 0 else -1.0
+        a = (corner[0] - u[0] * cut, corner[1] - u[1] * cut)
+        b = (corner[0] + v[0] * cut, corner[1] + v[1] * cut)
+        c = (a[0] - side * u[1] * r, a[1] + side * u[0] * r)
+        corners[i] = (a, Seg.arc(c, r, _angle(c, a), _angle(c, b), turn > 0, lost.src), b)
+    out = []
+    for i, o in enumerate(segs):
+        before, after = corners.get((i - 1) % n), corners.get(i)
+        if before or after:
+            p, q = before[2] if before else o.p, after[0] if after else o.q
+            if not _close(p, q, EPS):         # two corners can use up the whole line between them
+                out.append(Seg.line(p, q, o.src))
+        else:
+            out.append(o)
+        if after:
+            out.append(after[1])
+    return out
+
+
+def offset_chain(chain: List[Seg], closed: bool, d_left: float, keep_fillets: bool = False) -> List[Seg]:
     """Offset a chain `d_left` to the left of its travel direction. Joints are re-made: tangent joints stay tangent,
-    others are cut or extended to where the offset curves meet. Elements that collapse disappear."""
+    others are cut or extended to where the offset curves meet. Elements that collapse disappear, but with
+    `keep_fillets` a corner whose fillet collapses is still rounded."""
+    kept = _offset_kept(chain, closed, d_left)
+    return _round_lost_fillets(chain, closed, kept) if keep_fillets and kept else [o for _, o in kept]
+
+
+def _offset_kept(chain: List[Seg], closed: bool, d_left: float) -> List[Tuple[Seg, Seg]]:
+    """The elements that survive the offset: [(original, offset)]."""
     shifted = []
     for s in chain:
         o = _shift(s, d_left)
@@ -479,8 +537,8 @@ def offset_chain(chain: List[Seg], closed: bool, d_left: float) -> List[Seg]:
                 continue
             s2, o2 = shifted[(i + 1) % n]
             joined = _close(s.q, s2.p, 1e-3)
-            ta, tb = s.tangent_at_end(), s2.tangent_at_start()
-            if joined and abs(ta[0] * tb[1] - ta[1] * tb[0]) < 1e-3 and ta[0] * tb[0] + ta[1] * tb[1] > 0:
+            ta = s.tangent_at_end()
+            if joined and _tangent(s, s2):
                 ends.append(o.q)               # a tangent joint (a filleted corner) stays tangent
                 continue
             if joined:
@@ -504,12 +562,12 @@ def offset_chain(chain: List[Seg], closed: bool, d_left: float) -> List[Seg]:
                     continue
                 keep.append(((s, o), n_seg))
         if len(keep) == len(shifted):
-            return [k[1] for k in keep]
+            break
         shifted = [k[0] for k in keep]
-    return [k[1] for k in keep]
+    return [(k[0][0], k[1]) for k in keep]
 
 
-def offset_entities_chains(entities, distance: float):
+def offset_entities_chains(entities, distance: float, keep_fillets: bool = False):
     """Offsets lines and arcs as chains. Returns (new segments, entities that were handled)."""
     segs = []
     for ent in entities:
@@ -522,5 +580,5 @@ def offset_entities_chains(entities, distance: float):
             d_left = -distance if signed_area(chain) > 0 else distance     # positive = outward for a closed shape
         else:
             d_left = distance                                               # positive = left of the travel direction
-        out += offset_chain(chain, closed, d_left)
+        out += offset_chain(chain, closed, d_left, keep_fillets)
     return out, [s.src for s in segs]
