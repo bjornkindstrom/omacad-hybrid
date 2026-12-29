@@ -28,7 +28,7 @@ def token_pile(shape: tokens.Form, w: float, d: float, t: float, count: int) -> 
 
 def contents(plan, placed) -> list:
     """[(solid, colour, place index)]: cards and heaps as blocks lying in their wells, tokens as piles of their own shape,
-    figures as meeples."""
+    figures as meeples in the players' colours."""
     out = []
     for a in placed:
         if a.tray["spacer"]:
@@ -53,6 +53,7 @@ def contents(plan, placed) -> list:
                 color = (0.86, 0.55, 0.45)
                 rooms = [(well.x, well.y, well.x + well.width, well.y + well.depth)]
             for x0, y0, x1, y1 in rooms:
+                blocks = None
                 if kind == "stack":                         # the last pile has what is left
                     cell = a.tray["cells"][well.cell]
                     many = min(left[well.cell], round(size[2] / cell["t"]))
@@ -61,15 +62,14 @@ def contents(plan, placed) -> list:
                     left[well.cell] -= many
                     block = token_pile(tokens.form_of(cell), round(size[0], 3), round(size[1], 3), cell["t"], many)
                 elif kind == "pieces":
-                    block = meeples.solid(cell, *meeples.room(plan, a.tray, well, h))
-                    if block.is_empty():
-                        continue
+                    blocks = meeples.solids(plan, a.tray, cell, meeples.room(plan, a.tray, well, h), a.place["copy"])
                 else:
                     block = m3d.Manifold.cube(list(size)).translate([-size[0] / 2, -size[1] / 2, 0])
-                block = block.translate([(x0 + x1) / 2, (y0 + y1) / 2, P.base(plan, a.tray) + P.lift(plan, a.tray, h, well) + 0.02])
-                if a.place["turned"]:           # turned about the tray's corner, not the block's own
-                    block = block.rotate([0, 0, 90]).translate([d, 0, 0])
-                out.append((block.translate([a.x0, a.y0, a.z]), color, a.index))
+                for block, color in blocks if blocks is not None else [(block, color)]:
+                    block = block.translate([(x0 + x1) / 2, (y0 + y1) / 2, P.base(plan, a.tray) + P.lift(plan, a.tray, h, well) + 0.02])
+                    if a.place["turned"]:       # turned about the tray's corner, not the block's own
+                        block = block.rotate([0, 0, 90]).translate([d, 0, 0])
+                    out.append((block.translate([a.x0, a.y0, a.z]), color, a.index))
     return out
 
 

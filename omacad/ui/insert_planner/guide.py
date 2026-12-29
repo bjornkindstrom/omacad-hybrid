@@ -3,7 +3,7 @@ import hashlib
 import threading
 
 from PySide6.QtCore import QEvent, QSize, Qt, Signal
-from PySide6.QtGui import QPixmap
+from PySide6.QtGui import QColor, QIcon, QPixmap
 from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QComboBox, QFileDialog, QFormLayout, QGridLayout, QHBoxLayout, QLabel, QLineEdit,
                                QListWidget, QListWidgetItem, QPushButton, QSpinBox, QStackedWidget, QToolButton, QVBoxLayout, QWidget)
 
@@ -28,6 +28,7 @@ TOOLS = [
     ("book", "A book", "Press lightly on a pile of sleeved cards while you measure it.", "Your hand works too."),
 ]
 PICTURES_DIR = DATA_DIR / "game_insert_pictures"
+MOST_COLORS = 8             # players whose colour can be chosen; more than that get the next ones
 UNITS = {"dl": 1.0, "ml": 100.0, "litres": 0.1}
 
 
@@ -531,9 +532,36 @@ class PlayersPage(Page):
         self.chk_none.setToolTip("Everything is shared: no trays for each player")
         self.chk_none.toggled.connect(lambda _on: self._store())
         form.addRow(self.chk_none)
+        self.lay.addWidget(text_label("Colours of their pieces. If another player has the one you choose, the two swap:"))
+        grid = QGridLayout()
+        self.lay.addLayout(grid)
+        self.colors = []
+        for i in range(MOST_COLORS):
+            label, w = QLabel(f"Player {i + 1}:"), QComboBox()
+            w.setAccessibleName(f"Colour of player {i + 1}")
+            for name, rgb in P.PLAYER_COLORS.items():
+                pix = QPixmap(16, 16)
+                pix.fill(QColor.fromRgbF(*rgb))
+                w.addItem(QIcon(pix), name)
+            w.activated.connect(lambda _i, n=i: self._color_chosen(n))
+            grid.addWidget(label, i // 2, i % 2 * 2)
+            grid.addWidget(w, i // 2, i % 2 * 2 + 1)
+            grid.setColumnStretch(i % 2 * 2 + 1, 1)
+            self.colors.append((label, w))
+
+    def _color_chosen(self, player):
+        P.set_player_color(self.plan, player, self.colors[player][1].currentText())
+        self._show_colors()
+        self._store()
+
+    def _show_colors(self):
+        for i, (name, (label, w)) in enumerate(zip(P.player_colors(self.plan), self.colors)):
+            w.setCurrentText(name)
+            for part in (label, w):
+                part.setVisible(i < self.plan["players"])
 
     def values(self):
-        return {"players": self.plan["players"]}
+        return {"players": self.plan["players"], "colors": P.players_rgb(self.plan)}
 
     def store(self):
         self.plan["players"] = self.spn_players.value()
@@ -542,11 +570,13 @@ class PlayersPage(Page):
             rescue.shared(self.plan)
         self.plan["own"] = own
         self.spn_players.setEnabled(own)
+        self._show_colors()
 
     def fill(self):
         self.spn_players.setValue(self.plan["players"])
         self.chk_none.setChecked(not self.plan.get("own", True))
         self.spn_players.setEnabled(self.plan.get("own", True))
+        self._show_colors()
 
     def is_empty(self):
         return not self.plan.get("own", True)
@@ -716,7 +746,7 @@ class ContentsPage(Page):
             return {}
         cell = self.entry[1]
         out = {k: v for k, v in cell.items() if isinstance(v, (int, float))}
-        out.update({f"heap{i}": v for i, v in enumerate(cell.get("heap", ()))})
+        out.update({f"heap{i}": v for i, v in enumerate(cell.get("heap", ()))}, colors=P.players_rgb(self.plan))
         return out
 
     def add(self, kind):

@@ -197,7 +197,7 @@ def _key(plan, tray) -> str:
     cells = [{k: v for k, v in c.items() if k not in words} for c in tray["cells"]]
     if P.marked(plan, tray):                                    # the floor is thicker, whatever they say
         cells[0]["mark"] = "x"
-    rest = {k: v for k, v in plan.items() if k not in ("trays", "places", "marks", "boards")}
+    rest = {k: v for k, v in plan.items() if k not in ("trays", "places", "marks", "boards", "player_colors")}
     bags = [t for t in plan["trays"] if t.get("bag")]           # they take height
     return json.dumps(({**rest, "marks": False, "trays": bags}, {**{k: v for k, v in tray.items() if k not in ("name", "color", "label")}, "cells": cells}))
 

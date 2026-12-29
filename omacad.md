@@ -104,6 +104,12 @@ Kör aldrig tester på den riktiga skärmen (Björns regel, `~/.claude/CLAUDE.md
 
 # Dagbok (senaste först)
 
+## Game Insert: spelarnas färger — 2026-12-30 (0.9.9.80.341, Björn)
+- `P.PLAYER_COLORS` i ordning: röd, blå, grön, gul, svart, vit, lila, orange, sedan fyra att byta till. Någon statistik fanns inte på nätet; ordningen följer BGG-trådar (de fyra första i nästan alla spel, resten vid fler spelare).
+- `plan["player_colors"]` är alla namn i spelarnas ordning och saknas tills något ändrats. En upptagen färg byter plats (`set_player_color`), så två spelare får aldrig samma.
+- `meeples.colors`: i en låda per spelare får pjäserna spelarens färg, i en gemensam delas de lika på spelarna. Bara bilden; lådornas plast har kvar sin färg.
+- **Känt, inte rättat**: `design._Sizes.poured` räknar pjäsernas fack på volym (`heap_volume`, 1,4 gånger) och bara att EN pjäs ryms. Hela pjäser går inte alltid i: 3 st 15 × 15 × 30 får 28 × 60 × 18 mm. I 30 av 60 provade fall ritar `meeples.lay` färre än antalet, och då kan en spelares färg saknas i bilden.
+
 ## Game Insert: pjäser ser ut som meeples — 2026-12-29 (0.9.9.80.340, Björn)
 - `model/game_insert/meeples.py`: konturen (1 × 1) sträcks till bredd × höjd och får djupet som tjocklek. Bara bilder; lådornas mått räknas som förut i `plan`/`design`. `lay` lägger pjäserna i facket, helst liggande, annars åt det håll där flest får plats. En stor hög ryms inte alltid i raka rader, och då ritas färre (27 av 40 i testet). Ritytan använder `flat=True` och kan visa färre, för en stående meeple är bara en rektangel uppifrån.
 - Allt av slaget `pieces` ritas så, även tärningar och broar.

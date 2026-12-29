@@ -75,10 +75,20 @@ def _one(size, axes) -> m3d.Manifold:
     return m3d.CrossSection([outline()]).scale([w, h]).extrude(d).translate([0, 0, -d / 2]).transform(turn)
 
 
-def solid(cell, wide: float, deep: float, high: float) -> m3d.Manifold:
-    """The pieces in a room of this size, around its middle and from z = 0. Empty when not even one fits."""
-    size = tuple(map(float, sizes(cell)))
-    return m3d.Manifold.compose([_one(size, p.axes).translate([p.x, p.y, p.z]) for p in lay(cell, wide, deep, high)])
+def colors(plan, tray, many: int, copy_no: int = 0) -> List[Tuple[float, float, float]]:
+    """One for each of `many` pieces: the player's own in a tray of their own, else they are shared out among the players."""
+    rgb = P.players_rgb(plan)
+    if tray["per_player"]:
+        return [rgb[copy_no % len(rgb)]] * many
+    return [rgb[i * len(rgb) // many if many >= len(rgb) else i] for i in range(many)]
+
+
+def solids(plan, tray, cell, room, copy_no: int = 0) -> List[Tuple[m3d.Manifold, tuple]]:
+    """[(pieces of one colour, the colour)] in a room of this size, around its middle and from z = 0."""
+    size, lying, out = tuple(map(float, sizes(cell))), lay(cell, *room), {}
+    for piece, color in zip(lying, colors(plan, tray, len(lying), copy_no)):
+        out.setdefault(color, []).append(_one(size, piece.axes).translate([piece.x, piece.y, piece.z]))
+    return [(m3d.Manifold.compose(some), color) for color, some in out.items()]
 
 
 def seen_from_above(cell, piece: Lying) -> List[Tuple[float, float]]:

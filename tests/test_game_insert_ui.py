@@ -447,3 +447,23 @@ def test_the_bottom_is_chosen(planner):
     f.cmb_lids.setCurrentIndex(1)                                   # pressed on: such trays have a small foot of their own
     f.cmb_lids.activated.emit(1)
     assert not f.cmb_bottom.isEnabled() and not f.spn_chamfer.isEnabled()
+
+
+def test_the_players_choose_their_colours(planner):
+    page = page_of(planner, guide.PlayersPage)
+    page.spn_players.setValue(8)
+    assert [w.currentText() for _l, w in page.colors][:5] == ["Red", "Blue", "Green", "Yellow", "Black"]
+    assert not any(w.isHidden() for _l, w in page.colors)
+    page.spn_players.setValue(4)
+    assert [w.isHidden() for _l, w in page.colors] == [False] * 4 + [True] * 4
+    box = page.colors[0][1]
+    box.setCurrentText("Yellow")
+    box.activated.emit(box.currentIndex())
+    assert [w.currentText() for _l, w in page.colors][:4] == ["Yellow", "Blue", "Green", "Red"]
+    assert page.picture.values["colors"][0] == P.PLAYER_COLORS["Yellow"]
+    kept = json.loads(json.dumps(planner.plan))
+    planner.replace_plan(kept)
+    assert [w.currentText() for _l, w in page.colors][:4] == ["Yellow", "Blue", "Green", "Red"]
+    for n in (1, 8, 12):
+        page.spn_players.setValue(n)
+        assert not page.picture.grab().isNull()

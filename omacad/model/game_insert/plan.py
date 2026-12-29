@@ -49,6 +49,10 @@ CARD_SIZES = {
 KINDS = {"cards": "Cards", "stack": "Tokens in piles", "loose": "Loose heap", "pieces": "Figures / odd pieces"}
 COLORS = [(0.36, 0.62, 0.87), (0.93, 0.60, 0.29), (0.45, 0.74, 0.48), (0.84, 0.44, 0.48), (0.63, 0.53, 0.82),
           (0.88, 0.78, 0.38), (0.40, 0.75, 0.75), (0.82, 0.56, 0.74)]
+# The players' pieces: the four that most games have, the four that come next with more players, and others to choose
+PLAYER_COLORS = {"Red": (0.82, 0.22, 0.20), "Blue": (0.18, 0.42, 0.80), "Green": (0.22, 0.60, 0.30), "Yellow": (0.95, 0.80, 0.22),
+                 "Black": (0.20, 0.20, 0.22), "White": (0.95, 0.95, 0.93), "Purple": (0.52, 0.30, 0.70), "Orange": (0.94, 0.52, 0.16),
+                 "Grey": (0.56, 0.57, 0.60), "Brown": (0.50, 0.33, 0.20), "Pink": (0.94, 0.55, 0.72), "Turquoise": (0.20, 0.70, 0.70)}
 
 _DEFAULTS = {
     "cards": dict(name="Cards", count=50, w=63.0, h=88.0, sleeve="Standard", pile50=0.0, piles=0, standing=False),
@@ -427,6 +431,26 @@ class Placed:
 
     def overlaps(self, o: "Placed", by: float = 0.05) -> bool:
         return self.x0 < o.x1 - by and o.x0 < self.x1 - by and self.y0 < o.y1 - by and o.y0 < self.y1 - by
+
+
+def player_colors(plan) -> List[str]:
+    """Names of all colours, in the order of the players: first what is chosen in plan["player_colors"], then the usual ones."""
+    chosen = [c for c in plan.get("player_colors") or () if c in PLAYER_COLORS]
+    return list(dict.fromkeys([*chosen, *PLAYER_COLORS]))
+
+
+def set_player_color(plan, player: int, color: str):
+    """The player who had this colour gets the other one instead."""
+    names = player_colors(plan)
+    other = names.index(color)
+    names[player], names[other] = names[other], names[player]
+    plan["player_colors"] = names
+
+
+def players_rgb(plan) -> List[Tuple[float, float, float]]:
+    """One colour for each player in the game."""
+    names = player_colors(plan)
+    return [PLAYER_COLORS[names[i % len(names)]] for i in range(max(1, int(plan["players"])))]
 
 
 def copies(plan, tray) -> int:

@@ -1,4 +1,9 @@
-# Hybrid-experiment — 0.9.9.80.340
+# Hybrid-experiment — 0.9.9.80.341
+
+## 0.9.9.80.341 - 2026-12-30
+
+### Added
+- **Game Insert: the players' colours.** Pieces are drawn in one colour for each player: red, blue, green, yellow, then black, white, purple and orange. On The players the colour of each of up to eight players can be changed, also to grey, brown, pink or turquoise.
 
 ## 0.9.9.80.340 - 2026-12-29
 

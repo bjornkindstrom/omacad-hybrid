@@ -6,6 +6,7 @@ from PySide6.QtGui import QColor, QFont, QPainter, QPainterPath, QPen, QPolygonF
 from PySide6.QtWidgets import QWidget
 
 from omacad.model.game_insert import meeples
+from omacad.model.game_insert import plan as P
 from omacad.ui import theme
 from omacad.ui.insert_planner import token_pictures
 
@@ -57,6 +58,11 @@ class Pen:
                 side = shade(color, 0.66 + 0.4 * max(0.0, up) / math.hypot(right, up))
                 self.poly([q(a, y), q(b, y), q(b, y + d), q(a, y + d)], side, side)
         self.poly([q(a, y + d) for a in ring], color)
+
+    def players(self) -> list:
+        """One colour for each player."""
+        rgb = self.values.get("colors") or list(P.PLAYER_COLORS.values())[:int(self.values.get("players") or 4)]
+        return [QColor.fromRgbF(*c) for c in rgb]
 
     def open_box(self, w, d, h, color, **at):
         """The bottom half of a box: far walls and floor whole, near walls see-through."""
@@ -180,13 +186,16 @@ def draw_board_piles(d: Pen):
 
 
 def draw_players(d: Pen):
-    n = int(d.values.get("players") or 4)
-    for i, c in enumerate((d.red, d.blue, d.green, QColor(228, 196, 92), QColor(160, 130, 205), d.wood)[:max(1, min(6, n))]):
-        at = dict(at=(78 + (i % 3) * 118, 34 + (i // 3) * 92))
+    colors = d.players()
+    n = len(colors)
+    across = 3 if n <= 6 else 4
+    k = 1.0 if n <= 6 else 0.78 if n <= 8 else 0.62
+    for i, c in enumerate(colors):
+        at = dict(at=((78 if n <= 6 else 58) + (i % across) * (118 if n <= 6 else 91), 34 + (i // across) * (92 if n <= 8 else 64)), k=k)
         d.open_box(74, 48, 16, c, **at)
         d.block(5, 6, 0, 34, 36, 9, d.card, **at)
-        for k in (0, 1):
-            d.meeple(44 + k * 12, 14 + k * 16, 0, 16, 7, 20, c, **at)
+        for j in (0, 1):
+            d.meeple(44 + j * 12, 14 + j * 16, 0, 16, 7, 20, c, **at)
         d.near_walls(74, 48, 16, c, **at)
 
 
@@ -251,8 +260,11 @@ def draw_pieces(d: Pen):
     w, h, l = w * k, h * k, l * k
     at = dict(at=(212 - (w - h) * 0.43, 178 - (w + h) * 0.42))
     q = lambda *a: d.iso(*a, **at)
-    d.meeple(-w * 0.95, -h * 0.1, 0, w, h, l, d.blue, **at)
-    d.meeple(0, 0, 0, w, h, l, d.red, **at)
+    colors = d.players()
+    d.meeple(-w * 0.95, -h * 0.1, 0, w, h, l, colors[1 % len(colors)], **at)
+    d.meeple(0, 0, 0, w, h, l, colors[0], **at)
+    for i, c in enumerate(colors if len(colors) > 1 else ()):       # one small one for each player
+        d.meeple(0, 0, 0, 11, 5, 14, c, at=(372 - (len(colors) - i) * min(18, 148 / len(colors)), 24))
     d.size(q(0, h + 8, 0), q(w, h + 8, 0), "w", "Width", (-30, 12))
     d.size(q(w + 8, h, 0), q(w + 8, 0, 0), "h", "Depth", (36, 10))
     d.size(q(w, 0, 0) + QPointF(18, -4), q(w, 0, l) + QPointF(18, -4), "l", "Height", (46, 0))
