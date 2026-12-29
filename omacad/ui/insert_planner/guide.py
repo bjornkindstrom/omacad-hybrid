@@ -12,6 +12,7 @@ from omacad.model.game_insert import boards, lookup, rescue, tokens
 from omacad.model.game_insert import plan as P
 from omacad.ui import theme
 from omacad.ui.expr_spin import ExprDoubleSpinBox
+from omacad.ui.insert_planner.mark_fields import MarkFields
 from omacad.ui.insert_planner import token_pictures
 from omacad.ui.insert_planner.pictures import Picture
 from omacad.ui.printer_choice import PrinterChoice, store_bed
@@ -591,6 +592,8 @@ class ContentsPage(Page):
         self.lay.addWidget(self.forms)
         form = QFormLayout()
         self.cmb_tray = QComboBox()
+        self.cmb_tray.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)     # with many names in it
+        self.cmb_tray.setMinimumContentsLength(18)
         self.cmb_tray.setToolTip("Put it in a tray of its own, or beside something else in the same tray")
         self.cmb_tray.activated.connect(lambda _i: self.move_to_tray())
         form.addRow("Lies in:", self.cmb_tray)
@@ -607,9 +610,14 @@ class ContentsPage(Page):
         row.addStretch(1)
         self.lay.addLayout(row)
         self.chk_marks = QCheckBox("Names in the bottom of all compartments")
-        self.chk_marks.setToolTip("Sunk into the floor, so that the contents still lie flat. Other words for one compartment: Design the trays")
+        self.chk_marks.setToolTip("Sunk into the floor, so that the contents still lie flat. For other words, use the fields below")
         self.chk_marks.toggled.connect(self._marks_chosen)
         self.lay.addWidget(self.chk_marks)
+        self.marks = MarkFields()
+        self.marks.edited.connect(self._mark_typed)
+        self.lbl_marks = QLabel("Text in the bottom of this one:")
+        self.lay.addWidget(self.lbl_marks)
+        self.lay.addWidget(self.marks)
         self.lbl_skip = text_label("None of these in the game? Then skip this step.")
         self.lay.insertWidget(self.lay.indexOf(self.lst), self.lbl_skip)
         self.entry = None               # (tray, cell) being shown
@@ -617,6 +625,18 @@ class ContentsPage(Page):
     # ---- the list ---------------------------------------------------------------------------------------------------
     def entries(self) -> list:
         return [(t, c) for t in self.plan["trays"] for c in t["cells"] if c["kind"] in self.kinds]
+
+    def _mark_typed(self):
+        if self.entry:
+            self.marks.store(self.entry[1])
+            self.planner.chk_filled.setChecked(False)       # they lie under the contents
+            self.changed.emit()
+
+    def show_marks(self):
+        """A field for each pile there is now."""
+        if self.entry:
+            tray, cell = self.entry
+            self.marks.show_cell(self.plan, tray, next(i for i, c in enumerate(tray["cells"]) if c is cell))
 
     def _marks_chosen(self, on):
         if self.loading:
@@ -659,6 +679,8 @@ class ContentsPage(Page):
         self.entry = found[row] if 0 <= row < len(found) else None
         for w in (self.forms, self.cmb_tray, self.chk_each, self.chk_lid, self.btn_remove):
             w.setEnabled(self.entry is not None)
+        for w in (self.marks, self.lbl_marks):
+            w.setVisible(self.entry is not None)
         self.chk_each.setVisible(self.plan.get("own", True))
         self.lbl_skip.setVisible(not found)
         if self.entry is None:
@@ -668,6 +690,7 @@ class ContentsPage(Page):
         self.forms.setCurrentIndex(self.kinds.index(cell["kind"]))
         fields = self.fields[cell["kind"]]
         fields["name"].setText(cell["name"])
+        self.show_marks()
         getattr(self, f"fill_{cell['kind']}")(cell, fields)
         self.chk_each.setChecked(tray["per_player"])
         self.chk_lid.setChecked(tray["lid"])

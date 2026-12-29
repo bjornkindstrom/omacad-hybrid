@@ -188,3 +188,100 @@ def test_a_draft_from_before_keeps_its_trays(tmp_path):
     assert w.plan["tokens"] == "own" and sum(bool(t["cells"]) for t in w.plan["trays"]) == 2
     w.timer.stop()
     w.deleteLater()
+
+
+KINDS = {"round": [("round", 20 + 3 * i, 12 + 4 * i) for i in range(6)],
+         "mixed": [("round", 25, 30), ("round", 20, 30), ("hex", 35, 12), ("square", 18, 24), ("square", 18, 24), ("round", 50, 4), ("hex", 22, 20)],
+         "many": [(("round", "square", "hex")[i % 3], 16 + (i * 5) % 17, 8 + (i * 7) % 20) for i in range(12)]}
+
+
+def in_two_rows(plan, tray):
+    """The smallest tray with plain rows, as they were made before."""
+    from omacad.model.game_insert import nest
+    cells = sorted(tray["cells"], key=lambda c: -max(P.content_size(c)[:2]))
+    return min(nest.cost_of(*size) for size, _, _ in tokens._in_rows(plan, tray, tokens._splits(cells)))
+
+
+@pytest.mark.parametrize("name, longest", (("round", 170), ("mixed", 180), ("many", 215)))
+def test_many_kinds_lie_back_to_back(name, longest):
+    from omacad.model.game_insert import nest
+    plan = plan_with(*(pile(shape, w, n) for shape, w, n in KINDS[name]))
+    tokens.gather(plan)
+    a = next(a for a in arranged(plan) if a.tray["cells"])
+    w, d, h = (a.place[k] for k in "wdh")
+    assert max(w, d) <= longest and len(a.tray["cells"]) == len(KINDS[name])
+    wells = P.wells(plan, a.tray, w, d, h)
+    assert all(None not in design.reach(plan, a.tray, well, w, d) for well in wells)      # each from the front, the back or an end
+    size = design.start_size(plan, a.tray)
+    assert nest.cost_of(*size) <= in_two_rows(plan, a.tray) + 1
+    lying = [(x0, y0, x1, y1) for well in wells for x0, y0, x1, y1 in P.pile_places(plan, well)]
+    assert all(p[2] <= q[0] + 1e-6 or q[2] <= p[0] + 1e-6 or p[3] <= q[1] + 1e-6 or q[3] <= p[1] + 1e-6
+               for i, p in enumerate(lying) for q in lying[i + 1:])
+    assert all(len(p.solid.decompose()) == 1 for p in solids.build(plan))
+
+
+def test_a_large_kind_shares_its_depth_with_small_ones():
+    plan = plan_with(pile("square", 60, 4), pile("square", 26, 4), pile("square", 32, 4), pile("square", 60, 4, t=2.1))
+    tokens.gather(plan)
+    tokens.lay_out(plan)
+    tray = plan["trays"][0]
+    small = {c["id"] for c in tray["cells"] if c["w"] < 60}
+    pairs = [{q.get("cell") for q in p["parts"]} for p in tray["layout"]["parts"] if p.get("dir") == "y"]
+    assert small in pairs                                       # 26 behind 32 beside the 60 ones
+    assert design.start_size(plan, tray)[1] < 70
+
+
+def test_exact_sizes_are_those_that_were_searched_for():
+    plan = plan_with(*mixed())
+    tokens.gather(plan)
+    tokens.lay_out(plan)
+    tray = {**plan["trays"][0]}
+    piles = {**tray, "cells": [c for c in tray["cells"] if c["kind"] == "stack"]}
+    fast, slow = design._Sizes(plan, piles, 27.0), design._Sizes(plan, piles, 27.0)
+    slow.steps = lambda node, axis: None
+    root = design.tree(piles)
+    for axis in "xy":
+        for across in (45.0, 60.0, 75.0, 110.0, 160.0):
+            a, b = fast.need(root, axis, across), slow.need(root, axis, across)
+            assert (a is None) == (b is None) and (a is None or a == pytest.approx(b, abs=0.05))
+
+
+def test_words_do_not_move_the_compartments():
+    plan = plan_with(*mixed())
+    tokens.gather(plan)
+    tokens.lay_out(plan)
+    tray, before = plan["trays"][0], tokens._arranged.cache_info().misses
+    tray["cells"][1]["marks"] = ["A"]
+    tokens.lay_out(plan)
+    first = copy.deepcopy(tray["layout"])
+    tray["cells"][1]["marks"], tray["cells"][0]["name"] = ["Something else"], "Other"
+    tokens.lay_out(plan)
+    assert tray["layout"] == first and tokens._arranged.cache_info().misses <= before + 1
+
+
+def test_a_text_for_each_pile_is_typed_on_the_page(planner):
+    page = planner.page
+    page.add("stack")
+    page.fields["stack"]["piles"].setValue(3)
+    planner.refresh()
+    assert [w.isHidden() for w in page.marks.each] == [False] * 3
+    page.marks.each[1].setText("5 gold")
+    page.marks.each[1].textEdited.emit("5 gold")
+    planner.refresh()
+    cell = page.entry[1]
+    assert cell["marks"] == ["", "5 gold"] and not planner.chk_filled.isChecked()
+    assert page.marks.each[1].text() == "5 gold" and page.marks.each[0].text() == ""
+    planner.go(planner.pages.index(planner.designer))
+    planner.board.select(page.entry[0]["id"], design.key_of(page.entry[0], 0))
+    planner.designer.load()
+    assert [w.text() for w in planner.designer.marks.each] == ["", "5 gold", ""]
+    planner.designer.marks.all.setText("Gold")
+    planner.designer.marks.all.textEdited.emit("Gold")
+    planner.refresh()
+    assert cell["mark"] == "Gold" and cell["marks"] == ["", "5 gold"]
+    assert not planner.board.grab().isNull()
+    page.fields["stack"]["piles"].setValue(1)
+    page.store()
+    planner.go(planner.pages.index(page))
+    planner.refresh()
+    assert all(w.isHidden() for w in page.marks.each) and cell["marks"] == ["", "5 gold"]      # there again with more piles

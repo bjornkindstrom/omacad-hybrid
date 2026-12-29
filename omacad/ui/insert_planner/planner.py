@@ -360,6 +360,8 @@ class InsertPlanner(QDialog):
         self._name_next()
         if isinstance(self.page, guide.BoardsPage):
             self.page._summary()                            # which ones lie beside the trays
+        if isinstance(self.page, guide.ContentsPage):
+            self.page.show_marks()
         self.board.show_plan(self.plan)
         if self.page is self.designer:
             place = self.map.place()

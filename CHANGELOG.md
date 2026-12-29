@@ -1,4 +1,16 @@
-# Hybrid-experiment — 0.9.9.80.338
+# Hybrid-experiment — 0.9.9.80.339
+
+## 0.9.9.80.339 - 2026-12-29
+
+### Added
+- **Game Insert: a text of its own under every pile.** Both where the contents are measured and in Design the trays there is a field for each pile, numbered as on the board.
+
+### Changed
+- **Game Insert: many kinds of tokens lie back to back** in a shorter tray. Large piles share their depth with small ones, each group with its inner wall where it needs it, and every pile can still be reached from outside.
+- **Game Insert: room for more text in the bottom.** Letters may be 2.8 mm high, or 2.4 mm in capitals (before: 4 mm). That is the least that stays readable when sliced for a 0.4 mm nozzle. Long texts are set in up to five lines, where the hole is widest.
+
+### Fixed
+- Game Insert: the page for tokens was cut off at the right when a tray had many kinds.
 
 ## 0.9.9.80.338 - 2026-12-29
 

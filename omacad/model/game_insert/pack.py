@@ -15,6 +15,7 @@ SPACER_FROM = 45.0          # a frame costs less than growing the trays by more 
 FRAME_FROM = 9.0            # trays that stay small: a frame takes any gap larger than this
 LARGE = 1e9
 GRAMS_A_MM = 3.0            # plastic that is worth one mm of height
+LONG = 1.6                  # a tray of tokens longer than this, by its width, costs extra
 STARTS = 6                  # random puzzles that are each made better
 NEST = 25.0                 # a tray may grow by this much to stand on another one
 SPACER_LOW = 12.0           # height of a frame nothing stands on
@@ -298,6 +299,7 @@ def _cost(plan, layers, inner, piles) -> float:
     width, length, height = inner
     wall, floor, gap = plan["wall"], plan["floor"], plan["gap"]
     small = plan.get("compact")
+    shaped = {t["id"] for t in plan["trays"] if t.get("made")}      # compartments of many kinds, which can lie in many ways
     grow_z = 0.0 if small else max(0.0, height - sum(l.h for l in layers)) / len(layers)
 
     def spare(size_x, size_y, tall, grown):            # grown trays: more floor and wall; a frame: four walls
@@ -321,7 +323,11 @@ def _cost(plan, layers, inner, piles) -> float:
                 if item.tid in piles:
                     continue
                 one_h = bh if small or item.over else tall / high + P.sink()
-                cost += floor * bw * bd * high + across * deep * high * wall * 2 * (bw / across + bd / deep) * one_h
+                plastic = floor * bw * bd * high + across * deep * high * wall * 2 * (bw / across + bd / deep) * one_h
+                if item.tid in shaped:
+                    one = bw / across, bd / deep
+                    plastic *= max(1.0, 1.0 + max(one) / min(one) - LONG)
+                cost += plastic
                 if not small:
                     cost += floor * item.size[0] * (depth - item.size[1]) * high
         if not small:

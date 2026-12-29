@@ -6,6 +6,7 @@ from PySide6.QtWidgets import QCheckBox, QComboBox, QFormLayout, QGridLayout, QG
 from omacad.model.game_insert import design
 from omacad.model.game_insert import plan as P
 from omacad.ui.insert_planner.guide import Page, text_label
+from omacad.ui.insert_planner.mark_fields import MarkFields
 
 REACH = (("Omacad chooses", "auto"), ("Front", "front"), ("Back", "back"), ("Left", "left"), ("Right", "right"), ("No opening", "none"))
 TAG_SIDE = REACH[:-1]
@@ -55,8 +56,9 @@ class DesignPage(Page):
         self.cmb_reach = self._choice(form, "Reach in from:", REACH)
         self.txt_cell_tag = self._text(form, "Label:", "A strip with this text in a slot in the side by this compartment, easy to change")
         self.cmb_cell_tag = self._choice(form, "Which side:", TAG_SIDE)
-        self.txt_mark = self._text(form, "In the bottom:", "Text sunk into the floor of this compartment. Empty: the name, when names in the "
-                                   "bottom are chosen for all. A - alone: none here")
+        self.marks = MarkFields()
+        self.marks.edited.connect(self._store)
+        form.addRow("In the bottom:", self.marks)
         self.cmb_raised = self._choice(form, "Pile lies:", RAISED)
         self.cmb_turn = self._choice(form, "Turned:", TURN)
         self.cmb_hole = self._choice(form, "Floor:", HOLE)
@@ -146,9 +148,7 @@ class DesignPage(Page):
             pile = cell["kind"] in ("cards", "stack")
             if self.txt_cell_tag.text() != cell.get("tag", ""):
                 self.txt_cell_tag.setText(cell.get("tag", ""))
-            if self.txt_mark.text().strip() != cell.get("mark", ""):
-                self.txt_mark.setText(cell.get("mark", ""))
-            self.txt_mark.setPlaceholderText(cell["name"] if self.plan.get("marks") else "none")
+            self.marks.show_cell(self.plan, tray, index)
             self.cmb_cell_tag.setCurrentIndex(self.cmb_cell_tag.findData(cell.get("tag_side", "auto")))
             for combo, key in ((self.cmb_reach, "reach"), (self.cmb_raised, "raised"), (self.cmb_turn, "turn"), (self.cmb_hole, "hole")):
                 value = cell.get(key, "auto" if key == "reach" else None)
@@ -189,9 +189,7 @@ class DesignPage(Page):
             before[key] = cell.pop(key, usual)
             if combo.currentData() != usual:
                 cell[key] = combo.currentData()
-        cell.pop("mark", None)
-        if self.txt_mark.text().strip():
-            cell["mark"] = self.txt_mark.text().strip()
+        self.marks.store(cell)
         changed = self._tag(cell, self.txt_cell_tag, self.cmb_cell_tag)
         if changed or any(cell.get(k, "auto" if k == "reach" else None) != v for k, v in before.items()):
             self._own(tray, index)

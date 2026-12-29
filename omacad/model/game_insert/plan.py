@@ -123,9 +123,10 @@ def too_long(plan, tray) -> bool:
 
 
 # ---- names in the bottom ----------------------------------------------------------------------------------------------
-def mark_of(plan, cell) -> str:
-    """The text in the bottom of a compartment, "" for none."""
-    own = cell.get("mark", "").strip()
+def mark_of(plan, cell, pile: Optional[int] = None) -> str:
+    """The text in the bottom of a compartment, or under one of its piles. "" for none."""
+    each = cell.get("marks") or ()
+    own = (each[pile].strip() if pile is not None and pile < len(each) else "") or cell.get("mark", "").strip()
     if own:
         return "" if own == "-" else own
     empty = cell["kind"] == "loose" and heap_volume(cell) <= 0
@@ -133,7 +134,7 @@ def mark_of(plan, cell) -> str:
 
 
 def marked(plan, tray) -> bool:
-    return any(mark_of(plan, c) for c in tray["cells"])
+    return any(mark_of(plan, c, n) for c in tray["cells"] for n in (None, *range(len(c.get("marks") or ()))))
 
 
 # ---- heights --------------------------------------------------------------------------------------------------------

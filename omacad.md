@@ -104,6 +104,13 @@ Kör aldrig tester på den riktiga skärmen (Björns regel, `~/.claude/CLAUDE.md
 
 # Dagbok (senaste först)
 
+## Game Insert: sorter rygg mot rygg, text per hög, mindre text — 2026-12-29 (0.9.9.80.339, Björn)
+- **Rygg mot rygg**: `model/game_insert/nest.py`. Lådan är en rad av kolumner: en sort, eller upp till fyra med några framför och andra bakom. Varje sorts minsta bredd räknas en gång för alla höjder och djup (numpy), och den smalaste uppsättningen kolumner hittas exakt över delmängder (nio sorter i taget). Allt rör fram- eller baksidan och går därför att nå. `tray["deep"]` är djupet där kolumnerna är fulla. De gamla raderna provas också, och billigast vinner (`cost_of`). `tokens._arranged` minns svaret; namn och texter ingår inte i nyckeln.
+- **Packaren** valde förut gärna en lång och låg låda. `pack.LONG`: en låda med flera sorters tokens som är längre än 1,6 × bredden kostar extra. Uppmätt: sex runda sorter 215 × 70 → 160 × 71 mm (108 → 94 g), åtta blandade 241 × 76 → 172 × 75 (90 → 77 g).
+- **`_Sizes.steps`**: för bara högar provas de storlekar som finns i stället för blind halvering. Det var för långsamt i nästlade träd.
+- **Text per hög**: `cell["marks"]` = lista, räknad bakifrån från vänster sett uppifrån (`marks.order`); tomt = `cell["mark"]` eller namnet. Fälten är `ui/insert_planner/mark_fields.py`.
+- **Minsta text**: 2,8 mm versalhöjd, 2,4 om allt är versaler. Provat genom att slica i Bambu Studio (P1S 0,4, 0,20 Standard) och rita översta lagret ur G-koden: vid 2,4 fylls e och a igen, vid 2,0 flyter bokstäverna ihop. Inte provutskrivet.
+
 ## Tokenformen: lupp, zoom och beskärning — 2026-12-29 (0.9.9.80.338, Björn)
 - `outline_dialog.Canvas`: `zoom`/`moved` ligger ovanpå inpassningen i `_view`, så punkterna är alltid i fotots pixlar. Luppen ritar samma `_paint` med större skala. `crop` flyttar med punkterna. Konturen spåras om bara när den inte är ändrad för hand (`_found`), och allt är ett ångrasteg.
 

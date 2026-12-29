@@ -6,7 +6,7 @@ from PySide6.QtCore import QPointF, QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QFontMetricsF, QPainter, QPen, QPolygonF
 from PySide6.QtWidgets import QWidget
 
-from omacad.model.game_insert import design, solids, tokens
+from omacad.model.game_insert import design, marks, solids, tokens
 from omacad.model.game_insert import plan as P
 from omacad.ui import theme
 
@@ -315,6 +315,7 @@ class DesignBoard(QWidget):
         ink = QColor(32, 32, 36)
         for well in s.rooms.wells:
             self._paint_well(p, s, well, color)
+        named = set() if s.rooms is None else self._paint_marks(p, s, ink)
         self._paint_tags(p, s)
         for key, r in self.cells(s).items():
             cell = t["cells"][design.index_of(t, key)]
@@ -329,9 +330,29 @@ class DesignBoard(QWidget):
                 r = QRectF(-r.height() / 2, -r.width() / 2, r.height(), r.width())
             p.setPen(ink)
             name = QFontMetricsF(p.font()).elidedText(cell["name"], Qt.TextElideMode.ElideRight, r.width() - 6)
+            if key in named:                                # its piles say what they are
+                p.restore()
+                continue
             count = f"\n{cell['count']} pcs" if "count" in cell and r.height() > 34 else ""
             p.drawText(r, Qt.AlignmentFlag.AlignCenter, name + count)
             p.restore()
+
+    def _paint_marks(self, p, s, ink) -> set:
+        """The text under each pile where they differ, and their numbers in the chosen compartment. Returns the compartments."""
+        out = set()
+        for i, cell in enumerate(s.tray["cells"]):
+            key, piles = design.key_of(s.tray, i), marks.order(self.plan, s.rooms.wells, i)
+            chosen = s.tray["id"] == self.tray_id and key == self.cell_key
+            if len(piles) < 2 or not (cell.get("marks") or chosen):
+                continue
+            out.add(key)
+            for n, (at, row) in enumerate(piles):
+                well = s.rooms.wells[at]
+                r = self.to_px(s, *P.pile_places(self.plan, well)[row]).adjusted(2, 2, -2, -2)
+                text = P.mark_of(self.plan, cell, n) or cell["name"]
+                p.setPen(ink)
+                p.drawText(r, Qt.AlignmentFlag.AlignCenter | Qt.TextFlag.TextWordWrap, f"{n + 1}: {text}" if chosen else text)
+        return out
 
     def _paint_tags(self, p, s):
         """A white strip along each side with a label."""

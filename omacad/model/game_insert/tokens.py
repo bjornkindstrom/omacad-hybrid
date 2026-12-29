@@ -2,7 +2,9 @@
 
 plan["tokens"] is "one", "each" or "own" (left as the trays were put together by hand). A tray whose compartments Omacad has
 laid out in rows has the same tree in "made" as in "layout"; once it is changed by hand they differ, and it is left alone."""
+import json
 import math
+from functools import lru_cache
 from typing import Iterator, List, Tuple, Union
 
 import manifold3d as m3d
@@ -153,21 +155,55 @@ def _many_rows(cells) -> Iterator[List[list]]:
         yield [r for r in rows if r]
 
 
-def _best(plan, tray, ways):
-    """The layout with the smallest and squarest tray that fits in the box. None: there is none."""
-    from omacad.model.game_insert import pack
+def _best(plan, tray, sized):
+    """The (tree, depth) of the smallest and squarest that fits in the box, out of [(size, tree, depth)]. None: there is none."""
+    from omacad.model.game_insert import nest
     long, short = sorted(P.usable(plan)[:2], reverse=True)
-    found = []
-    for rows in ways:
-        tree = _rows(rows)
-        for w, d, h in pack.options(plan, {**tray, "layout": tree, "made": tree}):
-            if max(w, d) <= long and min(w, d) <= short:
-                found.append((w * d * h + 5.0 * abs(w - d) * h, len(found), tree))
-    return min(found)[2] if found else None
+    found = [(nest.cost_of(*size), n, tree, deep) for n, (size, tree, deep) in enumerate(sized)
+             if size and max(size[:2]) <= long and min(size[:2]) <= short]
+    return min(found)[2:] if found else None
+
+
+def _in_rows(plan, tray, ways):
+    from omacad.model.game_insert import pack
+    for tree in map(_rows, ways):
+        for size in pack.options(plan, {**tray, "layout": tree, "made": tree}):
+            yield size, tree, 0.0
+
+
+def _back_to_back(plan, tray):
+    from omacad.model.game_insert import design, nest, pack
+    room, bed = P.usable(plan), [v - P.BED_EDGE for v in P.bed(plan)[:2]]
+    space = min(max(room[:2]), max(bed)), min(min(room[:2]), min(bed))
+    heights = (*pack.HEIGHTS, P.headroom(plan, tray, room[2] - 0.5))
+    for tree, deep, inside in nest.trees(plan, tray, heights, space):
+        got = design.size_at(plan, {**tray, "layout": tree, "made": tree}, inside, deep)
+        if got and got[0][2] <= room[2] - 0.5:
+            yield got[0], tree, got[1]
+
+
+@lru_cache(maxsize=64)
+def _arranged(key: str) -> str:
+    """The best (tree, depth) for a tray, as JSON both ways: the same contents are asked for after every change elsewhere."""
+    plan, tray = json.loads(key)
+    cells = sorted(tray["cells"], key=lambda c: -max(P.content_size(c)[:2]))
+    return json.dumps(_best(plan, tray, [*_back_to_back(plan, tray), *_in_rows(plan, tray, _splits(cells))])
+                      or _best(plan, tray, _in_rows(plan, tray, _many_rows(cells))) or (_rows([cells]), 0.0))
+
+
+def _key(plan, tray) -> str:
+    """All that decides how a tray is laid out, without names and texts."""
+    words = ("name", "mark", "marks")
+    cells = [{k: v for k, v in c.items() if k not in words} for c in tray["cells"]]
+    if P.marked(plan, tray):                                    # the floor is thicker, whatever they say
+        cells[0]["mark"] = "x"
+    rest = {k: v for k, v in plan.items() if k not in ("trays", "places", "marks", "boards")}
+    bags = [t for t in plan["trays"] if t.get("bag")]           # they take height
+    return json.dumps(({**rest, "marks": False, "trays": bags}, {**{k: v for k, v in tray.items() if k not in ("name", "color", "label")}, "cells": cells}))
 
 
 def lay_out(plan) -> None:
-    """Compartments in rows for trays with several kinds of tokens, worked out again after every change."""
+    """Compartments back to back for trays with several kinds of tokens, worked out again after every change."""
     from omacad.model.game_insert import design
     for tray in plan["trays"]:
         made = tray.get("made")
@@ -183,6 +219,6 @@ def lay_out(plan) -> None:
             continue
         tray.pop("layout", None)
         design.start(tray)                                          # names for its compartments
-        cells = sorted(tray["cells"], key=lambda c: -max(P.content_size(c)[:2]))
-        tray["layout"] = _best(plan, tray, _splits(cells)) or _best(plan, tray, _many_rows(cells)) or _rows([cells])
+        tray.pop("deep", None)
+        tray["layout"], tray["deep"] = json.loads(_arranged(_key(plan, {k: v for k, v in tray.items() if k not in ("layout", "made")})))
         tray["made"] = tray["layout"]

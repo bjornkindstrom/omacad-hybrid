@@ -4,6 +4,7 @@
 the shares say how the room to spare is divided (left out: poured contents get it). A tray without a layout is a plain row.
 What is chosen for one compartment lies in its cell: "reach" (the side one takes things out from), "raised", "turn", "hole"."""
 import copy
+import itertools
 import math
 import uuid
 from typing import Dict, List, NamedTuple, Optional, Tuple
@@ -11,7 +12,7 @@ from typing import Dict, List, NamedTuple, Optional, Tuple
 from omacad.model.game_insert import plan as P
 
 SIDES = ("front", "back", "left", "right")
-OPTIONS = ("reach", "raised", "turn", "hole", "tag", "tag_side", "mark")
+OPTIONS = ("reach", "raised", "turn", "hole", "tag", "tag_side", "mark", "marks")
 LARGE = 900.0
 SLOT = 0.85                 # room in the wall for a label strip
 TAG_ORDER = ("back", "front", "left", "right")
@@ -165,7 +166,8 @@ class _Sizes:
     def __init__(self, plan, tray, inside: float):
         self.plan, self.tray, self.inside, self.wall = plan, tray, inside, plan["wall"]
         self.index = {key_of(tray, i): i for i in range(len(tray["cells"]))}
-        self._memo, self._grids = {}, {}
+        self._memo, self._grids, self._steps = {}, {}, {}
+        self._root = tree(tray)
 
     def cell(self, node) -> dict:
         return self.tray["cells"][self.index[node["cell"]]]
@@ -174,7 +176,7 @@ class _Sizes:
         """Piles may lie two deep where both can be reached; in a tray made by hand that is up to its maker."""
         if {"front", "back"} & tagged_sides(self.tray, key):
             return False
-        return not self.tray.get("made") or {"front", "back"} <= set(outside(tree(self.tray), key))
+        return not self.tray.get("made") or {"front", "back"} <= set(outside(self._root, key))
 
     def grids(self, node) -> list:
         """[(width, depth, wells across, rows, turned)] a pile's compartment can be made in."""
@@ -243,11 +245,36 @@ class _Sizes:
             return None not in each and sum(each) + between <= across + EPS
         if not fits(LARGE):
             return None
+        steps = self.steps(node, axis)
+        if steps:                                           # only piles: it is one of these, and the largest is enough
+            lo, hi = 0, len(steps) - 1
+            while lo < hi:
+                middle = (lo + hi) // 2
+                lo, hi = (lo, middle) if fits(steps[middle]) else (middle + 1, hi)
+            return steps[lo]
         lo, hi = 0.0, LARGE
         while hi - lo > 0.005:
             middle = (lo + hi) / 2
             lo, hi = (lo, middle) if fits(middle) else (middle, hi)
         return hi
+
+    def steps(self, node, axis) -> Optional[list]:
+        """All sizes along `axis` that something in here can need. None with heaps, which fit any size, or when there are many."""
+        key = (id(node), axis)
+        if key not in self._steps:
+            if "cell" in node:
+                found = None if self.is_poured(node) else {g[axis == "y"] for g in self.grids(node)}
+            else:
+                each = [self.steps(p, axis) for p in node["parts"]]
+                if None in each or node["dir"] == axis and math.prod(map(len, each)) > 300:
+                    found = None
+                elif node["dir"] == axis:
+                    between = self.wall * (len(each) - 1)
+                    found = {sum(some) + between for some in itertools.product(*each)}
+                else:
+                    found = set().union(*each)
+            self._steps[key] = found and sorted(found)
+        return self._steps[key]
 
     def tallest(self, node, width: float, depth: float) -> float:
         """How high the contents reach in this room."""
@@ -334,6 +361,13 @@ def rooms(plan, tray, w: float, d: float, h: float) -> Optional[Rooms]:
 
 def smallest(plan, tray, inside: float, whole: bool = True) -> List[Tuple[float, float, float]]:
     """Outer (w, d, h) of small trays with this design, from wide to deep."""
+    def depths(sizes, root, low, narrow):
+        return ({low, sizes.need(root, "y", narrow)} | {low * k for k in (1.15, 1.35, 1.6, 2.0, 2.6)} | {45.0, 60.0, 80.0, 105.0}
+                | ({tray["deep"]} if tray.get("made") and tray.get("deep") else set()))         # where its columns are full
+    return _sized(plan, tray, inside, depths, whole)
+
+
+def _sized(plan, tray, inside: float, depths, whole: bool) -> List[Tuple[float, float, float]]:
     sizes, root, s = _Sizes(plan, tray, inside), tree(tray), 2 * (plan["wall"] + P.step(plan))
     if root is None:
         return []
@@ -343,15 +377,26 @@ def smallest(plan, tray, inside: float, whole: bool = True) -> List[Tuple[float,
         return []
     more = insets(tray)
     s_x, s_y = s + more["left"] + more["right"], s + more["front"] + more["back"]
-    depths = {low, sizes.need(root, "y", narrow)} | {low * k for k in (1.15, 1.35, 1.6, 2.0, 2.6)} | {45.0, 60.0, 80.0, 105.0}
     out = []
     up = lambda v: math.ceil((v + EPS) * 10) / 10
-    for depth in sorted(v for v in depths if low - 1e-6 <= v):
+    for depth in sorted(v for v in depths(sizes, root, low, narrow) if low - 1e-6 <= v):
         wide = sizes.need(root, "x", depth + EPS)
         if wide is not None and (not whole or P.fits_bed(plan, up(wide + s_x), up(depth + s_y))):
             tall = sizes.tallest(root, up(wide), up(depth))
             out.append((up(wide + s_x), up(depth + s_y), math.ceil(P.height_for(plan, tray, tall) * 100 - 1e-6) / 100))
     return out
+
+
+def size_at(plan, tray, inside: float, depth: float) -> Optional[Tuple[Tuple[float, float, float], float]]:
+    """(outer (w, d, h), depth inside) of the narrowest tray with this design at most `depth` deep inside. None: it does not fit."""
+    tight = []
+
+    def depths(sizes, root, _low, _narrow):
+        wide = sizes.need(root, "x", depth)
+        tight.append(depth if wide is None else sizes.need(root, "y", wide + EPS))
+        return set(tight)
+    found = _sized(plan, tray, inside, depths, True)
+    return (found[0], tight[0]) if found else None
 
 
 def start_size(plan, tray) -> Optional[Tuple[float, float, float]]:
@@ -525,7 +570,8 @@ def split(plan, tray, key: str, side: str = "right") -> Optional[str]:
         return None
     new = copy.deepcopy(cell)
     new["name"] = _free_name(plan, cell["name"])
-    new.pop("tag", None)
+    for k in ("tag", "marks"):
+        new.pop(k, None)
     if "count" in cell:
         new["count"] = cell["count"] // 2
         cell["count"] -= new["count"]
