@@ -212,6 +212,7 @@ class MainWindow(QMainWindow, ToolPromptsMixin, TextPromptsMixin, EmbossPromptMi
         self.ribbon.emboss_clicked.connect(self.prompt_emboss)
         self.ribbon.box_clicked.connect(self.prompt_box)
         self.ribbon.box_row_clicked.connect(self.prompt_box_row)
+        self.ribbon.game_insert_clicked.connect(self.on_game_insert)
         self.ribbon.star_brackets_clicked.connect(self.prompt_star_brackets)
         self.ribbon.cylinder_clicked.connect(self.prompt_cylinder)
         self.ribbon.hexagon_clicked.connect(self.prompt_prism)
@@ -317,6 +318,7 @@ class MainWindow(QMainWindow, ToolPromptsMixin, TextPromptsMixin, EmbossPromptMi
         self.browser.export_body_stl.connect(self.export_single_body_stl)
         self.browser.export_body_step.connect(self.export_single_body_step)
         self.browser.export_bodies_3mf.connect(self.export_bodies_3mf)
+        self.browser.edit_game_insert.connect(self.on_game_insert)
         self.browser.move_body_requested.connect(self.prompt_move_body)
         self.browser.joint_body_requested.connect(self.prompt_joint)
         self.browser.new_joint_requested.connect(lambda: self.prompt_joint(""))
@@ -444,6 +446,13 @@ class MainWindow(QMainWindow, ToolPromptsMixin, TextPromptsMixin, EmbossPromptMi
         from omacad.ui.variants_dialog import VariantsDialog
         stem = Path(self.current_path).stem if self.current_path else self.doc.name.removeprefix("Omacad - ")
         VariantsDialog(self.doc, self, stem).exec()
+        self.viewport.update()
+
+    def on_game_insert(self, group_id=None):
+        from omacad.ui.insert_planner import InsertPlanner
+        if InsertPlanner(self.doc, self, group_id).exec():
+            self.viewport.zoom_fit()
+            self.status_label.setText("Game insert is in the model. Right-click its group in the browser to change it.")
         self.viewport.update()
 
     def switch_variant(self, name: str) -> None:

@@ -81,7 +81,7 @@ EMOJI_TO_TOOL = {
     "🔳": "edges", "📁": "folder", "🔍": "analysis", "🔎": "find", "🧭": "locate", "🧱": "parametric",
     "🧊": "body", "●": "history_end", "🕳️": "hole", "💥": "explode", "📍": "point", "🎯": "look_at",
     "🗑": "delete", "✋": "pan", "👆": "pointer", "📋": "overview", "🛠️": "settings",
-    "🍱": "box_row", "⭐": "star_brackets", "☆": "star_brackets",
+    "🍱": "box_row", "🎲": "game_insert", "⭐": "star_brackets", "☆": "star_brackets",
     "📸": "screenshot", "🎬": "turntable", "🎨": "appearance",
     "🔵": "circle", "↕️": "extrude", "➖": "c_horizontal", "🔻": "cone",
     "🔢": "polygon", "➕": "point",
@@ -96,7 +96,7 @@ COMMAND_ICONS = {
     "repeat_last": "repeat_last", "box_select": "box_select", "undo_history": "undo_history",
     "section": "section", "finish_sketch": "finish", "move_sketch": "move", "modify_body": "body",
     "scale_sketch": "scale", "scale": "scale", "screenshot": "screenshot", "copy_image": "copy_image", "turntable": "turntable",
-    "box_row": "box_row", "star_brackets": "star_brackets", "import_svg": "import_svg",
+    "box_row": "box_row", "game_insert": "game_insert", "star_brackets": "star_brackets", "import_svg": "import_svg",
     "scripts": "script", "new_script_ai": "script_ai", "open_scripts_folder": "scripts_folder", "cut_thread": "cut_thread",
     "chamfer_sketch": "chamfer_sketch", "extend_sketch": "extend", "break_sketch": "break", "center_arc": "center_arc", "point": "sketch_point", "ellipse": "ellipse",
 }

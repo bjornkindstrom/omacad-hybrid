@@ -35,6 +35,7 @@ class BrowserTree(QWidget):
     export_body_stl = Signal(str)
     export_body_step = Signal(str)
     export_bodies_3mf = Signal(list)
+    edit_game_insert = Signal(str)              # group id
     export_sketch_dxf = Signal(str)
     edit_sketch_requested = Signal(str)
     edit_sketch_text_requested = Signal(str, str)     # sketch_id, entity_id
@@ -893,6 +894,8 @@ class BrowserTree(QWidget):
         elif item_type == "object_group":
             if hasattr(self.doc, "is_box_row_group") and self.doc.is_box_row_group(item_id):
                 add("🍱 Edit Box in a Row…", lambda: self.edit_box_row_group_prompt(item_id))
+            elif self.doc.is_game_insert_group(item_id):
+                add("🎲 Edit Game Insert…", lambda: self.edit_game_insert.emit(item_id))
             elif hasattr(self.doc, "is_star_bracket_group") and self.doc.is_star_bracket_group(item_id):
                 add("⭐ Edit Star Brackets…", lambda: self.edit_star_bracket_group_prompt(item_id))
                 sb_params = self.doc.star_bracket_group_params(item_id)

@@ -1,4 +1,10 @@
-# Hybrid-experiment — 0.9.9.80.324
+# Hybrid-experiment — 0.9.9.80.325
+
+## 0.9.9.80.325 - 2026-12-29
+
+### Added
+- **Game Insert** (Create > Built-in Scripts): trays for a board game, made to be stored in and played from. A guide lists the tools to fetch and then asks for one thing at a time (the box, what lies on top, players, cards and sleeves, tokens, figures) with a picture of what to measure; loose tokens are measured with a jug or in a square box. Beside it the box fills with the trays, in 3D with their contents and as a plan from above where trays are dragged, sized and turned.
+- The trays find their own places with little plastic, nest into each other so that stacks cannot slide, can have lids and one tray per player, and print without supports. The guide says what is too high, loose, unsteady or could fall out. Put them in the model (right-click the group to change it later) or export one 3MF per build plate.
 
 ## 0.9.9.80.324 - 2026-12-28
 

@@ -1,0 +1,234 @@
+"""Board game inserts: sizes, automatic arrangement, solids, and the group in the document."""
+import copy
+import json
+import math
+
+import pytest
+
+from omacad.model.document import Document
+from omacad.model.game_insert import pack, solids
+from omacad.model.game_insert import plan as P
+from omacad.model.game_insert.group import export_plates
+
+
+def arranged(plan):
+    assert pack.arrange(plan) is None
+    return plan
+
+
+@pytest.fixture
+def dorado():
+    return arranged(P.el_dorado())
+
+
+def two_layers():
+    """Two trays of the same size on top of each other."""
+    plan = P.default_plan()
+    plan.update(box=[80.0, 60.0, 60.0], top=0.0, players=2)
+    tray = P.new_tray(plan, "Cubes", [P.new_cell("loose", dl=0.3)], lid=False, per_player=True)
+    plan["places"] = [pack._place(tray["id"], i, i, 1, 1, 78, 58, 30, False) for i in (0, 1)]
+    return plan
+
+
+def tray_solid(plan, index=0):
+    return next(p.solid for p in solids.build(plan) if p.place == index and not p.is_lid)
+
+
+def test_el_dorado_fits_and_lies_still(dorado):
+    assert P.checks(dorado) == []
+    assert not P.arrange_needed(dorado)
+    assert len([p for p in dorado["places"] if p["tray"] == "t1"]) == 4         # one for each player
+    assert solids.grams(solids.build(dorado)) < 150
+
+
+def test_same_plan_gives_the_same_arrangement(dorado):
+    assert arranged(P.el_dorado())["places"] == dorado["places"]
+
+
+def test_parts_are_whole_and_only_lid_ribs_touch(dorado):
+    parts = solids.build(dorado)
+    inside = [solids.in_box(p) for p in parts]
+    lx, ly, lz = P.usable(dorado)
+    for part, solid in zip(parts, inside):
+        x0, y0, z0, x1, y1, z1 = solid.bounding_box()
+        assert len(solid.decompose()) == 1, part.name
+        assert min(x0, y0) >= -1e-6 and z0 >= -1e-6 and x1 <= lx and y1 <= ly and z1 <= lz
+    for i, a in enumerate(inside):
+        for j in range(i):
+            shared = (a ^ inside[j]).volume()
+            own_lid = parts[i].place == parts[j].place
+            assert (0 < shared < 5.0) if own_lid else shared < 1e-6
+
+
+def test_every_well_holds_its_pile(dorado):
+    """The cards and tokens themselves, as blocks, do not touch the plastic."""
+    for a in P.settle(dorado):
+        for well in (P.wells(dorado, a.tray, a.place["w"], a.place["d"], a.place["h"]) or []) if a.tray["cells"] else []:
+            if well.fixed:
+                assert well.width >= well.w - 1e-6 and well.depth >= well.d - 1e-6
+                assert well.h <= P.headroom(dorado, a.tray, a.place["h"]) + 1e-6
+    from omacad.ui.insert_planner.box_view import contents
+    parts = {p.place: solids.in_box(p) for p in solids.build(dorado) if not p.is_lid}
+    for block, _color, place in contents(dorado, P.settle(dorado)):
+        kinds = {c["kind"] for t in dorado["trays"] if t["id"] == dorado["places"][place]["tray"] for c in t["cells"]}
+        if kinds <= {"cards", "stack"}:
+            assert (block ^ parts[place]).volume() < 1e-6
+
+
+def test_no_supports_needed(dorado):
+    """No face looks down flatter than 45°, except on the plate itself."""
+    import numpy as np
+    for part in solids.build(dorado):
+        mesh = part.solid.to_mesh64()
+        v = np.asarray(mesh.vert_properties)[:, :3]
+        t = v[np.asarray(mesh.tri_verts, dtype=int)]
+        n = np.cross(t[:, 1] - t[:, 0], t[:, 2] - t[:, 0])
+        area = np.linalg.norm(n, axis=1)
+        keep = area > 1e-6
+        down = n[keep, 2] / area[keep] < -math.sin(math.radians(45.5))
+        above = t[keep][:, :, 2].max(axis=1) > 0.01
+        assert (area[keep][down & above].sum() / 2) < 1.0, part.name       # the ribs' own tips
+
+
+def test_foot_goes_into_the_rim_below():
+    plan = two_layers()
+    low, high = P.settle(plan)
+    assert high.z == pytest.approx(30 - P.sink()) and high.held and high.nested
+    plan["box"][0] = 200.0                                         # room beside: the lower one slides, the upper follows it
+    assert [c.places for c in P.checks(plan) if "slide" in c.text] == [(0,)]
+    parts = [solids.in_box(p) for p in solids.build(plan)]
+    assert (parts[0] ^ parts[1]).volume() < 1e-6
+    # pushed further than the play it meets the rim: it cannot slide off
+    assert (parts[0] ^ parts[1].translate([P.FIT + 0.2, 0, 0])).volume() > 1.0
+    assert (parts[0] ^ parts[1].translate([0, 0, -0.05])).volume() > 0.05       # and it does rest on it
+
+
+def test_plain_tray_volume():
+    """A spacer is a plain frame: its volume by hand."""
+    plan = P.default_plan()
+    P.new_tray(plan, "Spacer", [], lid=False, spacer=True)
+    plan["places"] = [pack._place("t1", 0, 0, 1, 1, 100, 50, 12, False)]
+    n = 6 * 4
+    corner = lambda r: 4 * r * r - n / 2 * r * r * math.sin(2 * math.pi / n)
+    wall, r = plan["wall"], P.RADIUS
+    expected = (100 * 50 - corner(r)) - ((100 - 2 * wall) * (50 - 2 * wall) - corner(r - wall))
+    assert tray_solid(plan).volume() == pytest.approx(expected * 12, rel=1e-9)
+
+
+def test_a_tray_across_rims_stands_and_one_on_a_single_rim_rocks():
+    plan = two_layers()
+    plan.update(box=[140.0, 60.0, 90.0], players=4)
+    tid = plan["trays"][0]["id"]
+    plan["places"] = [pack._place(tid, i, 0, 1 + 40.5 * i, 1, 40, 58, 30, False) for i in range(3)]
+    plan["places"].append(pack._place(tid, 3, 1, 20, 1, 80, 58, 30, False))
+    top = P.settle(plan)[3]
+    assert top.z == pytest.approx(30) and top.held              # over the joints at 41 and 82 mm
+    plan["places"][3].update(x=25, w=33.0)                      # over one joint: it would rock
+    assert not P.settle(plan)[3].held
+    assert any("steadily" in c.text for c in P.checks(plan))
+
+
+def test_checks_name_what_is_wrong(dorado):
+    plan = copy.deepcopy(dorado)
+    plan["places"][0]["x"] -= 20
+    assert any(c.level == "error" and "outside" in c.text for c in P.checks(plan))
+    plan = copy.deepcopy(dorado)
+    plan["places"][1].update({k: plan["places"][0][k] for k in ("x", "y")})
+    assert any("overlap" in c.text for c in P.checks(plan))
+    plan = copy.deepcopy(dorado)
+    plan["top"] += 5
+    assert any("too high" in c.text for c in P.checks(plan))
+    plan = copy.deepcopy(dorado)
+    plan["trays"][1]["cells"][0]["count"] = 500
+    assert any("too small" in c.text for c in P.checks(plan))
+    plan = copy.deepcopy(dorado)
+    plan["trays"][2]["lid"] = False
+    assert any("no lid" in c.text for c in P.checks(plan))
+
+
+def test_too_much_for_the_box_is_said_and_changes_nothing(dorado):
+    before = copy.deepcopy(dorado)
+    dorado["trays"][1]["cells"][0]["count"] = 5000
+    said = pack.arrange(dorado)
+    assert said and "fit" in said
+    assert dorado["places"] == before["places"]
+
+
+def test_measured_pile_beats_the_kind_of_sleeve():
+    cell = P.new_cell("cards", sleeve="Premium")
+    assert P.card_thickness(cell) == 0.6
+    cell["pile50"] = 27.0
+    assert P.card_thickness(cell) == pytest.approx(0.54)
+    assert P.content_size(P.new_cell("cards", w=44.0, h=68.0, sleeve="Premium"))[:2] == (47.0, 72.0)
+
+
+def test_heap_by_jug_or_by_box():
+    assert P.heap_volume(P.new_cell("loose", dl=1.0)) == pytest.approx(1e5 * P.AIR)
+    assert P.heap_volume(P.new_cell("loose", dl=1.0, heap=[50.0, 40.0, 10.0])) == pytest.approx(2e4 * P.AIR)
+
+
+def test_no_floor_holes_above_an_open_heap():
+    plan = P.default_plan()
+    plan.update(box=[80.0, 104.0, 60.0], top=0.0)
+    P.new_tray(plan, "Cubes", [P.new_cell("loose", dl=0.5)], lid=False)
+    P.new_tray(plan, "Deck", [P.new_cell("cards", count=30)])
+    plan["places"] = [pack._place("t1", 0, 0, 1, 1, 78, 102, 28, False), pack._place("t2", 0, 1, 1, 1, 78, 102, 28, False)]
+
+    def floor_area(index):
+        return tray_solid(plan, index).slice(0.3).area()
+    closed = floor_area(1)
+    plan["trays"][0]["lid"] = True
+    assert floor_area(1) < closed - 1000
+
+
+@pytest.mark.parametrize("seed", range(6))
+def test_other_games_arrange_without_errors(seed):
+    import random
+    rng = random.Random(seed)
+    plan = P.default_plan()
+    plan.update(box=[rng.uniform(220, 300), rng.uniform(220, 300), rng.uniform(60, 95)], top=rng.uniform(5, 15),
+                players=rng.randint(2, 5))
+    P.new_tray(plan, "Player", [P.new_cell("loose", dl=rng.uniform(0.2, 0.6))], per_player=True)
+    P.new_tray(plan, "Deck", [P.new_cell("cards", count=rng.randint(20, 120))])
+    P.new_tray(plan, "Small deck", [P.new_cell("cards", count=rng.randint(20, 60), w=44.0, h=68.0, sleeve="Premium")])
+    P.new_tray(plan, "Coins", [P.new_cell("stack", count=rng.randint(10, 60)), P.new_cell("loose", dl=0.4)])
+    P.new_tray(plan, "Upright", [P.new_cell("cards", count=40, w=44.0, h=68.0, standing=True)])
+    arranged(plan)
+    assert [c.text for c in P.checks(plan) if c.level == "error"] == []
+    inside = [(p, solids.in_box(p)) for p in solids.build(plan)]
+    for i, (p, a) in enumerate(inside):
+        assert len(a.decompose()) == 1, p.name
+        for q, b in inside[:i]:
+            assert (a ^ b).volume() < (5.0 if p.place == q.place else 1e-3), (p.name, q.name)
+
+
+def test_document_group_undo_change_and_save(dorado, tmp_path):
+    from omacad.io.exporter import Exporter
+    doc = Document()
+    gid = doc.put_game_insert(dorado)
+    count = len(doc.bodies)
+    assert doc.is_game_insert_group(gid) and doc.game_insert_plan(gid) == dorado
+    assert len(doc.lids) == sum(p.is_lid for p in solids.build(dorado))
+    assert doc.put_game_insert(dorado, "plates", gid) == gid
+    assert len(doc.bodies) == count and len(doc.object_groups) == 1
+    assert all(abs(b.manifold.bounding_box()[2]) < 1e-6 for b in doc.bodies.values())      # all lie on the plate
+    doc.undo()
+    assert doc.game_insert_layout(gid) == "box" and len(doc.bodies) == count
+    again = Document()
+    Exporter.apply_dict(again, json.loads(json.dumps(Exporter.document_to_dict(doc))))
+    assert again.game_insert_plan(gid) == dorado
+    doc.undo()
+    assert not doc.bodies and not doc.object_groups
+
+
+def test_plates_hold_all_parts_apart(dorado, tmp_path):
+    parts = solids.build(dorado)
+    plates = solids.on_plates(parts)
+    assert sum(len(p) for p in plates) == len(parts)
+    for plate in plates:
+        for i, (_, a) in enumerate(plate):
+            x0, y0, z0, x1, y1, _ = a.bounding_box()
+            assert min(x0, y0) >= 4.9 and max(x1, y1) <= 251.1 and abs(z0) < 1e-9
+            assert all((a ^ b).volume() < 1e-9 for _, b in plate[:i])
+    files = export_plates(dorado, tmp_path, "Dorado")
+    assert [f.rsplit("/", 1)[-1] for f in files] == [f"Dorado plate {i + 1}.3mf" for i in range(len(plates))]

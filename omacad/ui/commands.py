@@ -44,6 +44,8 @@ _ALL = [
     _c("pipe", "Pipe", "🧪", "A round rod or tube along a path (lines and arcs in a sketch)", signal="pipe_clicked"),
     _c("box", "Box", "📦", "A rectangular box; the panel can also hollow, round and taper it", signal="box_clicked"),
     _c("box_row", "Box in a Row", "🍱", "Boxes in a row with fillets/chamfer, honeycomb, slide-over lids, and object grouping", signal="box_row_clicked"),
+    _c("game_insert", "Game Insert", "🎲", "Trays for a board game: a guide shows how to measure the box, cards, tokens and figures, "
+       "and arranges stackable trays for them in the box", signal="game_insert_clicked"),
     _c("star_brackets", "Star Brackets", "⭐", "Parametric 3D printable brackets and foot supports for square aluminum tubes (julstjärna)", signal="star_brackets_clicked"),
     _c("cylinder", "Cylinder", "🥫", "A cylinder; the panel can also hollow, round and taper it", signal="cylinder_clicked"),
     _c("cone", "Cone", "🔺", "A cone or frustum: bottom and top radius (0 = a point) and height", signal="cone_clicked"),
@@ -212,8 +214,8 @@ COMMANDS: Dict[str, Command] = {c.cid: c for c in _ALL}
 PRIMITIVES = ("primitives", "Primitives", "📦", "Box, Cylinder, Cone, Prism, Sphere (each panel can hollow, round and taper)",
               ["box", "cylinder", "cone", "hexagon", "sphere"])
 BUILTIN_SCRIPTS = ("builtin_scripts", "Built-in\nScripts", "🧩",
-                   "Built-in parametric generators and script families: Jar with Lid, Make a lid, Box in a Row, Star Brackets, Lithophane",
-                   ["jar", "make_lid", "box_row", "star_brackets", "lithophane"])
+                   "Built-in parametric generators and script families: Jar with Lid, Make a lid, Box in a Row, Game Insert, Star Brackets, Lithophane",
+                   ["jar", "make_lid", "box_row", "game_insert", "star_brackets", "lithophane"])
 REVOLVE_SWEEP = ("revolve", "Revolve", "🔄", "Revolve, Sweep, Loft, Pipe",
                  ["revolve", "sweep", "loft", "pipe"])
 HOLE_THREAD = ("hole", "Hole", "🕳️", "Hole, Thread / Coil, Thread Pin, Cut Thread",

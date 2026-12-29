@@ -197,6 +197,11 @@ MORE = {
               "step in the history: double-click it to change it.", "resize size larger smaller stretch factor percent bigger"),
     "parameters": ("Name values (width = 40) and use them in every number field, also in formulas: width/2, "
                    "radius+2, test1+5*test3. Change a value and every step follows.", "variables formula expression fx"),
+    "game_insert": ("Go through the steps from the top: what to fetch, the box, what lies on top, players, cards, tokens and "
+                    "figures. A picture shows what to measure, and the box beside it fills with trays. Drag trays in the plan to "
+                    "move them, drag their edges to size them. Then put them in the model or export build plates. To change an "
+                    "insert later, right-click its group in the browser.",
+                    "board game box organizer organiser tray sleeve card token meeple figure stack lid measure"),
     "variants": ("First name the sizes that differ in Change Parameters and use them in the design. Then add a row for each "
                  "variant here and type its values. With nothing selected, the panel to the right switches between them. "
                  "Export writes one 3MF, STL or STEP file for each ticked row; a variant that cannot be built is named and "

@@ -1,0 +1,408 @@
+"""The plan of a board game insert as plain JSON data, how big its trays must be, and what is wrong with it.
+
+A tray is a row of wells along its own x. Its foot steps in at 45° and goes down into the rim of the tray below, so
+stacked trays cannot slide and nothing needs supports. Lengths are mm; x, y, z = 0 is a bottom corner inside the box."""
+import copy
+import math
+from dataclasses import dataclass
+from typing import Dict, List, Optional, Tuple
+
+FIT = 0.25                  # play on each side between a foot and the rim it stands in
+FOOT = 1.0                  # straight part of a tray's foot
+LID_FOOT = 2.0              # ... and of a lid's, which should hold on its own
+RADIUS = 3.0                # outer corners
+CARD_PLAY = 1.0             # a card's well is this much larger than the card
+HEAD = 1.0                  # air above a pile
+FIN_FROM = 2.0              # more play than this beside a pile is taken up by fins
+NOTCH = 22.0                # widest finger notch
+BED = 250.0                 # largest side of a tray (256 mm plate with a margin)
+AIR = 1.15                  # a poured heap settles differently each time
+
+# label: (thickness of one card in its sleeve, how much wider and longer than the card the sleeve is)
+SLEEVES: Dict[str, Tuple[float, float, float]] = {
+    "None": (0.33, 0.0, 0.0),
+    "Thin": (0.42, 2.0, 3.0),
+    "Standard": (0.50, 3.0, 4.0),
+    "Premium": (0.60, 3.0, 4.0),
+}
+CARD_SIZES = {
+    "Mini European 44 × 68": (44.0, 68.0),
+    "Mini American 41 × 63": (41.0, 63.0),
+    "Standard European 59 × 92": (59.0, 92.0),
+    "Standard American 57 × 89": (57.0, 89.0),
+    "Poker / TCG 63 × 88": (63.0, 88.0),
+    "Tarot 70 × 120": (70.0, 120.0),
+    "Square 70 × 70": (70.0, 70.0),
+}
+KINDS = {"cards": "Cards", "stack": "Tokens in piles", "loose": "Loose heap", "pieces": "Figures / odd pieces"}
+COLORS = [(0.36, 0.62, 0.87), (0.93, 0.60, 0.29), (0.45, 0.74, 0.48), (0.84, 0.44, 0.48), (0.63, 0.53, 0.82),
+          (0.88, 0.78, 0.38), (0.40, 0.75, 0.75), (0.82, 0.56, 0.74)]
+
+_DEFAULTS = {
+    "cards": dict(name="Cards", count=50, w=63.0, h=88.0, sleeve="Standard", pile50=0.0, piles=0, standing=False),
+    "stack": dict(name="Tokens", count=20, w=25.0, h=25.0, t=2.0, piles=0),
+    "loose": dict(name="Tokens", dl=0.5, heap=[0.0, 0.0, 0.0]),
+    "pieces": dict(name="Figures", count=4, w=15.0, h=15.0, l=30.0),
+}
+
+
+def new_cell(kind: str, **values) -> dict:
+    cell = {"kind": kind, **copy.deepcopy(_DEFAULTS[kind])}
+    unknown = set(values) - set(cell)
+    if unknown:
+        raise ValueError(f"Unknown values for {kind}: {sorted(unknown)}")
+    cell.update(values)
+    return cell
+
+
+def new_tray(plan: dict, name: str, cells: List[dict], lid: Optional[bool] = None, per_player: bool = False,
+             spacer: bool = False) -> dict:
+    """Adds a tray. A lid is on from the start where something small could fall out of a box stored on its side."""
+    used = {t["id"] for t in plan["trays"]}
+    n = next(i for i in range(1, len(used) + 2) if f"t{i}" not in used)
+    tray = {"id": f"t{n}", "name": name, "cells": cells, "per_player": per_player, "spacer": spacer,
+            "lid": any(c["kind"] != "cards" for c in cells) if lid is None else lid,
+            "color": list(COLORS[(n - 1) % len(COLORS)])}
+    plan["trays"].append(tray)
+    return tray
+
+
+def default_plan() -> dict:
+    return {"version": 1, "name": "Game insert", "box": [290.0, 290.0, 65.0], "top": 15.0, "players": 4,
+            "wall": 0.8, "floor": 0.6, "gap": 0.5, "side": 1.0, "light": True, "note": "", "trays": [], "places": []}
+
+
+def el_dorado() -> dict:
+    """The Quest for El Dorado, 2017 edition. The counts are the game's; every size is a guess to be measured."""
+    plan = default_plan()
+    plan.update(name="The Quest for El Dorado", box=[268.0, 268.0, 65.0], top=28.0, players=4,
+                note="Counts are from the rules. The box, the height of the boards and the token sizes are guesses: "
+                     "measure them. The 2023 edition has larger cards.")
+    card = dict(w=44.0, h=68.0, sleeve="Premium")
+    new_tray(plan, "Player", [new_cell("cards", name="Starting cards", count=8, **card),
+                              new_cell("pieces", name="Explorers", count=2, w=16.0, h=16.0, l=30.0)], per_player=True)
+    new_tray(plan, "Market", [new_cell("cards", name="Expedition cards", count=54, **card)])
+    new_tray(plan, "Caves", [new_cell("stack", name="Cave tokens", count=36, w=25.0, h=25.0, t=2.0)])
+    new_tray(plan, "Blockades", [new_cell("pieces", name="Blockades", count=6, w=20.0, h=2.0, l=70.0)])
+    return plan
+
+
+# ---- heights --------------------------------------------------------------------------------------------------------
+def step(plan) -> float:
+    """How far the foot stands in from the tray's side."""
+    return plan["wall"] + FIT
+
+
+def sink(lid: bool = False) -> float:
+    """How far a foot goes down into the rim below it."""
+    return (LID_FOOT if lid else FOOT) + FIT
+
+
+def lid_height(plan) -> float:
+    """A lid is a very low tray: its own foot holds it, its rim takes the foot of the tray above."""
+    return LID_FOOT + step(plan) + (math.sqrt(2) - 1) * plan["wall"] + sink()
+
+
+def lid_adds(plan) -> float:
+    return lid_height(plan) - sink(True)
+
+
+def tray_height(plan, tray, h: float) -> float:
+    """Height of the tray itself, when it is `h` high with its lid on."""
+    return h - (lid_adds(plan) if tray["lid"] else 0.0)
+
+
+def headroom(plan, tray, h: float) -> float:
+    """Free height inside a tray that is `h` high in the box."""
+    return tray_height(plan, tray, h) - plan["floor"] - sink(tray["lid"])
+
+
+def height_for(plan, tray, inside: float) -> float:
+    low = FOOT + step(plan) + 2.0 + sink(tray["lid"])
+    return max(low, inside + plan["floor"] + sink(tray["lid"])) + (lid_adds(plan) if tray["lid"] else 0.0)
+
+
+# ---- what the contents need -----------------------------------------------------------------------------------------
+@dataclass
+class Well:
+    cell: int               # which of the tray's contents
+    w: float                # room it needs
+    d: float
+    h: float
+    fixed: bool             # a pile that must be held still; otherwise poured and any larger size will do
+    notch: bool = False
+    x: float = 0.0          # where the well is in the tray, and how wide (filled in by `wells`)
+    width: float = 0.0
+    depth: float = 0.0
+
+
+def card_thickness(cell) -> float:
+    return cell["pile50"] / 50.0 if cell["pile50"] > 0 else SLEEVES[cell["sleeve"]][0]
+
+
+def content_size(cell) -> Tuple[float, float, float]:
+    """(width, length, thickness) of one card in its sleeve, one token or one piece."""
+    if cell["kind"] == "cards":
+        _, dw, dh = SLEEVES[cell["sleeve"]]
+        return cell["w"] + dw, cell["h"] + dh, card_thickness(cell)
+    if cell["kind"] == "stack":
+        return cell["w"], cell["h"], cell["t"]
+    if cell["kind"] == "pieces":
+        a, b, c = sorted((cell["w"], cell["h"], cell["l"]))
+        return b, c, a
+    return 0.0, 0.0, 0.0
+
+
+def heap_volume(cell) -> float:
+    if cell["kind"] == "pieces":
+        return cell["count"] * cell["w"] * cell["h"] * cell["l"] * 1.4
+    a, b, c = cell["heap"]
+    return (a * b * c if min(a, b, c) > 0 else cell["dl"] * 1e5) * AIR
+
+
+def _piles(cell, inside: float, turned: bool) -> Optional[List[Tuple[float, float, float, bool]]]:
+    a, b, t = content_size(cell)
+    if turned:
+        a, b = b, a
+    count = max(1, int(cell["count"]))
+    if cell.get("standing"):                       # on their long side, one behind the other along the tray
+        short, long = min(a, b), max(a, b)
+        if short + HEAD > inside:
+            return None
+        piles = max(1, int(cell["piles"]))
+        return [(math.ceil(count / piles) * t * 1.08 + 3.0, long + CARD_PLAY, short + HEAD, False)] * piles
+    most = int((inside - HEAD + 1e-6) / t) if t > 0 else 0
+    if most < 1:
+        return None
+    piles = int(cell["piles"]) or math.ceil(count / most)
+    each = math.ceil(count / piles)
+    if each > most:
+        return None
+    return [(a + CARD_PLAY, b + CARD_PLAY, each * t + HEAD, True)] * piles
+
+
+def _needs(plan, tray, inside: float, depth: Optional[float], turned: bool) -> Optional[Tuple[List[Well], float]]:
+    """The wells at their smallest for this height (and depth) inside, with the depth used. None: does not fit."""
+    out: List[Well] = []
+    for i, cell in enumerate(tray["cells"]):
+        if cell["kind"] in ("cards", "stack"):
+            piles = _piles(cell, inside, turned)
+            if piles is None:
+                return None
+            out += [Well(i, w, d, h, True, notch) for w, d, h, notch in piles]
+    need = max([w.d for w in out], default=0.0)
+    for cell in tray["cells"]:
+        if cell["kind"] == "pieces":
+            need = max(need, content_size(cell)[0] + 2.0)
+    if depth is None:
+        depth = max(need, 30.0)
+    if need > depth + 1e-6:
+        return None
+    for i, cell in enumerate(tray["cells"]):
+        if cell["kind"] in ("loose", "pieces"):
+            wide = 25.0
+            if cell["kind"] == "pieces":
+                b, c, a = content_size(cell)
+                if a + HEAD > inside:
+                    return None
+                wide = b + 2.0 if depth >= c + 2.0 else c + 2.0
+            area = heap_volume(cell) / max(1.0, inside - HEAD)
+            out.append(Well(i, max(wide, area / depth), depth, inside, False))
+    out.sort(key=lambda w: w.cell)
+    return out, depth
+
+
+def _around(plan) -> float:
+    return 2 * (plan["wall"] + step(plan))
+
+
+def smallest(plan, tray, inside: float, depth: Optional[float], turned: bool) -> Optional[Tuple[float, float, float]]:
+    """Outer (w, d, h) of the smallest tray with this height inside."""
+    got = _needs(plan, tray, inside, depth, turned)
+    if got is None:
+        return None
+    ws, deep = got
+    wide = sum(w.w for w in ws) + plan["wall"] * (len(ws) - 1)
+    return wide + _around(plan), deep + _around(plan), height_for(plan, tray, max([w.h for w in ws], default=5.0))
+
+
+def wells(plan, tray, w: float, d: float, h: float) -> Optional[List[Well]]:
+    """The tray's wells when it is w x d x h outside: room to spare goes to what is poured. None: too small."""
+    inner_w, inner_d = w - _around(plan), d - _around(plan)
+    best = None
+    for turned in (False, True):
+        got = _needs(plan, tray, headroom(plan, tray, h), inner_d, turned)
+        if got is None:
+            continue
+        spare = inner_w - sum(x.w for x in got[0]) - plan["wall"] * (len(got[0]) - 1)
+        if spare >= -1e-6 and (best is None or spare > best[0]):
+            best = (spare, got[0])
+    if best is None:
+        return None
+    spare, ws = best
+    grow = [x for x in ws if not x.fixed] or ws
+    total = sum(x.w for x in grow)
+    x0 = plan["wall"] + step(plan)
+    for well in ws:
+        well.width = well.w + (spare * well.w / total if any(well is g for g in grow) else 0.0)
+        well.x, well.depth = x0, inner_d
+        x0 += well.width + plan["wall"]
+    return ws
+
+
+# ---- places ---------------------------------------------------------------------------------------------------------
+@dataclass
+class Placed:
+    """A tray where it stands: x0..x1, y0..y1 in the box, z from the trays below it."""
+    index: int              # in plan["places"]
+    place: dict
+    tray: dict
+    x0: float
+    y0: float
+    x1: float
+    y1: float
+    z: float = 0.0
+    held: bool = True       # stands steadily on what is below it
+    nested: bool = False    # its foot is down in a rim: it cannot slide
+    below: tuple = ()       # indices of what it stands over
+
+    @property
+    def top(self) -> float:
+        return self.z + self.place["h"]
+
+    @property
+    def label(self) -> str:
+        copy_no = self.place.get("copy", 0)
+        return f"{self.tray['name']} {copy_no + 1}" if self.tray["per_player"] else self.tray["name"]
+
+    def overlaps(self, o: "Placed", by: float = 0.05) -> bool:
+        return self.x0 < o.x1 - by and o.x0 < self.x1 - by and self.y0 < o.y1 - by and o.y0 < self.y1 - by
+
+
+def copies(plan, tray) -> int:
+    return max(1, int(plan["players"])) if tray["per_player"] else 1
+
+
+def footprint(place) -> Tuple[float, float]:
+    """Size in the box's x and y: w and d are the tray's own."""
+    return (place["d"], place["w"]) if place["turned"] else (place["w"], place["d"])
+
+
+def arrange_needed(plan) -> bool:
+    """True when a tray (or one player's copy) has no place, or a place no tray."""
+    want = {(t["id"], i) for t in plan["trays"] for i in range(copies(plan, t))}
+    return want != {(p["tray"], p["copy"]) for p in plan["places"]}
+
+
+def settle(plan) -> List[Placed]:
+    """Every tray with its height in the box: each stands on what lies on lower levels under it."""
+    from shapely.geometry import MultiPoint, Point, box
+    trays = {t["id"]: t for t in plan["trays"]}
+    out = []
+    for i, p in enumerate(plan["places"]):
+        if p["tray"] in trays:
+            w, d = footprint(p)
+            out.append(Placed(i, p, trays[p["tray"]], p["x"], p["y"], p["x"] + w, p["y"] + d))
+    wall, s = plan["wall"], step(plan)
+    done: List[Placed] = []
+    for me in sorted(out, key=lambda o: o.place["level"]):
+        under = [o for o in done if o.place["level"] < me.place["level"] and me.overlaps(o)]
+        outline = box(me.x0, me.y0, me.x1, me.y1)
+        foot = box(me.x0 + s, me.y0 + s, me.x1 - s, me.y1 - s)
+        rests, into = [], []
+        for o in under:
+            ring = box(o.x0, o.y0, o.x1, o.y1).difference(box(o.x0 + wall, o.y0 + wall, o.x1 - wall, o.y1 - wall))
+            on_rim = foot.intersection(ring)
+            if me.tray["spacer"] or o.tray["spacer"]:              # frames have no foot and take none
+                rests.append((o.top, outline.intersection(ring)))
+            elif on_rim.area > 0.05:
+                rests.append((o.top, on_rim))
+            else:                                                   # the foot goes down into the rim
+                rests.append((o.top - sink(), outline.intersection(ring)))
+                into.append(o.top - sink())
+        me.below = tuple(o.index for o in under)
+        if rests:
+            me.z = max(z for z, _ in rests)
+            me.nested = any(z > me.z - 0.3 for z in into)
+            points = [xy for z, g in rests if z > me.z - 0.3 and not g.is_empty
+                      for part in getattr(g, "geoms", [g]) if part.geom_type == "Polygon" for xy in part.exterior.coords]
+            hull = MultiPoint(points).convex_hull if points else None
+            middle = Point((me.x0 + me.x1) / 2, (me.y0 + me.y1) / 2)
+            me.held = hull is not None and hull.geom_type == "Polygon" and hull.buffer(-3.0).contains(middle)
+        done.append(me)
+    return sorted(done, key=lambda o: o.index)
+
+
+def spills_below(plan, me: Placed, all_placed: List[Placed]) -> bool:
+    """True when something under this tray is open and small enough to come up through a hole in its floor."""
+    return any(not o.tray["lid"] and not o.tray["spacer"] and any(c["kind"] != "cards" for c in o.tray["cells"])
+               for o in all_placed if o.index in me.below)
+
+
+# ---- what is wrong --------------------------------------------------------------------------------------------------
+@dataclass
+class Check:
+    level: str              # "error", "warning"
+    text: str
+    places: tuple = ()      # indices in plan["places"]
+
+
+def usable(plan) -> Tuple[float, float, float]:
+    """The room for trays: inside the box, under the boards and the rule book."""
+    return plan["box"][0], plan["box"][1], plan["box"][2] - plan["top"]
+
+
+def _free(me: Placed, others: List[Placed], axis: int, size: float) -> float:
+    """How far the tray can slide along x (0) or y (1) between its neighbours or the box."""
+    lo, hi, a0, a1 = (me.x0, me.x1, me.y0, me.y1) if axis == 0 else (me.y0, me.y1, me.x0, me.x1)
+    left, right = lo, size - hi
+    for o in others:
+        if o is me or min(o.top, me.top) - max(o.z, me.z) < 1.5:
+            continue
+        olo, ohi, b0, b1 = (o.x0, o.x1, o.y0, o.y1) if axis == 0 else (o.y0, o.y1, o.x0, o.x1)
+        if min(a1, b1) - max(a0, b0) < 1.0:
+            continue
+        if ohi <= lo + 0.05:
+            left = min(left, lo - ohi)
+        if olo >= hi - 0.05:
+            right = min(right, olo - hi)
+    return max(0.0, left) + max(0.0, right)
+
+
+def checks(plan, placed: Optional[List[Placed]] = None) -> List[Check]:
+    placed = settle(plan) if placed is None else placed
+    lx, ly, lz = usable(plan)
+    out = []
+    if min(lx, ly, lz) <= 0:
+        return [Check("error", "The boards on top leave no height for trays.")]
+    if arrange_needed(plan):
+        out.append(Check("warning", "Some trays have no place yet: press Arrange."))
+    for a in placed:
+        w, d, h = a.place["w"], a.place["d"], a.place["h"]
+        me = (a.index,)
+        if a.x0 < -0.01 or a.y0 < -0.01 or a.x1 > lx + 0.01 or a.y1 > ly + 0.01:
+            out.append(Check("error", f"{a.label} reaches outside the box.", me))
+        if a.top > lz + 0.01:
+            out.append(Check("error", f"{a.label} is {a.top - lz:.1f} mm too high under the boards.", me))
+        if max(w, d) > BED:
+            out.append(Check("error", f"{a.label} is larger than the build plate ({BED:g} mm).", me))
+        if not a.tray["spacer"] and wells(plan, a.tray, w, d, h) is None:
+            out.append(Check("error", f"{a.label} is too small for its contents.", me))
+        if not a.held:
+            out.append(Check("error", f"{a.label} does not stand steadily on what is below it.", me))
+        for b in placed:
+            if b.index > a.index and a.place["level"] == b.place["level"] and a.overlaps(b):
+                out.append(Check("error", f"{a.label} and {b.label} overlap.", (a.index, b.index)))
+        slide = max(_free(a, placed, 0, lx), _free(a, placed, 1, ly))
+        if slide > 4.0 and not a.nested:
+            out.append(Check("warning", f"{a.label} can slide {slide:.0f} mm.", me))
+        above = [b for b in placed if a.index in b.below]
+        if not above and not a.tray["spacer"]:
+            up = lz - a.top
+            loose = not a.tray["lid"] and any(c["kind"] != "cards" for c in a.tray["cells"])
+            if loose:
+                out.append(Check("warning", f"{a.label} has no lid: its contents can fall out when the box is on its side.", me))
+            if up > 3.0:
+                out.append(Check("warning", f"{a.label} has {up:.0f} mm of air above it.", me))
+    order = {"error": 0, "warning": 1}
+    return sorted(out, key=lambda c: order[c.level])

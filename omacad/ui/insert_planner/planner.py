@@ -1,0 +1,364 @@
+"""The window of the game insert guide: questions to the left, the box in 3D and from above to the right."""
+import json
+import re
+from pathlib import Path
+
+from PySide6.QtCore import Qt, QTimer
+from PySide6.QtGui import QKeySequence, QShortcut
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QFileDialog, QHBoxLayout, QLabel, QMessageBox, QPushButton,
+                               QScrollArea, QSlider, QSplitter, QStackedWidget, QVBoxLayout, QWidget)
+
+from omacad import applog
+from omacad.hybrid_paths import DATA_DIR
+from omacad.model.game_insert import pack, solids
+from omacad.model.game_insert import plan as P
+from omacad.ui.expr_spin import ExprDoubleSpinBox
+from omacad.ui.insert_planner import guide
+from omacad.ui.insert_planner.box_view import BoxView
+from omacad.ui.insert_planner.map_view import MapView
+
+DRAFT = DATA_DIR / "game_insert_draft.json"
+
+
+class InsertPlanner(QDialog):
+    def __init__(self, doc, parent=None, group_id=None, draft=DRAFT):
+        super().__init__(parent)
+        self.doc, self.group_id = doc, group_id
+        self.draft = None if group_id else draft           # an insert in the model keeps its own plan
+        self.auto = True                                    # arranged again after every change, until a tray is moved by hand
+        self.plan = self._first_plan()
+        self.placed, self.parts, self.found, self.problem = [], [], [], None
+        self.setWindowTitle("Game Insert")
+        self.setWindowFlag(Qt.WindowType.WindowMaximizeButtonHint, True)
+        self.resize(1240, 860)
+        split = QSplitter(Qt.Orientation.Horizontal)
+        lay = QVBoxLayout(self)
+        lay.addWidget(split)
+        split.addWidget(self._build_guide())
+        split.addWidget(self._build_box())
+        split.setStretchFactor(0, 0)
+        split.setStretchFactor(1, 1)
+        split.setSizes([440, 800])
+        self.timer = QTimer(self)
+        self.timer.setSingleShot(True)
+        self.timer.setInterval(250)
+        self.timer.timeout.connect(self.refresh)
+        self._undo, self._redo, self._now = [], [], json.dumps(self.plan)
+        for keys, slot in ((QKeySequence.StandardKey.Undo, self.undo), (QKeySequence.StandardKey.Redo, self.redo)):
+            QShortcut(QKeySequence(keys), self, slot)
+        if self.plan["places"]:
+            self.set_auto(self.plan.get("auto", True))
+        self.go(0 if not self.group_id else len(self.pages) - 1)
+        self.refresh()
+
+    def _first_plan(self) -> dict:
+        if self.group_id:
+            return self.doc.game_insert_plan(self.group_id)
+        try:
+            if self.draft and Path(self.draft).is_file():
+                plan = {**P.default_plan(), **json.loads(Path(self.draft).read_text(encoding="utf-8"))}
+                P.checks(plan)
+                return plan
+        except Exception as exc:                            # an unreadable draft must not stop the tool
+            applog.log("ERROR", f"Game insert draft could not be read: {exc}")
+        return P.default_plan()
+
+    # ---- the window -------------------------------------------------------------------------------------------------
+    def _build_guide(self) -> QWidget:
+        self.tools_page, self.finish = guide.ToolsPage(self), guide.FinishPage(self)
+        self.pages = [self.tools_page, guide.BoxPage(self), guide.BoardsPage(self), guide.PlayersPage(self),
+                      guide.CardsPage(self), guide.TokensPage(self), guide.PiecesPage(self), self.finish]
+        side = QWidget()
+        lay = QVBoxLayout(side)
+        lay.setContentsMargins(0, 0, 0, 0)
+        self.cmb_step = QComboBox()
+        self.cmb_step.setToolTip("Go to any step")
+        self.stack = QStackedWidget()
+        for i, page in enumerate(self.pages):
+            self.cmb_step.addItem(f"{i + 1} of {len(self.pages)}:  {page.title}")
+            area = QScrollArea()
+            area.setWidgetResizable(True)
+            area.setFrameShape(QScrollArea.Shape.NoFrame)
+            area.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+            area.setWidget(page)
+            self.stack.addWidget(area)
+            page.changed.connect(self.changed)
+            if isinstance(page, guide.ContentsPage):
+                page.entry_chosen.connect(self.show_tray)
+        self.cmb_step.activated.connect(self.go)
+        self.tools_page.new_game.connect(lambda: self.replace_plan(P.default_plan()))
+        self.tools_page.example.connect(lambda: self.replace_plan(P.el_dorado()))
+        self.finish.chosen.connect(self.select)
+        self.finish.put.connect(self.put_in_model)
+        self.finish.export.connect(self.export)
+        self.btn_back, self.btn_next = self._button("← Back", self.back), self._button("Next →", self.next)
+        self.btn_next.setDefault(True)
+        row = QHBoxLayout()
+        row.addWidget(self.btn_back)
+        row.addStretch(1)
+        row.addWidget(self.btn_next)
+        lay.addWidget(self.cmb_step)
+        lay.addWidget(self.stack, 1)
+        lay.addLayout(row)
+        side.setMinimumWidth(410)
+        return side
+
+    def _build_box(self) -> QWidget:
+        self.view, self.map = BoxView(), MapView()
+        self.map.edited.connect(self.moved_by_hand)
+        self.map.selected.connect(self.select)
+        self.sld_lift = QSlider(Qt.Orientation.Horizontal)
+        self.sld_lift.setRange(0, 100)
+        self.sld_lift.setAccessibleName("Lift apart")
+        self.sld_lift.valueChanged.connect(lambda _v: self.draw())
+        self.chk_lids, self.chk_filled = QCheckBox("Lids"), QCheckBox("Contents")
+        for c in (self.chk_lids, self.chk_filled):
+            c.setChecked(True)
+            c.toggled.connect(lambda _on: self.draw())
+        self.lbl_status = QLabel("")
+        self.lbl_status.setWordWrap(True)
+        top = QWidget()
+        lay = QVBoxLayout(top)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.addWidget(self.view, 1)
+        lay.addLayout(self._line(QLabel("Lift apart:"), self.sld_lift, self.chk_lids, self.chk_filled))
+        lay.addWidget(self.lbl_status)
+
+        self.cmb_level = QComboBox()
+        self.cmb_level.activated.connect(self.map.set_level)
+        self.chk_auto = QCheckBox("Arrange by itself")
+        self.chk_auto.setToolTip("Finds the arrangement with the least plastic after every change. Turns off when you move a tray")
+        self.chk_auto.setChecked(True)
+        self.chk_auto.toggled.connect(self.auto_toggled)
+        self.btn_turn = self._button("Turn", self.map.turn)
+        self.btn_up = self._button("Layer up", lambda: self.change_level(1))
+        self.btn_down = self._button("Layer down", lambda: self.change_level(-1))
+        self.lbl_tray = QLabel("")
+        self.spn = {}
+        for key, name in (("w", "Length"), ("d", "Width"), ("h", "Height")):
+            spin = ExprDoubleSpinBox()
+            spin.setRange(5, 900)
+            spin.setDecimals(1)
+            spin.setSuffix(" mm")
+            spin.setKeyboardTracking(False)
+            spin.setAccessibleName(f"Tray {name.lower()}")
+            spin.setToolTip(f"{name} of the chosen tray, outside" + (" and with its lid" if key == "h" else ""))
+            spin.valueChanged.connect(lambda v, k=key: self.size_typed(k, v))
+            self.spn[key] = spin
+        bottom = QWidget()
+        lay = QVBoxLayout(bottom)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.addLayout(self._line(QLabel("From above:"), self.cmb_level, None, self.chk_auto))
+        lay.addWidget(self.map, 1)
+        lay.addLayout(self._line(self.lbl_tray, None, *self.spn.values()))
+        lay.addLayout(self._line(self.btn_turn, self.btn_up, self.btn_down, None))
+        both = QSplitter(Qt.Orientation.Vertical)
+        both.addWidget(top)
+        both.addWidget(bottom)
+        both.setSizes([430, 400])
+        return both
+
+    def _button(self, text, slot) -> QPushButton:
+        b = QPushButton(text)
+        b.setAutoDefault(False)
+        b.clicked.connect(lambda _=False: slot())
+        return b
+
+    @staticmethod
+    def _line(*widgets) -> QHBoxLayout:
+        row = QHBoxLayout()
+        for w in widgets:
+            row.addStretch(1) if w is None else row.addWidget(w)
+        return row
+
+    # ---- steps ------------------------------------------------------------------------------------------------------
+    def go(self, index: int):
+        index = max(0, min(index, len(self.pages) - 1))
+        self.stack.setCurrentIndex(index)
+        self.cmb_step.setCurrentIndex(index)
+        self.pages[index].load()
+        self.btn_back.setEnabled(index > 0)
+        self.btn_next.setEnabled(index < len(self.pages) - 1)
+
+    def next(self):
+        self.go(self.stack.currentIndex() + 1)
+
+    def back(self):
+        self.go(self.stack.currentIndex() - 1)
+
+    @property
+    def page(self):
+        return self.pages[self.stack.currentIndex()]
+
+    # ---- changes ----------------------------------------------------------------------------------------------------
+    def changed(self):
+        """Something was typed in the guide: the box follows after a short pause."""
+        self.timer.start()
+
+    def set_auto(self, on: bool):
+        self.auto = on
+        self.chk_auto.blockSignals(True)
+        self.chk_auto.setChecked(on)
+        self.chk_auto.blockSignals(False)
+
+    def auto_toggled(self, on: bool):
+        self.auto = on
+        self.refresh()
+
+    def moved_by_hand(self):
+        self.set_auto(False)
+        self.refresh()
+
+    def refresh(self):
+        """Arranges (when it does that by itself), checks and builds the plan as it is now, and remembers it."""
+        self.timer.stop()
+        self.problem = None
+        if any(t["cells"] for t in self.plan["trays"]):
+            if self.auto:
+                self.problem = pack.arrange(self.plan)
+        else:
+            self.plan["trays"], self.plan["places"] = [], []
+        self.plan["auto"] = self.auto
+        now = json.dumps(self.plan)
+        if now != self._now:
+            self._undo.append(self._now)
+            self._redo.clear()
+            self._now = now
+            self._save_draft(now)
+        self._show()
+
+    def _save_draft(self, text):
+        if self.draft is None:
+            return
+        try:
+            Path(self.draft).parent.mkdir(parents=True, exist_ok=True)
+            Path(self.draft).write_text(text, encoding="utf-8")
+        except OSError as exc:
+            applog.log("ERROR", f"Game insert draft could not be saved: {exc}")
+
+    def _show(self):
+        self.placed = P.settle(self.plan)
+        self.found = P.checks(self.plan, self.placed)
+        if self.problem:
+            self.found.insert(0, P.Check("error", self.problem))
+        self.parts = solids.build(self.plan, self.placed)
+        weight = solids.grams(self.parts)
+        bad = {i for c in self.found if c.level == "error" for i in c.places}
+        self.map.show_plan(self.plan, self.placed, bad)
+        self.cmb_level.clear()
+        for i in range(self.map.levels()):
+            self.cmb_level.addItem(f"Layer {i + 1}" + (" (bottom)" if i == 0 else ""))
+        self.cmb_level.setCurrentIndex(self.map.level)
+        self.finish.show_result(self.found, weight, len(self.parts), len(solids.on_plates(self.parts)))
+        worst = self.found[0] if self.found else None
+        more = f"  (+{len(self.found) - 1} more in the last step)" if len(self.found) > 1 else ""
+        self.lbl_status.setText((("⛔ " if worst.level == "error" else "⚠ ") + worst.text + more) if worst else
+                                f"✅ Everything fits and lies still. About {weight:.0f} g." if self.parts else
+                                "The trays show here as soon as you add contents.")
+        self._show_tray_fields()
+        self.draw()
+
+    def draw(self):
+        self.view.show_insert(self.plan, self.placed, self.parts, self.sld_lift.value() / 100.0, self.chk_lids.isChecked(),
+                              self.chk_filled.isChecked(), self.map.current)
+
+    def replace_plan(self, plan):
+        self.plan = plan
+        self.set_auto(True)
+        self.map.current = -1
+        self.page.load()
+        self.refresh()
+
+    # ---- the chosen tray --------------------------------------------------------------------------------------------
+    def select(self, index: int):
+        self.map.set_current(index)
+        self.cmb_level.setCurrentIndex(self.map.level)
+        self._show_tray_fields()
+        self.draw()
+
+    def show_tray(self, tray_id: str):
+        """The contents chosen in the guide light up in the box."""
+        self.select(next((a.index for a in self.placed if a.tray["id"] == tray_id), -1))
+
+    def _show_tray_fields(self):
+        place = self.map.place()
+        me = next((a for a in self.placed if a.index == self.map.current), None)
+        self.lbl_tray.setText(me.label if me else "Click a tray to change it")
+        for w in (self.btn_turn, self.btn_up, *self.spn.values()):
+            w.setEnabled(me is not None)
+        self.btn_down.setEnabled(me is not None and place["level"] > 0)
+        for key, spin in self.spn.items():
+            spin.setVisible(me is not None)
+            spin.blockSignals(True)
+            spin.setValue(place[key] if me else spin.minimum())
+            spin.blockSignals(False)
+
+    def size_typed(self, key: str, value: float):
+        place = self.map.place()
+        if place is not None and abs(place[key] - value) > 0.04:
+            place[key] = round(value, 2)
+            self.moved_by_hand()
+
+    def change_level(self, by: int):
+        place = self.map.place()
+        if place is None or place["level"] + by < 0:
+            return
+        place["level"] += by
+        used = sorted({p["level"] for p in self.plan["places"]})        # no empty layers
+        for p in self.plan["places"]:
+            p["level"] = used.index(p["level"])
+        self.map.level = place["level"]
+        self.moved_by_hand()
+
+    # ---- undo -------------------------------------------------------------------------------------------------------
+    def _step(self, take, give):
+        if self.timer.isActive():
+            self.refresh()
+        if not take:
+            return
+        give.append(self._now)
+        self._now = take.pop()
+        self.plan = json.loads(self._now)
+        self.set_auto(self.plan.get("auto", True))
+        self.problem = None
+        self._save_draft(self._now)
+        self.page.load()
+        self._show()
+
+    def undo(self):
+        self._step(self._undo, self._redo)
+
+    def redo(self):
+        self._step(self._redo, self._undo)
+
+    # ---- out of the window ------------------------------------------------------------------------------------------
+    def put_in_model(self, layout: str):
+        self.refresh()
+        try:
+            self.group_id = self.doc.put_game_insert(self.plan, layout, self.group_id)
+        except ValueError as exc:
+            QMessageBox.warning(self, "Game Insert", str(exc))
+            return
+        self.accept()
+
+    def export(self):
+        self.refresh()
+        folder = QFileDialog.getExistingDirectory(self, "Folder for the build plates")
+        if folder:
+            self.export_to(folder)
+
+    def export_to(self, folder) -> list:
+        from omacad.model.game_insert.group import export_plates
+        stem = re.sub(r'[<>:"/\\|?*\s]+', " ", self.plan["name"]).strip(" .") or "Game insert"      # Windows too
+        try:
+            files = export_plates(self.plan, folder, stem)
+        except OSError as exc:
+            QMessageBox.warning(self, "Game Insert", f"The plates could not be saved: {exc}")
+            return []
+        self.lbl_status.setText(f"✅ Saved {len(files)} build plate{'s' * (len(files) != 1)} in {folder}")
+        return files
+
+    def done(self, result):
+        if self.timer.isActive():
+            self.refresh()
+        super().done(result)

@@ -32,6 +32,39 @@ class ScriptGroupMixin:
             return None
         return next((param for param in info.params if param.name == key), None)
 
+    def clear_group_objects(self, og: dict) -> None:
+        """Removes everything a generated group holds, with what was built on it, before it is made again."""
+        old_oids = list(og.get("objects", []))
+        self.object_history.sync(self)
+        doomed_oids = list(old_oids)
+        seen_oids = set(doomed_oids)
+        added = True
+        while added:
+            added = False
+            for oid, obj in self.object_history.objects.items():
+                if oid not in seen_oids and obj.parent_id in seen_oids:
+                    seen_oids.add(oid)
+                    doomed_oids.append(oid)
+                    added = True
+        old_bids = set()
+        for oid in doomed_oids:
+            obj = self.object_history.objects.get(oid)
+            if obj:
+                old_bids.update(obj.body_ids)
+        for oid in doomed_oids:
+            self.delete_object(oid)
+        for bid in old_bids:
+            self.bodies.pop(bid, None)
+            self.body_colors.pop(bid, None)
+            self.lids.discard(bid)
+            self.print_parts.pop(bid, None)
+            self.construction_bodies.discard(bid)
+        for oid in doomed_oids:
+            self.object_history.objects.pop(oid, None)
+            self.object_history.names.pop(oid, None)
+        og["objects"] = []
+        self.selected_body_ids = []
+
     @undoable("Edit Script Parameter")
     def edit_script_group_param(self, group_id: str, key: str, value_text: str) -> bool:
         og = next((g for g in self.object_groups if g["id"] == group_id), None)
@@ -91,36 +124,7 @@ class ScriptGroupMixin:
             params["update"] = True
         og["params"] = params
 
-        old_oids = list(og.get("objects", []))
-        self.object_history.sync(self)
-        doomed_oids = list(old_oids)
-        seen_oids = set(doomed_oids)
-        added = True
-        while added:
-            added = False
-            for oid, obj in self.object_history.objects.items():
-                if oid not in seen_oids and obj.parent_id in seen_oids:
-                    seen_oids.add(oid)
-                    doomed_oids.append(oid)
-                    added = True
-        old_bids = set()
-        for oid in doomed_oids:
-            obj = self.object_history.objects.get(oid)
-            if obj:
-                old_bids.update(obj.body_ids)
-        for oid in doomed_oids:
-            self.delete_object(oid)
-        for bid in old_bids:
-            self.bodies.pop(bid, None)
-            self.body_colors.pop(bid, None)
-            self.lids.discard(bid)
-            self.print_parts.pop(bid, None)
-            self.construction_bodies.discard(bid)
-        for oid in doomed_oids:
-            self.object_history.objects.pop(oid, None)
-            self.object_history.names.pop(oid, None)
-        og["objects"] = []
-        self.selected_body_ids = []
+        self.clear_group_objects(og)
 
         try:
             result = run_script(

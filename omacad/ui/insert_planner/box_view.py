@@ -1,0 +1,131 @@
+"""The insert in its box in 3D: the real bodies, with their contents, that can be lifted apart layer by layer."""
+import manifold3d as m3d
+from PySide6.QtCore import QPointF, Qt
+
+from omacad.model.document import Document
+from omacad.model.game_insert import plan as P
+from omacad.model.game_insert import solids
+from omacad.ui.viewport import Viewport3D
+
+GREY = 0.62
+
+
+def contents(plan, placed) -> list:
+    """[(solid, colour, place index)]: the cards, tokens and heaps as blocks lying in their wells."""
+    out = []
+    for a in placed:
+        if a.tray["spacer"]:
+            continue
+        w, d, h = a.place["w"], a.place["d"], a.place["h"]
+        s = plan["wall"] + P.step(plan)
+        for well in P.wells(plan, a.tray, w, d, h) or []:
+            kind = a.tray["cells"][well.cell]["kind"]
+            if well.fixed:
+                size = (well.w - P.CARD_PLAY, well.d - P.CARD_PLAY, well.h - P.HEAD)
+                color = (0.95, 0.92, 0.84) if kind == "cards" else (0.80, 0.72, 0.55)
+            else:
+                cell = a.tray["cells"][well.cell]
+                size = (well.width - 2, well.depth - 2, 0.0)
+                deep = P.heap_volume(cell) / (size[0] * size[1])
+                size = (*size[:2], max(1.0, min(deep, P.headroom(plan, a.tray, h) - 1.0)))
+                color = (0.86, 0.55, 0.45)
+            block = m3d.Manifold.cube(list(size)).translate(
+                [well.x + (well.width - size[0]) / 2, s + (well.depth - size[1]) / 2, plan["floor"] + 0.02])
+            part = solids.Part("", block, color, (a.x0, a.y0, a.z), a.place["turned"], False, a.index)
+            if part.turned:                 # turned about the tray's corner, not the block's own
+                block = block.rotate([0, 0, 90]).translate([d, 0, 0])
+            out.append((block.translate(list(part.at)), color, a.index))
+    return out
+
+
+def frame(plan) -> m3d.Manifold:
+    """The box: a thin floor and its edges."""
+    lx, ly, lz = plan["box"]
+    t = max(0.8, max(lx, ly) / 260)
+    bars = [m3d.Manifold.cube([lx + 2 * t, ly + 2 * t, t]).translate([-t, -t, -t - 0.2])]
+    for z in (0.0, lz):
+        for y in (-t, ly):
+            bars.append(m3d.Manifold.cube([lx + 2 * t, t, t]).translate([-t, y, z]))
+        for x in (-t, lx):
+            bars.append(m3d.Manifold.cube([t, ly + 2 * t, t]).translate([x, -t, z]))
+    for x in (-t, lx):
+        for y in (-t, ly):
+            bars.append(m3d.Manifold.cube([t, t, lz + t]).translate([x, y, 0]))
+    return m3d.Manifold.batch_boolean(bars, m3d.OpType.Add)
+
+
+class BoxView(Viewport3D):
+    """Only turns and zooms: no tool, menu or key of the main view works here."""
+
+    def __init__(self, parent=None):
+        super().__init__(Document("Insert preview"), parent)
+        self.capture_model_only = True
+        self.setMinimumSize(260, 200)
+        self.setMouseTracking(False)
+        self.setFocusPolicy(Qt.FocusPolicy.ClickFocus)
+        self.setToolTip("Drag to turn, scroll to zoom, double-click to see all of it.")
+        self.azimuth, self.elevation = -60.0, 42.0
+        self._from, self._fitted = QPointF(), None
+
+    def show_insert(self, plan, placed, parts, lift=0.0, lids=True, filled=True, current=-1):
+        doc = self.doc
+        doc.timeline.features.clear()
+        doc.timeline.marker_index = 0
+        doc.bodies.clear()
+        doc.body_colors.clear()
+        level = {a.index: a.place["level"] for a in placed}
+        levels = max(level.values(), default=0) + 1
+        gap = lift * max(40.0, plan["box"][2])
+
+        def add(name, solid, color, place, up):
+            if current >= 0 and place >= 0 and place != current:
+                color = tuple(c * 0.35 + GREY * 0.65 for c in color)
+            feat = doc.add_preview_solid(name, solid.translate([0, 0, up]) if up else solid)
+            doc.set_body_color(feat.created_body_id, list(color[:3]))
+
+        add("Box", frame(plan), (0.72, 0.55, 0.36), -1, 0.0)
+        for part in parts:
+            up = level[part.place] * gap * 1.6
+            if part.is_lid:
+                if not lids:
+                    continue
+                up += gap * 0.6
+            add(part.name, solids.in_box(part), part.color, part.place, up)
+        if filled:
+            for solid, color, place in contents(plan, placed):
+                add("Contents", solid, color, place, level[place] * gap * 1.6)
+        size = (*plan["box"], round(lift, 2), levels)
+        if size != self._fitted:
+            self._fitted = size
+            self.fit()
+        self.update()
+
+    def fit(self):
+        self.zoom_fit()
+        self.distance *= 0.62
+        self.update()
+
+    def mousePressEvent(self, event):
+        self._from = event.position()
+
+    def mouseMoveEvent(self, event):
+        if event.buttons():
+            by, self._from = event.position() - self._from, event.position()
+            self.azimuth -= by.x() * 0.4
+            self.elevation = max(3.0, min(89.0, self.elevation + by.y() * 0.4))
+            self.update()
+
+    def mouseReleaseEvent(self, _event):
+        pass
+
+    def mouseDoubleClickEvent(self, _event):
+        self.fit()
+
+    def contextMenuEvent(self, _event):
+        pass
+
+    def keyPressEvent(self, event):
+        event.ignore()
+
+    def keyReleaseEvent(self, event):
+        event.ignore()

@@ -29,6 +29,7 @@ from omacad.model import expr as exprlib
 from omacad.model.faces import in_plane_edges
 from omacad.model.sketch_reference import SketchReferenceMixin, refresh_reference_dimensions
 from omacad.model.box_row import BoxRowMixin, box_row_inner_height, box_row_outer_height  # noqa: F401  heights: used by importers
+from omacad.model.game_insert.group import GameInsertMixin
 from omacad.model.script_group import ScriptGroupMixin
 from omacad.model.star_brackets import StarBracketsMixin
 from omacad.model.undo import undoable
@@ -51,7 +52,7 @@ def default_origin_vis() -> Dict[str, object]:
     return {"all": True, "axes": {"X": True, "Y": True, "Z": True}, "planes": {"XY": False, "XZ": False, "YZ": False}}
 
 
-class Document(VariantsMixin, BoxRowMixin, StarBracketsMixin, ScriptGroupMixin, SketchReferenceMixin):
+class Document(VariantsMixin, BoxRowMixin, StarBracketsMixin, ScriptGroupMixin, GameInsertMixin, SketchReferenceMixin):
     """The root CAD model document."""
 
     def __init__(self, name: str = "Omacad - Untitled"):
