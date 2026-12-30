@@ -12,13 +12,15 @@ from omacad import applog
 from omacad.hybrid_paths import DATA_DIR
 from omacad.model.game_insert import boards, design, heaps, pack, rescue, solids, tokens
 from omacad.model.game_insert import plan as P
-from omacad.model.game_insert.recipes import Recipes, Shapes
+from omacad.model.game_insert.recipes import Games, Recipes, Shapes
 from omacad.ui.expr_spin import ExprDoubleSpinBox
 from omacad.ui.insert_planner import guide
 from omacad.ui.insert_planner.board import DesignBoard
 from omacad.ui.insert_planner.box_view import BoxView
 from omacad.ui.insert_planner.design_page import DesignPage
 from omacad.ui.insert_planner.map_view import MapView
+from omacad.ui.insert_planner.start_page import StartPage
+from omacad.ui.insert_planner.trays_page import TraysPage
 from omacad.ui.settings import get_settings
 from omacad.ui.viewport.build_plate_mixin import printer_bed
 
@@ -28,13 +30,31 @@ PAUSE, WRITING = 250, 1500  # ms before the box is drawn again: after a number o
 SIZES = (("As small as they can be", 0), ("Fill the box", 1), ("Fill 1/2 of the height", 2), ("Fill 1/3 of the height", 3))     # trays on top of each other
 
 
+def _begun(plan: dict) -> bool:
+    """True when there is something in it to go on with, if only the size of the box."""
+    return not _same(plan, P.single_plan() if plan.get("single") else P.default_plan())
+
+
+def _told(plan: dict) -> str:
+    return plan["name"] + (" (one tray)" if plan.get("single") else "")
+
+
+def _same(a: dict, b: dict) -> bool:
+    """True when two plans make the same insert. Where the trays stand counts only when that was chosen by hand."""
+    def core(plan):
+        skip = {"bed", "split", "version", "auto", "recipe"} | ({"places"} if plan.get("auto", True) else set())
+        return json.dumps({k: v for k, v in plan.items() if k not in skip and v not in ([], "", None)}, sort_keys=True)
+    return core(a) == core(b)
+
+
 class InsertPlanner(QDialog):
     def __init__(self, doc, parent=None, group_id=None, draft=DRAFT):
         super().__init__(parent)
         self.doc, self.group_id = doc, group_id
-        self.draft = None if group_id else draft           # of a game; a single tray has its own beside it. An insert in the model keeps its own plan
-        self.recipes = Recipes(Path(draft or DRAFT).with_name("game_insert_trays"))
-        self.shapes = Shapes(Path(draft or DRAFT).with_name("game_insert_shapes"))
+        self.home = Path(draft or DRAFT)                    # the draft of a game; that of a single tray, and what is saved, lie beside it
+        self.recipes = Recipes(self.home.with_name("game_insert_trays"))
+        self.games = Games(self.home.with_name("game_insert_games"))
+        self.shapes = Shapes(self.home.with_name("game_insert_shapes"))
         self._designed = False
         self.advanced = bool(get_settings().get("insert_advanced", False))
         self.auto = True                                    # arranged again after every change, until a tray is moved by hand
@@ -62,38 +82,118 @@ class InsertPlanner(QDialog):
             QShortcut(QKeySequence(keys), self, slot)
         if self.plan["places"]:
             self.set_auto(self.plan.get("auto", True))
-        self.go(0 if not self.group_id else len(self.pages) - 1)
+        self.go(self.pages.index(self.contents_page) if self.group_id else 0)
         self.refresh()
 
     def _first_plan(self, single=False) -> dict:
         if self.group_id:
             return P.renew(self.doc.game_insert_plan(self.group_id))
+        return self._drafted(single) or (P.single_plan() if single else P.default_plan())
+
+    def _drafted(self, single: bool):
+        """The game or the single tray that was being made, or None."""
+        path = self._draft_of(single)
         try:
-            draft = self._draft_of(single)
-            if draft and draft.is_file():
-                plan = {**P.default_plan(), "tokens": "own", "version": 1, **json.loads(draft.read_text(encoding="utf-8"))}
+            if path.is_file():
+                plan = {**P.default_plan(), "tokens": "own", "version": 1, **json.loads(path.read_text(encoding="utf-8"))}
                 P.renew(plan)
                 P.checks(plan)
                 return plan
         except Exception as exc:                            # an unreadable draft must not stop the tool
             applog.log("ERROR", f"Game insert draft could not be read: {exc}")
-        return P.single_plan() if single else P.default_plan()
+        return None
 
-    def _draft_of(self, single):
+    def _draft_of(self, single: bool) -> Path:
         """The file for a game or for a single tray: neither writes over the other."""
-        return self.draft and (Path(self.draft).with_name(f"{Path(self.draft).stem}_tray.json") if single else Path(self.draft))
+        return self.home.with_name(f"{self.home.stem}_tray.json") if single else self.home
 
     @property
     def single(self) -> bool:
         return bool(self.plan.get("single"))
 
-    def choose_single(self, single: bool):
-        """The first question: a whole game or just a tray. Each goes on where it was left."""
-        if single != self.single:
-            if self.timer.isActive():
-                self.refresh()                              # what was typed last is kept too
-            self.replace_plan(self._first_plan(single))
-        self._step_by(1)
+    @property
+    def saved(self) -> Recipes:
+        """Where the insert is saved by name."""
+        return self.recipes if self.single else self.games
+
+    @property
+    def contents_page(self):
+        return self.single_page if self.single else self.trays_page
+
+    # ---- go on with something, or start anew ------------------------------------------------------------------------
+    def current(self) -> tuple:
+        """(kind, key) of what is open now, as in `kept`."""
+        return ("model", self.group_id) if self.group_id else ("draft", "tray" if self.single else "game")
+
+    def kept(self) -> list:
+        """[(kind, key, text)] of all that one can go on with: in this model, being made, and saved by name."""
+        out, models = [], [(g["id"], self.doc.game_insert_plan(g["id"])) for g in self.doc.object_groups if self.doc.is_game_insert_group(g["id"])]
+        out += [("model", gid, f"{_told(plan)}\nin this model") for gid, plan in models]
+        for key in ("game", "tray"):
+            plan = self._drafted(key == "tray")
+            if plan and _begun(plan) and not any(_same(plan, other) for _gid, other in models):
+                out.append(("draft", key, f"{_told(plan)}\nwhat you did last, not in this model"))
+        for kind, where in (("saved game", self.games), ("saved tray", self.recipes)):
+            out += [(kind, name, f"{name}\n{kind}") for name in where.names()]
+        return out
+
+    def go_on(self, which: tuple):
+        """Opens one of `kept`, where its contents are changed."""
+        kind, key = which
+        if self.timer.isActive():
+            self.refresh()
+        if which == self.current():
+            self.go(self.pages.index(self.contents_page))
+            return
+        where = {"saved game": self.games, "saved tray": self.recipes}.get(kind)
+        try:
+            plan = where.load(key) if where else P.renew(self.doc.game_insert_plan(key)) if kind == "model" else self._drafted(key == "tray")
+        except Exception as exc:                            # a file that was changed or damaged must not stop the tool
+            applog.log("ERROR", f"Game insert {key} could not be opened: {exc!r}")
+            QMessageBox.warning(self, "Game Insert", f"“{key}” could not be opened: {exc}")
+            return
+        self._open(plan, key if kind == "model" else None, keep_draft=kind.startswith("saved"))
+        self.go(self.pages.index(self.contents_page))
+
+    def start(self, what: str):
+        """A new game, a new tray, or the example."""
+        if self.timer.isActive():
+            self.refresh()
+        self._open({"game": P.default_plan, "tray": P.single_plan, "example": P.el_dorado}[what](), None)
+        self.go(self.pages.index(self.single_page if self.single else self.box_page))
+
+    def _open(self, plan: dict, group_id, keep_draft=True):
+        """Another insert in the window. What was there is saved first, when it would be lost."""
+        lost = [self.plan] if self.group_id else []
+        if keep_draft:                                      # the draft's file will be written over
+            lost.append(self._drafted(bool(plan.get("single"))))
+        names = [self._keep(p) for p in lost if p]
+        self.group_id = group_id
+        self.replace_plan(plan, plan.get("auto", True))
+        self._undo.clear()                                  # those steps belong to the other one
+        self._redo.clear()
+        self._now = json.dumps(self.plan)
+        if any(names):
+            self.lbl_status.setText(f"What you were working on is saved as {' and '.join(f'“{n}”' for n in names if n)}, under Go on with.")
+
+    def _keep(self, plan: dict) -> str:
+        """Saves a plan under a free name, unless it is empty or lies somewhere already. Returns the name."""
+        where = self.recipes if plan.get("single") else self.games
+        there = [self.doc.game_insert_plan(g["id"]) for g in self.doc.object_groups if self.doc.is_game_insert_group(g["id"])]
+        for name in where.names():
+            try:
+                there.append(where.load(name))
+            except Exception as exc:                        # damaged: it is not the same
+                applog.log("ERROR", f"Saved insert {name} could not be read: {exc!r}")
+        if not _begun(plan) or any(_same(plan, other) for other in there):
+            return ""
+        name = where.free_name(plan.get("recipe") or plan["name"])
+        try:
+            where.save(name, {**plan, "recipe": name})
+        except OSError as exc:
+            QMessageBox.warning(self, "Game Insert", f"“{name}” could not be saved: {exc}")
+            return ""
+        return name
 
     def use_printer(self):
         """The plan is for the printer in the settings, also one made for another."""
@@ -101,10 +201,9 @@ class InsertPlanner(QDialog):
 
     # ---- the window -------------------------------------------------------------------------------------------------
     def _build_guide(self) -> QWidget:
-        self.tools_page, self.finish, self.designer = guide.ToolsPage(self), guide.FinishPage(self), DesignPage(self)
-        self.single_page = guide.SinglePage(self)
-        self.pages = [self.tools_page, guide.BoxPage(self), guide.BoardsPage(self), guide.PlayersPage(self),
-                      guide.CardsPage(self), guide.TokensPage(self), guide.PiecesPage(self), self.single_page, self.designer, self.finish]
+        self.start_page, self.finish, self.designer = StartPage(self), guide.FinishPage(self), DesignPage(self)
+        self.box_page, self.trays_page, self.single_page = guide.BoxPage(self), TraysPage(self), guide.SinglePage(self)
+        self.pages = [self.start_page, self.box_page, self.trays_page, self.single_page, self.designer, self.finish]
         side = QWidget()
         lay = QVBoxLayout(side)
         lay.setContentsMargins(0, 0, 0, 0)
@@ -124,11 +223,10 @@ class InsertPlanner(QDialog):
             if isinstance(page, guide.ContentsPage):
                 page.entry_chosen.connect(self.show_tray)
         self.cmb_step.activated.connect(lambda i: self.go(self.cmb_step.itemData(i)))
-        self.tools_page.new_game.connect(lambda: self.replace_plan(P.single_plan() if self.single else P.default_plan()))
-        self.tools_page.single.connect(self.choose_single)
-        self.tools_page.example.connect(lambda: self.replace_plan(P.el_dorado()))
-        self.tools_page.open_saved.connect(self.open_recipe)
-        self.tools_page.remove_saved.connect(self.remove_recipe)
+        self.trays_page.turned.connect(lambda: self.go(self.stack.currentIndex()))
+        self.start_page.start.connect(self.start)
+        self.start_page.go_on.connect(self.go_on)
+        self.start_page.remove.connect(self.remove_recipe)
         self.finish.save.connect(self.save_recipe)
         self.finish.chosen.connect(self.select)
         self.finish.put.connect(self.put_in_model)
@@ -153,7 +251,7 @@ class InsertPlanner(QDialog):
     def _build_box(self) -> QWidget:
         self.view, self.map = BoxView(), MapView()
         self.map.edited.connect(self.moved_by_hand)
-        self.map.selected.connect(self.select)
+        self.map.selected.connect(self.clicked)
         self.sld_lift = QSlider(Qt.Orientation.Horizontal)
         self.sld_lift.setRange(0, 100)
         self.sld_lift.setAccessibleName("Lift apart")
@@ -252,7 +350,8 @@ class InsertPlanner(QDialog):
     # ---- steps ------------------------------------------------------------------------------------------------------
     def steps(self) -> list:
         """The pages to go through: designing the trays only with the advanced settings, or when that was done."""
-        mine = [self.tools_page, self.single_page, self.designer, self.finish] if self.single else [p for p in self.pages if p is not self.single_page]
+        other = (self.box_page, self.trays_page) if self.single else (self.single_page,)
+        mine = [p for p in self.pages if p not in other]
         return [i for i, p in enumerate(self.pages) if p is self.page or p in mine and (p is not self.designer or self.advanced or p.is_changed())]
 
     def _list_steps(self):
@@ -330,17 +429,19 @@ class InsertPlanner(QDialog):
         return entry is not None or wish is not None
 
     def _name_next(self):
-        self.btn_next.setText("Skip →" if self.page.is_empty() else "Next →")
+        self.btn_next.setText(self.page.next_text())
 
     def _step_by(self, by: int):
         steps = self.steps()
         self.go(steps[max(0, min(steps.index(self.stack.currentIndex()) + by, len(steps) - 1))])
 
     def next(self):
-        self._step_by(1)
+        if not self.page.leave():
+            self._step_by(1)
 
     def back(self):
-        self._step_by(-1)
+        if self.page is self.start_page or not self.page.leave():
+            self._step_by(-1)
 
     @property
     def page(self):
@@ -429,9 +530,9 @@ class InsertPlanner(QDialog):
         self._show()
 
     def _save_draft(self, text):
-        draft = self._draft_of(self.single)
-        if draft is None:
+        if self.group_id:                                   # an insert in the model keeps its own plan
             return
+        draft = self._draft_of(self.single)
         try:
             draft.parent.mkdir(parents=True, exist_ok=True)
             draft.write_text(text, encoding="utf-8")
@@ -468,8 +569,8 @@ class InsertPlanner(QDialog):
                                 f"The tray{'s show' if not self.single else ' shows'} here as soon as you add contents.")
         self.btn_ways.setVisible(bool(self.problem))
         self._name_next()
-        if isinstance(self.page, guide.BoardsPage):
-            self.page._summary()                            # which ones lie beside the trays
+        if self.page is self.box_page:
+            self.page.boards.show_lying()
         if isinstance(self.page, guide.ContentsPage):
             self.page.show_marks()
             self.page.show_air()
@@ -524,7 +625,7 @@ class InsertPlanner(QDialog):
         self.page.load()
         self.refresh()
 
-    # ---- trays kept by name -----------------------------------------------------------------------------------------
+    # ---- kept by name -----------------------------------------------------------------------------------------------
     def save_recipe(self, name: str):
         self.refresh()
         name = name.strip()
@@ -532,35 +633,23 @@ class InsertPlanner(QDialog):
             return
         self.plan["recipe"] = name                          # saved again under the same name
         try:
-            self.recipes.save(name, self.plan)
+            self.saved.save(name, self.plan)
         except OSError as exc:
-            QMessageBox.warning(self, "Game Insert", f"The tray could not be saved: {exc}")
+            QMessageBox.warning(self, "Game Insert", f"It could not be saved: {exc}")
             return
         self.refresh()
         self.finish.name_save()
-        self.lbl_status.setText(f"✅ Saved as “{name}”. Open it again under Saved trays in the first step.")
+        self.lbl_status.setText(f"✅ Saved as “{name}”. Open it again under Go on with, in the first step.")
 
-    def open_recipe(self, name: str):
-        """Ctrl+Z brings back the tray that was there."""
-        if self.timer.isActive():
-            self.refresh()
-        try:
-            plan = self.recipes.load(name)
-        except Exception as exc:                            # a file that was changed or damaged must not stop the tool
-            applog.log("ERROR", f"Tray recipe {name} could not be opened: {exc!r}")
-            QMessageBox.warning(self, "Game Insert", f"“{name}” could not be opened: {exc}")
-            return
-        self.replace_plan(plan, plan.get("auto", True))
-        self._step_by(1)
-
-    def remove_recipe(self, name: str):
-        if QMessageBox.question(self, "Game Insert", f"Remove the saved tray “{name}”? This cannot be undone.") != QMessageBox.StandardButton.Yes:
+    def remove_recipe(self, which: tuple):
+        kind, name = which
+        if QMessageBox.question(self, "Game Insert", f"Remove the {kind} “{name}”? This cannot be undone.") != QMessageBox.StandardButton.Yes:
             return
         try:
-            self.recipes.remove(name)
+            (self.games if kind == "saved game" else self.recipes).remove(name)
         except (OSError, KeyError) as exc:
             QMessageBox.warning(self, "Game Insert", f"“{name}” could not be removed: {exc}")
-        self.tools_page.load()
+        self.start_page.load()
 
     # ---- the chosen tray --------------------------------------------------------------------------------------------
     def select(self, index: int):
@@ -568,6 +657,12 @@ class InsertPlanner(QDialog):
         self.cmb_level.setCurrentIndex(self.map.level)
         self._show_tray_fields()
         self.draw()
+
+    def clicked(self, index: int):
+        """A tray in the picture of the box from above."""
+        self.select(index)
+        if self.page is self.trays_page and self.map.place():
+            self.trays_page.point_at(self.map.place()["tray"])
 
     def show_tray(self, tray_id: str):
         """The contents chosen in the guide light up in the box."""
@@ -649,12 +744,13 @@ class InsertPlanner(QDialog):
     # ---- out of the window ------------------------------------------------------------------------------------------
     def put_in_model(self, layout: str):
         self.refresh()
+        drafted = not self.group_id
         try:
             self.group_id = self.doc.put_game_insert(self.plan, layout, self.group_id)
         except ValueError as exc:
             QMessageBox.warning(self, "Game Insert", str(exc))
             return
-        if self.single and self.draft:                      # it is in the model now, and is changed there: the next one starts empty
+        if drafted and self.single:                         # it is in the model now, and is changed there: the next one starts empty
             self._draft_of(True).unlink(missing_ok=True)
         self.accept()
 

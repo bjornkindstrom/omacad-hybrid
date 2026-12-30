@@ -105,7 +105,7 @@ def test_a_damaged_file_changes_nothing(shapes, monkeypatch, odd):
 def test_from_the_guide(shapes, tmp_path, monkeypatch):
     planner = InsertPlanner(Document(), draft=tmp_path / "draft.json")
     planner.shapes.save("Boot", {"outline": BOOT, "handles": None, "w": 33.0, "play": 0.4})
-    planner.tools_page.btn_single.click()
+    planner.start_page.btn_single.click()
     page = planner.page
     page.add("stack")
 

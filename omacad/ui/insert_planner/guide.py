@@ -18,15 +18,6 @@ from omacad.ui.insert_planner.pictures import Picture
 from omacad.ui.printer_choice import PrinterChoice, store_bed
 from omacad.ui.settings import get_settings
 
-TOOLS = [
-    ("tape", "Tape measure", "The inside of the game's box.", "A long ruler works too."),
-    ("ruler", "Ruler with mm", "Cards, figures and piles.", "Cards of a common size are in a list: nothing to measure."),
-    ("caliper", "Caliper (nice to have)", "Thickness and size of tokens.",
-     "Without one: measure 10 tokens in a pile and divide by 10. You can type 21/10."),
-    ("jug", "Measuring jug (dl or ml)", "Cubes and tokens that lie loose in a heap.", "Or a square box and the ruler."),
-    ("box", "Small square box", "Instead of the jug: pour the heap in, measure length, width and depth.", "A food box will do."),
-    ("book", "A book", "Press lightly on a pile of sleeved cards while you measure it.", "Your hand works too."),
-]
 PICTURES_DIR = DATA_DIR / "game_insert_pictures"
 MOST_COLORS = 8             # players whose colour can be chosen; more than that get the next ones
 UNITS = {"dl": 1.0, "ml": 100.0, "litres": 0.1}
@@ -53,8 +44,10 @@ class Page(QWidget):
         self.planner, self.loading, self._keys, self._extras = planner, False, {}, []
         self.lay = QVBoxLayout(self)
         self.lay.setContentsMargins(4, 4, 8, 4)
-        self.lay.addWidget(text_label(self.title, 4))
-        self.lay.addWidget(text_label(self.intro))
+        self.lbl_title, self.lbl_intro = text_label(self.title, 4), text_label(self.intro)
+        self.lay.addWidget(self.lbl_title)
+        self.lay.addWidget(self.lbl_intro)
+        self.lbl_intro.setVisible(bool(self.intro))
         if self.needs:
             self.lbl_needs = text_label(f"📏 You need: {self.needs}")
             self.lay.addWidget(self.lbl_needs)
@@ -149,98 +142,49 @@ class Page(QWidget):
     def fill(self):
         pass
 
-    def is_empty(self) -> bool:
-        """Nothing here for this game: the step can be skipped."""
+    def leave(self) -> bool:
+        """Next or Back was pressed. True: that only closed something in the page, or the page itself went on."""
         return False
 
+    def next_text(self) -> str:
+        return "Next →"
 
-class ToolsPage(Page):
-    title = "What do you want to make?"
-    new_game, example, single = Signal(), Signal(), Signal(bool)
-    open_saved, remove_saved = Signal(str), Signal(str)
-    GAME = ("The guide goes through the game one thing at a time, and the box to the right fills with trays.",
-            "Say what the tray should hold, and print it. No box to measure, nothing else to go through.")
 
-    def __init__(self, planner):
-        super().__init__(planner)
-        self.choice, both = QWidget(), QButtonGroup(self)
-        row = QHBoxLayout(self.choice)
-        row.setContentsMargins(0, 0, 0, 0)
-        self.btn_game, self.btn_single = QPushButton("A whole game"), QPushButton("Just one tray")
-        self.btn_game.setToolTip("An insert with trays for everything in the box")
-        self.btn_single.setToolTip("Quick: one tray for some cards, tokens or figures. The game you were measuring is kept")
-        hot = "rgb({:.0f}, {:.0f}, {:.0f})".format(*theme.palette().highlight[:3])
-        for b, one in ((self.btn_game, False), (self.btn_single, True)):
-            b.setCheckable(True)
-            b.setAutoDefault(False)
-            b.setMinimumHeight(44)
-            b.setStyleSheet(f"QPushButton:checked {{ border: 2px solid {hot}; font-weight: bold; }}")
-            b.clicked.connect(lambda _=False, one=one: self.single.emit(one))
-            both.addButton(b)
-            row.addWidget(b, 1)
-        self.lay.addWidget(self.choice)
-        self.lbl_choice = text_label("")
-        self.lay.addWidget(self.lbl_choice)
-        row = QHBoxLayout()
-        self.btn_new = QPushButton("New game")
-        self.btn_new.setToolTip("Start with an empty box (Ctrl+Z brings the old one back)")
-        self.btn_new.clicked.connect(lambda: self.new_game.emit())
-        self.btn_example = QPushButton("Example: El Dorado")
-        self.btn_example.setToolTip("The Quest for El Dorado with its contents filled in, to measure and correct")
-        self.btn_example.clicked.connect(lambda: self.example.emit())
-        for b in (self.btn_new, self.btn_example):
-            b.setAutoDefault(False)
-            row.addWidget(b)
-        self.lay.addLayout(row)
-        self.saved = QWidget()                                  # single trays kept by name
-        row = QHBoxLayout(self.saved)
-        row.setContentsMargins(0, 0, 0, 0)
-        self.cmb_saved = QComboBox()
-        self.cmb_saved.setAccessibleName("Saved trays")
-        self.btn_open, self.btn_remove = QPushButton("Open"), QPushButton("Remove…")
-        self.btn_open.setToolTip("Go on from the saved tray. The saved one stays as it is until you save again")
-        self.btn_open.clicked.connect(lambda: self.open_saved.emit(self.cmb_saved.currentText()))
-        self.btn_remove.clicked.connect(lambda: self.remove_saved.emit(self.cmb_saved.currentText()))
-        row.addWidget(QLabel("Saved trays:"))
-        row.addWidget(self.cmb_saved, 1)
-        for b in (self.btn_open, self.btn_remove):
-            b.setAutoDefault(False)
-            row.addWidget(b)
-        self.lay.addWidget(self.saved)
-        self.lay.addWidget(text_label("📐 <b>Type exactly what you measure, in mm.</b> Omacad adds the air that makes things easy to take out, so do "
-                                      "not add any yourself. Fields can calculate: 21/10 is fine."))
-        self.lay.addWidget(text_label("Good to have at hand, beside the game and its sleeves:"))
-        grid = QGridLayout()
-        grid.setColumnStretch(1, 1)
-        for row, (key, name, use, instead) in enumerate(TOOLS):
-            both = Picture(key, tool=True), text_label(f"<b>{name}</b><br>{use}<br><i>{instead}</i>")
-            for column, w in enumerate(both):
-                grid.addWidget(w, row, column)
-            if key == "tape":
-                self.for_box = both
-        self.lay.addLayout(grid)
-        self.lay.addStretch(1)
+class Section(QWidget):
+    """A page inside another one, folded away behind a line that says what is in it."""
 
-    def fill(self):
-        one = bool(self.plan.get("single"))
-        self.btn_single.setChecked(one)
-        self.btn_game.setChecked(not one)
-        self.choice.setVisible(not self.planner.group_id)       # an insert in the model stays what it is
-        self.lbl_choice.setText(self.GAME[one])
-        names, was = self.planner.recipes.names() if one else [], self.cmb_saved.currentText()
-        self.cmb_saved.clear()
-        self.cmb_saved.addItems(names)
-        self.cmb_saved.setCurrentIndex(max(0, names.index(was) if was in names else 0))
-        self.saved.setVisible(bool(names) and not self.planner.group_id)
-        for w in (*self.for_box, self.btn_example):
-            w.setVisible(not one)
-        self.btn_new.setText("Empty tray" if one else "New game")
-        self.btn_new.setToolTip(f"Start with an empty {'tray' if one else 'box'} (Ctrl+Z brings the old one back)")
+    def __init__(self, page: Page, told):
+        super().__init__()
+        self.page, self.told = page, told
+        self.btn = QToolButton()
+        self.btn.setCheckable(True)
+        self.btn.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+        self.btn.setAutoRaise(True)
+        self.btn.toggled.connect(self.open)
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.addWidget(self.btn)
+        lay.addWidget(page)
+        page.lbl_title.hide()
+        page.changed.connect(self.tell)
+        self.open(False)
+
+    def open(self, on: bool):
+        self.btn.setChecked(on)
+        self.btn.setArrowType(Qt.ArrowType.DownArrow if on else Qt.ArrowType.RightArrow)
+        self.page.setVisible(on)
+
+    def tell(self):
+        self.btn.setText(self.told())
+
+    def load(self):
+        self.page.load()
+        self.tell()
 
 
 class BoxPage(Page):
-    title = "The box"
-    intro = ("Measure inside the bottom half, down at the floor where it is narrowest. The height is from the floor to the "
+    title = "The game"
+    intro = ("Measure the box inside the bottom half, down at the floor where it is narrowest. The height is from the floor to the "
              "edge; if the cover's own depth leaves room above that, add it.")
     needs, picture_name = "tape measure", "box"
     air = "Omacad leaves 1 mm between the trays and each side of the box."
@@ -295,6 +239,29 @@ class BoxPage(Page):
             ("Height inside:", "height", "From the floor up to where the cover closes"))]
         self.lbl_note = text_label("")
         self.lay.addWidget(self.lbl_note)
+        self.players, self.boards = PlayersPage(planner), BoardsPage(planner)
+        self.sections = [Section(self.players, self._players_told), Section(self.boards, self._boards_told)]
+        for section in self.sections:
+            section.page.changed.connect(self.changed)
+            self.lay.addWidget(section)
+
+    def _players_told(self) -> str:
+        n = self.plan["players"]
+        return f"Players: {n}" + ("" if self.plan.get("own", True) else ", with nothing of their own")
+
+    def _boards_told(self) -> str:
+        top = self.plan["top"]
+        return f"Boards and rules on top: {top:g} mm" if top > 0 else "Boards and rules on top: none"
+
+    def load(self):
+        super().load()
+        for section in self.sections:
+            section.load()
+
+    def tune(self, hide=True):
+        super().tune(hide)
+        for section in self.sections:
+            section.page.tune(hide)
 
     def values(self):
         return dict(zip(("length", "width", "height"), self.plan["box"]))
@@ -506,16 +473,13 @@ class BoardsPage(Page):
     def values(self):
         return dict(self.pile or {}, top=self.plan["top"])
 
-    def is_empty(self):
-        return not self.piles and self.plan["top"] <= 0
-
     def store(self):
         if self.pile is None:
             self.plan["top"] = self.spn_top.value()
             return
         self.pile["name"] = self.txt_name.text().strip() or "Boards"
         self.pile.update({k: s.value() for k, s in self.spn.items()}, lies=self.cmb_lies.currentData())
-        self._summary()
+        self.show_lying()
 
     def fill(self):
         row, piles = self.lst.currentRow(), self.piles
@@ -534,9 +498,9 @@ class BoardsPage(Page):
             for k, s in self.spn.items():
                 s.setValue(self.pile[k])
             self.cmb_lies.setCurrentIndex(self.cmb_lies.findData(self.pile.get("lies", "auto")))
-        self._summary()
+        self.show_lying()
 
-    def _summary(self):
+    def show_lying(self):
         """How the piles lie, in the list and in words."""
         boards.measure(self.plan)
         lying = {b.index: b for b in boards.lay_out(self.plan)}
@@ -601,7 +565,7 @@ class BoardsPage(Page):
 class PlayersPage(Page):
     title = "The players"
     intro = ("How many can play? What each player needs of their own, such as starting cards and figures, can lie in one tray per "
-             "player. You choose what on the next pages.")
+             "player. You choose what in the next step.")
     picture_name = "players"
 
     def __init__(self, planner):
@@ -663,9 +627,6 @@ class PlayersPage(Page):
         self.chk_none.setChecked(not self.plan.get("own", True))
         self.spn_players.setEnabled(self.plan.get("own", True))
         self._show_colors()
-
-    def is_empty(self):
-        return not self.plan.get("own", True)
 
 
 class ContentsPage(Page):
@@ -743,7 +704,7 @@ class ContentsPage(Page):
         self.extra(lambda: self.plan.get("marks"), self.chk_marks, when=here)
         self.extra(lambda: self.compartment.get("mark") or self.compartment.get("marks"), self.marks, self.lbl_marks, when=here)
         self.extra(lambda: False, self.lbl_air, when=lambda: bool(self.lbl_air.text()))
-        self.lbl_skip = text_label("None of these in the game? Then skip this step.")
+        self.lbl_skip = text_label("Choose what to put in it:")
         self.lay.insertWidget(self.lay.indexOf(self.lst), self.lbl_skip)
         self.entry = None               # (tray, cell) being shown
 
@@ -796,9 +757,6 @@ class ContentsPage(Page):
         self.lst.setCurrentRow(max(0, min(row, len(found) - 1)) if found else -1)
         self.lst.blockSignals(False)
         self._show_entry()
-
-    def is_empty(self):
-        return not self.entries()
 
     def _line(self, tray, cell) -> str:
         many = f"{cell['count']} × " if "count" in cell else ""
@@ -853,6 +811,9 @@ class ContentsPage(Page):
     def settle(self):
         """A new kind of contents has got a tray of its own: where it should be instead."""
 
+    def follow(self, cell):
+        """These contents were moved, maybe to another tray."""
+
     def values(self):
         if not self.entry:
             return {}
@@ -905,6 +866,7 @@ class ContentsPage(Page):
             other = next(t for t in self.plan["trays"] if t["id"] == to)
             other["cells"].append(cell)
             other["lid"] = other["lid"] or cell["kind"] != "cards"
+        self.follow(chosen)
         self.load()
         self.lst.setCurrentRow(next(i for i, (_t, c) in enumerate(self.entries()) if c is chosen))
         self.changed.emit()
@@ -938,13 +900,6 @@ def _spins(names):
 
 
 class CardsPage(ContentsPage):
-    title = "The cards"
-    intro = ("One line for each deck you want to pick up on its own. Decks lie flat with a notch for the fingers, so you can "
-             "play straight from the tray.")
-    needs, picture_name = "ruler, and a book to press with", "cards"
-    air = f"The card without its sleeve: Omacad adds the sleeve, {P.CARD_PLAY / 2:g} mm of air on each side and {P.HEAD:g} mm above."
-    kinds, add_labels = ("cards",), {"cards": "＋ Deck"}
-
     def build_cards(self, form, f):
         f["count"] = self.whole(form, "Number of cards:", "count", 1, 2000)
         f["size"] = QComboBox()
@@ -997,58 +952,14 @@ class CardsPage(ContentsPage):
 
 
 class TokensPage(ContentsPage):
-    title = "Tokens and cubes"
-    intro = ("Add one kind at a time. Flat tokens of one size lie in piles, in holes of their own shape. Cubes and mixed bits lie in "
-             "a loose heap, easy to scoop from.")
-    needs, picture_name = "caliper or ruler for piles; measuring jug or a square box for heaps", "stack_round"
-    air = (f"Omacad adds {P.CARD_PLAY / 2:g} mm of air on each side of a token and {P.HEAD:g} mm above the pile. A loose heap gets "
-           f"{(P.AIR - 1) * 100:.0f} % more room.")
-    kinds, add_labels = ("stack", "loose"), {"stack": "＋ In piles", "loose": "＋ Loose heap"}
-
     ACROSS = {"round": "Diameter:", "hex": "Flat to flat:", "square": "Side:", "rect": "Width:", "own": "Width:"}
 
     def __init__(self, planner):
         super().__init__(planner)
         self.last_shape = "round"
-        self.cmb_together = QComboBox()
-        for text, value in (("One tray for all tokens", "one"), ("A tray for each kind", "each"), ("As chosen for each below", "own")):
-            self.cmb_together.addItem(text, value)
-        self.cmb_together.setToolTip("Trays that tokens share with cards or figures stay as they are")
-        self.cmb_together.activated.connect(lambda _i: self.together_chosen())
-        self.make_box = QWidget()
-        form = QFormLayout(self.make_box)
-        form.setContentsMargins(0, 0, 0, 0)
-        form.addRow("Make:", self.cmb_together)
-        self.lay.insertWidget(self.lay.indexOf(self.lbl_skip), self.make_box)
-        self.extra(lambda: self.plan.get("tokens", "own") != "one", self.make_box, self.tray_box,
-                   when=lambda: self.entry is not None and not self.plan.get("single"))
-
-    def fill(self):
-        self.cmb_together.setCurrentIndex(self.cmb_together.findData(self.plan.get("tokens", "own")))
-        super().fill()
-
-    def together_chosen(self):
-        if self.loading:
-            return
-        cell = self.entry[1] if self.entry else None
-        self.plan["tokens"] = self.cmb_together.currentData()
-        {"one": tokens.gather, "each": tokens.apart}.get(self.plan["tokens"], lambda _plan: None)(self.plan)
-        self.load()
-        if cell is not None:
-            self.lst.setCurrentRow(next(i for i, (_t, c) in enumerate(self.entries()) if c is cell))
-        self.changed.emit()
-
-    def move_to_tray(self):
-        if not self.loading and self.entry and self.cmb_tray.currentData() != self.entry[0]["id"]:
-            self.plan["tokens"] = "own"
-        super().move_to_tray()
 
     def new_cell(self, kind):
         return P.new_cell(kind, shape="round" if self.last_shape == "own" else self.last_shape) if kind == "stack" else P.new_cell(kind)
-
-    def settle(self):
-        if self.plan.get("tokens") == "one":
-            tokens.gather(self.plan)
 
     def picture_of(self, cell):
         return f"stack_{tokens.shape_of(cell)}" if cell["kind"] == "stack" else cell["kind"]
@@ -1138,6 +1049,7 @@ class TokensPage(ContentsPage):
             return
         tray, cell = self.entry
         change(tray, cell)
+        self.follow(cell)
         self.load()
         self.lst.setCurrentRow(next(i for i, (_t, c) in enumerate(self.entries()) if c is cell))
         self.changed.emit()
@@ -1306,12 +1218,6 @@ class TokensPage(ContentsPage):
 
 
 class PiecesPage(ContentsPage):
-    title = "Figures and odd pieces"
-    intro = "Meeples, figures, markers, dice: measure the largest of each kind at its widest, and count them."
-    needs, picture_name = "ruler", "pieces"
-    air = f"Omacad adds {P.PIECE_EDGE / 2:g} mm of air around them and {P.HEAD:g} mm above. More than {P.LAID} are poured in, with more room."
-    kinds, add_labels = ("pieces",), {"pieces": "＋ Pieces"}
-
     def build_pieces(self, form, f):
         f["count"] = self.whole(form, "Number:", "count", 1, 1000)
         f["w"] = self.number(form, "Width:", "w", 1, 300)
@@ -1321,11 +1227,11 @@ class PiecesPage(ContentsPage):
     fill_pieces, store_pieces = _spins(("count", "w", "h", "l"))
 
 
-class SinglePage(TokensPage, CardsPage, PiecesPage):
-    """Everything a tray by itself needs, on one page."""
+class AllKindsPage(TokensPage, CardsPage, PiecesPage):
+    """Everything that can lie in a tray."""
     title = "Your tray"
     intro = "Add what should lie in it, one kind at a time. The tray gets as small as it can be."
-    needs, picture_name = "", "cards"
+    picture_name = "cards"
     air = (f"Omacad adds the air: {P.CARD_PLAY / 2:g} mm on each side of cards and tokens, {P.PIECE_EDGE / 2:g} mm around figures, "
            f"{P.HEAD:g} mm above, and {(P.AIR - 1) * 100:.0f} % for a loose heap.")
     kinds = ("cards", "stack", "loose", "pieces")
@@ -1333,9 +1239,16 @@ class SinglePage(TokensPage, CardsPage, PiecesPage):
 
     def __init__(self, planner):
         super().__init__(planner)
-        self.lbl_skip.setText("Choose what to put in it:")
         self.btn_add["stack"].setToolTip("Flat tokens of one size, in piles")
         self.btn_add["loose"].setToolTip("Cubes and mixed bits that lie loose")
+        self.btn_add["pieces"].setToolTip("Meeples, figures, markers, dice")
+
+
+class SinglePage(AllKindsPage):
+    """The page for one tray by itself."""
+
+    def __init__(self, planner):
+        super().__init__(planner)
         self.limits = QWidget()
         form = QFormLayout(self.limits)
         form.setContentsMargins(0, 0, 0, 0)
@@ -1363,9 +1276,6 @@ class SinglePage(TokensPage, CardsPage, PiecesPage):
         super()._show_entry()
         self.limits.setVisible(self.entry is not None)
         self.tray_box.hide()
-
-    def is_empty(self):
-        return False                    # there is nothing else to go on to
 
     def settle(self):
         """All of it in one tray."""
@@ -1457,11 +1367,11 @@ class FinishPage(Page):
         self.recipe = QWidget()
         row = QHBoxLayout(self.recipe)
         row.setContentsMargins(0, 0, 0, 0)
-        self.txt_recipe, self.btn_save = QLineEdit(), QPushButton("Save tray")
-        self.txt_recipe.setAccessibleName("Name of the saved tray")
+        self.txt_recipe, self.btn_save = QLineEdit(), QPushButton("Save")
+        self.txt_recipe.setAccessibleName("Name to save it under")
         self.txt_recipe.setPlaceholderText("Name")
         self.txt_recipe.textChanged.connect(lambda _t: self.name_save())
-        self.btn_save.setToolTip("Keeps the tray with all its sizes and shapes. It is opened again under Saved trays in the first step")
+        self.btn_save.setToolTip("Keeps all its sizes and shapes. It is opened again under Go on with, in the first step")
         self.btn_save.setAutoDefault(False)
         self.btn_save.clicked.connect(lambda: self.save.emit(self.txt_recipe.text()))
         row.addWidget(QLabel("Save for later:"))
@@ -1470,9 +1380,9 @@ class FinishPage(Page):
         self.lay.addWidget(self.recipe)
 
     def name_save(self):
-        """The button says when a saved tray would be written over."""
+        """The button says when a saved one would be written over."""
         name = self.txt_recipe.text().strip()
-        self.btn_save.setText("Replace" if name and self.planner.recipes.match(name) else "Save tray")
+        self.btn_save.setText("Replace" if name and self.planner.saved.match(name) else "Save")
         self.btn_save.setEnabled(bool(name) and any(t["cells"] for t in self.plan["trays"]))
 
     def store(self):
@@ -1487,10 +1397,8 @@ class FinishPage(Page):
     def fill(self):
         for key, spin in self.spn.items():
             spin.setValue(self.plan[key])
-        self.recipe.setVisible(bool(self.plan.get("single")))
-        if self.plan.get("single"):
-            self.txt_recipe.setText(self.plan.get("recipe") or self.plan["name"])
-            self.name_save()
+        self.txt_recipe.setText(self.plan.get("recipe") or self.plan["name"])
+        self.name_save()
         self.cmb_layout.setItemText(0, "Standing, with its lid on" if self.plan.get("single") else "Standing in the box")
         self.printer.set_bed(P.bed(self.plan))
         self.chk_split.setChecked(P.splits(self.plan))

@@ -10,7 +10,7 @@ from PySide6.QtWidgets import QApplication
 from omacad.model.document import Document
 from omacad.model.game_insert import lookup
 from omacad.model.game_insert import plan as P
-from omacad.ui.insert_planner import InsertPlanner, box_view, guide
+from omacad.ui.insert_planner import InsertPlanner, box_view, guide, start_page, trays_page
 from omacad.ui.insert_planner.pictures import PICTURES, TOOLS, Picture
 
 
@@ -32,9 +32,22 @@ def wrong(planner):
 
 
 def page_of(planner, kind):
-    index = next(i for i, p in enumerate(planner.pages) if isinstance(p, kind))
+    """The page of this kind; for contents the one with the trays, or with the tray that is open."""
+    folded = {guide.PlayersPage: 0, guide.BoardsPage: 1}
+    index = next(i for i, p in enumerate(planner.pages) if isinstance(p, guide.BoxPage if kind in folded else kind))
     planner.go(index)
-    return planner.pages[index]
+    page = planner.pages[index]
+    if kind in folded:
+        page.sections[folded[kind]].open(True)
+        return page.sections[folded[kind]].page
+    return page
+
+
+def open_tray(planner, name):
+    """The page with this tray opened."""
+    page = page_of(planner, trays_page.TraysPage)
+    page.open(next(t["id"] for t in page.trays() if t["name"] == name))
+    return page
 
 
 def test_measured_things_become_trays(planner):
@@ -49,6 +62,7 @@ def test_measured_things_become_trays(planner):
     f["size"].setCurrentIndex(0)
     cards._size_chosen()
     f["sleeve"].setCurrentText("Premium")
+    planner.next()                                                  # done with that tray
     tokens = page_of(planner, guide.TokensPage)
     tokens.add("loose")
     f = tokens.fields["loose"]
@@ -69,7 +83,7 @@ def test_measured_things_become_trays(planner):
 
 def test_picture_follows_the_field(planner):
     planner.replace_plan(P.el_dorado())
-    page = page_of(planner, guide.CardsPage)
+    page = open_tray(planner, "Player")
     spin = page.fields["cards"]["pile50"]
     QApplication.sendEvent(spin, QFocusEvent(QEvent.Type.FocusIn))
     assert (page.picture.name, page.picture.active) == ("cards", "pile50")
@@ -84,12 +98,12 @@ def test_every_picture_draws(planner):
         assert len({blank.pixel(x, y) for x in range(0, 380, 7) for y in range(0, 210, 7)}) > 3, name
     for name in TOOLS:
         assert not Picture(name, tool=True).grab().isNull()
-    assert {t[0] for t in guide.TOOLS} == set(TOOLS)
+    assert {t[0] for t in start_page.TOOLS} == set(TOOLS)
 
 
 def test_contents_can_share_a_tray_and_part_again(planner):
     planner.replace_plan(P.el_dorado())
-    page = page_of(planner, guide.TokensPage)
+    page = open_tray(planner, "Board")
     page.lst.setCurrentRow(1)                                       # the blockades, in one tray with the caves
     assert page.entry[1]["name"] == "Blockades"
     sizes = lambda: [len(t["cells"]) for t in planner.plan["trays"] if not t["spacer"]]
@@ -143,13 +157,13 @@ def test_what_was_typed_is_there_next_time(planner, tmp_path):
     assert InsertPlanner(Document(), draft=tmp_path / "draft.json").plan == {**P.default_plan(), "auto": True, "bed": [256.0] * 3, "split": True}
 
 
-def test_into_the_model_and_changed_there(planner):
+def test_into_the_model_and_changed_there(planner, tmp_path):
     planner.replace_plan(P.el_dorado())
     planner.put_in_model("box")
     doc = planner.doc
     gid, count = planner.group_id, len(doc.bodies)
-    edit = InsertPlanner(doc, None, gid)
-    assert edit.draft is None and json.dumps(edit.plan) == json.dumps(doc.game_insert_plan(gid))
+    edit = InsertPlanner(doc, None, gid, draft=tmp_path / "draft.json")
+    assert edit.current() == ("model", gid) and json.dumps(edit.plan) == json.dumps(doc.game_insert_plan(gid))
     edit.plan["trays"][0]["lid"] = False
     edit.put_in_model("box")
     assert len(doc.object_groups) == 1 and len(doc.bodies) == count - 4
@@ -346,19 +360,15 @@ def test_piles_of_boards_are_measured_one_by_one(planner):
     assert not planner.plan["boards"] and not page.one.isHidden()
 
 
-def test_steps_without_anything_can_be_skipped(planner):
-    page = page_of(planner, guide.PiecesPage)
-    assert planner.btn_next.text() == "Skip →" and not page.lbl_skip.isHidden()
-    page.add("pieces")
-    assert planner.btn_next.text() == "Next →" and page.lbl_skip.isHidden()
+def test_players_may_have_nothing_of_their_own(planner):
     planner.replace_plan(P.el_dorado())
     page = page_of(planner, guide.PlayersPage)
     page.chk_none.setChecked(True)
     planner.refresh()
-    assert planner.btn_next.text() == "Skip →" and not any(t["per_player"] for t in planner.plan["trays"])
+    assert "nothing" in planner.box_page.sections[0].btn.text() and not any(t["per_player"] for t in planner.plan["trays"])
     cells = {c["name"]: c["count"] for t in planner.plan["trays"] for c in t["cells"]}
     assert cells["Starting cards"] == 32 and cells["Explorers"] == 8
-    assert page_of(planner, guide.CardsPage).chk_each.isHidden()
+    assert open_tray(planner, "Player").chk_each.isHidden()
 
 
 def test_a_label_is_typed_in_the_designer(planner, tmp_path):
@@ -582,7 +592,7 @@ def test_trays_can_take_half_or_a_third_of_the_height(planner):
 
 def test_advanced_settings_are_hidden_until_asked_for_or_changed(planner, tmp_path):
     planner.replace_plan(P.el_dorado())
-    page = page_of(planner, guide.CardsPage)
+    page = open_tray(planner, "Player")
     f = page.fields["cards"]
     hidden = lambda *keys: [f[k].isHidden() for k in keys]
     assert planner.btn_advanced.text() == "Show advanced settings"
@@ -597,7 +607,7 @@ def test_advanced_settings_are_hidden_until_asked_for_or_changed(planner, tmp_pa
     f["pile50"].setValue(0.0)
     planner.btn_advanced.click()
     assert hidden("pile50", "piles", "standing") == [True, False, True]     # what was changed is still there
-    page.lst.setCurrentRow(1)
+    page = open_tray(planner, "Market")
     assert hidden("piles") == [True]                                # not so for the other deck
     finish = page_of(planner, guide.FinishPage)
     assert finish.spn["wall"].isHidden() and not finish.printer.isHidden() and not finish.btn_put.isHidden()
@@ -613,14 +623,14 @@ def test_advanced_settings_are_hidden_until_asked_for_or_changed(planner, tmp_pa
 def test_trays_are_designed_with_the_advanced_settings(planner):
     planner.replace_plan(P.el_dorado())
     n = planner.pages.index(planner.designer)
-    assert n not in planner.steps() and planner.cmb_step.count() == len(planner.pages) - 2      # nor the page for a single tray
-    planner.go(planner.pages.index(page_of(planner, guide.PiecesPage)))
+    assert n not in planner.steps() and planner.cmb_step.count() == 4      # nor the page for a single tray
+    page_of(planner, trays_page.TraysPage)
     planner.next()
     assert isinstance(planner.page, guide.FinishPage) and not planner.btn_next.isEnabled()
     planner.back()
     planner.show_advanced(True)
     planner.next()
-    assert planner.page is planner.designer and planner.cmb_step.currentText().startswith("8 of 9")
+    assert planner.page is planner.designer and planner.cmb_step.currentText().startswith("4 of 5")
     planner.show_advanced(False)
     assert isinstance(planner.page, guide.FinishPage) and n not in planner.steps()
     planner.plan["trays"][0]["label"] = "ME"

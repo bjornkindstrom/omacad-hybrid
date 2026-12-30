@@ -226,37 +226,34 @@ def planner(tmp_path):
     w.deleteLater()
 
 
-def test_a_tray_is_saved_and_opened_again(planner, tmp_path, monkeypatch):
-    tools, finish = planner.tools_page, planner.finish
-    planner.go(planner.pages.index(finish))
-    assert finish.recipe.isHidden()                             # a whole game is not a tray
-    planner.go(0)
-    tools.btn_single.click()
+def test_a_tray_is_saved_and_opened_again(planner, monkeypatch):
+    start, finish = planner.start_page, planner.finish
+    start.btn_single.click()
     planner.page.add("stack")
     planner.page.entry[1].update(name="Flowers", shape="own", outline=BOOT, handles={"points": BOOT, "corners": [True] * 6, "mirror": None}, w=30.0)
     planner.refresh()
     planner.go(planner.pages.index(finish))
-    assert not finish.recipe.isHidden() and finish.btn_save.text() == "Save tray"
+    assert finish.btn_save.text() == "Save"
     finish.txt_recipe.setText("Azul: tiles")
     finish.btn_save.click()
     assert "Saved" in planner.lbl_status.text() and finish.btn_save.text() == "Replace"
     kept = json.loads(json.dumps(planner.plan))
+    start.btn_single.click()                                    # it is saved already, so not once more
+    assert not planner.plan["trays"] and planner.recipes.names() == ["Azul: tiles"]
     planner.go(0)
-    assert not tools.saved.isHidden() and tools.cmb_saved.currentText() == "Azul: tiles"
-    tools.btn_new.click()
-    assert not planner.plan["trays"]
-    tools.btn_open.click()
+    start.lst.setCurrentRow([k[:2] for k in planner.kept()].index(("saved tray", "Azul: tiles")))
+    start.btn_go_on.click()
     assert planner.page is planner.single_page and planner.plan["trays"] == kept["trays"] and planner.plan["places"] == kept["places"]
     planner.go(planner.pages.index(finish))
     assert finish.txt_recipe.text() == "Azul: tiles"            # saved again under the same name
     planner.go(0)
+    start.lst.setCurrentRow([k[:2] for k in planner.kept()].index(("saved tray", "Azul: tiles")))
     monkeypatch.setattr(QMessageBox, "question", staticmethod(lambda *a, **k: QMessageBox.StandardButton.No))
-    tools.btn_remove.click()
+    start.btn_remove.click()
     assert planner.recipes.names() == ["Azul: tiles"]
     monkeypatch.setattr(QMessageBox, "question", staticmethod(lambda *a, **k: QMessageBox.StandardButton.Yes))
-    tools.btn_remove.click()
-    assert planner.recipes.names() == [] and tools.saved.isHidden()
-
+    start.btn_remove.click()
+    assert planner.recipes.names() == [] and "saved tray" not in [k[0] for k in planner.kept()]
 
 def test_recipes_do_not_write_over_each_other(tmp_path):
     kept, plan = Recipes(tmp_path / "trays"), P.single_plan()
@@ -270,12 +267,12 @@ def test_recipes_do_not_write_over_each_other(tmp_path):
 
 
 def test_a_damaged_recipe_does_not_stop_the_window(planner, monkeypatch):
-    planner.choose_single(True)
+    planner.start("tray")
     planner.recipes.save("Odd", {"trays": 5})
     said = []
     monkeypatch.setattr(QMessageBox, "warning", staticmethod(lambda *a, **k: said.append(a[2])))
     before = planner.plan
-    planner.open_recipe("Odd")
+    planner.go_on(("saved tray", "Odd"))
     assert said and planner.plan is before
 
 

@@ -21,6 +21,27 @@ def plan_with(*cells, **values):
     return plan
 
 
+def gather(plan) -> None:
+    """All tokens into one tray, and what each player has of their own into one for each player. Trays shared with cards or
+    figures were put together on purpose, and stay."""
+    plan["tokens"] = "one"
+    for own in (False, True):
+        trays = [t for t in plan["trays"] if tokens.only_tokens(t) and t["per_player"] == own]
+        if len(trays) < 2:
+            continue
+        first, rest = trays[0], trays[1:]
+        if first["name"] in {c["name"] for c in first["cells"]}:
+            first["name"] = "Tokens"
+        for t in rest:
+            first["cells"] += t["cells"]
+            first["lid"] = first["lid"] or t["lid"]
+        for k in ("layout", "made", "least"):
+            first.pop(k, None)
+        gone = {t["id"] for t in rest}
+        plan["trays"] = [t for t in plan["trays"] if t["id"] not in gone]
+        plan["places"] = [p for p in plan["places"] if p["tray"] not in gone]
+
+
 def pile(shape, w, count=20, t=2.0, **values):
     usual = {k: values.pop(k) for k in ("h", "piles") if k in values}
     return {**P.new_cell("stack", shape=shape, w=w, count=count, t=t, **usual), **values}
@@ -73,7 +94,7 @@ def m3d_filled(section):
 @pytest.mark.parametrize("values", ({}, {"compact": False}, {"lids": "press"}, {"chamfer": 1.0}))
 def test_all_kinds_in_one_printable_tray(values):
     plan = plan_with(*mixed(), **values)
-    tokens.gather(plan)
+    gather(plan)
     placed = arranged(plan)
     tray = next(a for a in placed if a.tray["cells"])
     assert [t["name"] for t in plan["trays"] if t["cells"]] == ["Tokens"] and len(tray.tray["cells"]) == 5
@@ -106,7 +127,7 @@ def test_a_tray_for_each_kind_and_back():
     plan = plan_with(*mixed())
     P.new_tray(plan, "Market", [P.new_cell("cards"), pile("round", 20)])
     P.new_tray(plan, "Own", [pile("hex", 20)], per_player=True)
-    tokens.gather(plan)
+    gather(plan)
     assert [len(t["cells"]) for t in plan["trays"]] == [5, 2, 1]                # shared with cards, and each player's own: left alone
     tokens.lay_out(plan)
     assert plan["trays"][0]["layout"] == plan["trays"][0]["made"]
@@ -117,7 +138,7 @@ def test_a_tray_for_each_kind_and_back():
 
 def test_the_layout_follows_the_contents_until_it_is_changed_by_hand():
     plan = plan_with(*mixed()[:3])
-    tokens.gather(plan)
+    gather(plan)
     arranged(plan)
     tray = plan["trays"][0]
     again = json.loads(json.dumps(plan))
@@ -134,7 +155,7 @@ def test_the_layout_follows_the_contents_until_it_is_changed_by_hand():
 def test_too_many_for_one_tray_offers_a_tray_for_each():
     plan = plan_with(*(pile("round", 60 + i, 60) for i in range(4)))
     plan["box"] = [300.0, 300.0, 60.0]
-    tokens.gather(plan)
+    gather(plan)
     tokens.lay_out(plan)
     if pack.arrange(plan) is None:
         pytest.fail("these should not go in one tray")
@@ -168,14 +189,8 @@ def test_the_page_builds_the_tray_kind_by_kind(planner):
         assert planner.chk_only.isChecked() and planner.map.place()["tray"] == used[0]["id"]      # it is what one sees
         colors = {tuple(c[:3]) for c in planner.view.doc.body_colors.values()}
         assert sum(any(c == pytest.approx(t) for t in box_view.TOKENS) for c in colors) == n
-    page.cmb_together.setCurrentIndex(page.cmb_together.findData("each"))
-    page.together_chosen()
-    planner.refresh()
-    for row in range(3):
-        page.lst.setCurrentRow(row)
-        assert planner.map.place()["tray"] == page.entry[0]["id"] and len(page.entry[0]["cells"]) == 1
-    planner.undo()
-    assert planner.plan["tokens"] == "one" and page.cmb_together.currentData() == "one"
+    planner.next()                                          # done: back to the list, and the box as it was
+    assert planner.page is page and page.open_id is None and not planner.chk_only.isChecked() and page.lst_trays.count() == 1
 
 
 def test_a_draft_from_before_keeps_its_trays(tmp_path):
@@ -204,7 +219,7 @@ def in_two_rows(plan, tray):
 @pytest.mark.parametrize("name, longest", (("round", 175), ("mixed", 220), ("many", 215)))
 def test_many_kinds_lie_back_to_back(name, longest):
     plan = plan_with(*(pile(shape, w, n) for shape, w, n in KINDS[name]))
-    tokens.gather(plan)
+    gather(plan)
     a = next(a for a in arranged(plan) if a.tray["cells"])
     w, d, h = (a.place[k] for k in "wdh")
     assert max(w, d) <= longest and len(a.tray["cells"]) == len(KINDS[name])
@@ -219,7 +234,7 @@ def test_many_kinds_lie_back_to_back(name, longest):
 
 def test_a_large_kind_shares_its_depth_with_small_ones():
     plan = plan_with(pile("square", 60, 4), pile("square", 26, 4), pile("square", 32, 4), pile("square", 60, 4, t=2.1))
-    tokens.gather(plan)
+    gather(plan)
     tokens.lay_out(plan)
     tray = plan["trays"][0]
     small = {c["id"] for c in tray["cells"] if c["w"] < 60}
@@ -232,7 +247,7 @@ def test_a_large_kind_shares_its_depth_with_small_ones():
 
 def test_exact_sizes_are_those_that_were_searched_for():
     plan = plan_with(*mixed())
-    tokens.gather(plan)
+    gather(plan)
     tokens.lay_out(plan)
     tray = {**plan["trays"][0]}
     piles = {**tray, "cells": [c for c in tray["cells"] if c["kind"] == "stack"]}
@@ -247,7 +262,7 @@ def test_exact_sizes_are_those_that_were_searched_for():
 
 def test_words_do_not_move_the_compartments():
     plan = plan_with(*mixed())
-    tokens.gather(plan)
+    gather(plan)
     tokens.lay_out(plan)
     tray, before = plan["trays"][0], tokens._arranged.cache_info().misses
     tray["cells"][1]["marks"] = ["A"]

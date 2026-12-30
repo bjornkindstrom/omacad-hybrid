@@ -158,7 +158,7 @@ def planner(tmp_path):
 
 
 def test_it_is_chosen_in_the_guide(planner):
-    planner.tools_page.btn_single.click()
+    planner.start_page.btn_single.click()
     page = planner.page
     f = page.fields["stack"]
     page.add("stack")

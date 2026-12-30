@@ -1,4 +1,4 @@
-"""Trays, and tokens' own shapes, that are kept by name to be used again. One JSON file each."""
+"""Games, single trays, and tokens' own shapes, that are kept by name to be used again. One JSON file each."""
 import json
 from pathlib import Path
 from typing import Dict, Optional
@@ -32,6 +32,10 @@ class Kept:
         """The one with this name, whatever its capital letters."""
         return next((n for n in self._files() if n.casefold() == name.strip().casefold()), None)
 
+    def free_name(self, name: str) -> str:
+        """The name itself, or with a number when it is taken."""
+        return next(n for n in (name, *(f"{name} {i}" for i in range(2, 10000))) if self.match(n) is None)
+
     def save(self, name: str, what: dict):
         """Writes over the one with the same name."""
         name, files = name.strip(), self._files()
@@ -55,12 +59,19 @@ class Kept:
 
 
 class Recipes(Kept):
+    """Single trays."""
     NAME, WHAT = "recipe", "plan"
+    empty = staticmethod(P.single_plan)
 
     def load(self, name: str) -> dict:
-        plan = P.renew({**P.single_plan(), "version": 1, **super().load(name)})
+        plan = P.renew({**self.empty(), "version": 1, **super().load(name)})
         P.checks(plan)                                          # a broken one stops here, not in the window
         return plan
+
+
+class Games(Recipes):
+    """Whole games."""
+    empty = staticmethod(P.default_plan)
 
 
 class Shapes(Kept):

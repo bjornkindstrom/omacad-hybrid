@@ -55,9 +55,9 @@ def test_a_low_limit_gives_more_piles_and_too_low_is_said():
 def test_a_quick_tray_is_made_in_three_steps(planner, tmp_path):
     planner.plan["box"][0] = 222.0
     planner.refresh()
-    planner.tools_page.btn_single.click()
+    planner.start_page.btn_single.click()
     page = planner.page
-    assert page is planner.single_page and [planner.pages[i] for i in planner.steps()] == [planner.tools_page, page, planner.finish]
+    assert page is planner.single_page and [planner.pages[i] for i in planner.steps()] == [planner.start_page, page, planner.finish]
     assert planner.below.isHidden() and planner.cmb_size.isHidden() and planner.btn_next.text() == "Next →"
     page.add("cards")
     page.fields["cards"]["name"].setText("Dragons")
@@ -67,37 +67,34 @@ def test_a_quick_tray_is_made_in_three_steps(planner, tmp_path):
     planner.refresh()
     assert len(planner.plan["trays"]) == 1 and [c["kind"] for c in planner.plan["trays"][0]["cells"]] == ["cards", "stack", "loose", "pieces"]
     assert planner.lbl_status.text().startswith("✅ Ready to print") and not planner.found
-    assert page.tray_box.isHidden() and page.chk_each.isHidden() and page.make_box.isHidden()
+    assert page.tray_box.isHidden() and page.chk_each.isHidden()
     planner.show_advanced(True)
-    assert page.tray_box.isHidden() and page.make_box.isHidden() and planner.chk_boards.isHidden() and planner.designer in [planner.pages[i] for i in planner.steps()]
+    assert page.tray_box.isHidden() and planner.chk_boards.isHidden() and planner.designer in [planner.pages[i] for i in planner.steps()]
     planner.show_advanced(False)
     planner.next()
     assert planner.page is planner.finish and planner.finish.btn_export.isEnabled()
     assert len(planner.export_to(tmp_path)) >= 1
     kept = json.dumps(planner.plan)
     planner.go(0)
-    planner.tools_page.btn_game.click()                             # the game is as it was left, and so is the tray
-    assert not planner.single and planner.plan["box"][0] == 222.0 and isinstance(planner.page, guide.BoxPage)
+    planner.go_on(("draft", "game"))                                # the game is as it was left, and so is the tray
+    assert not planner.single and planner.plan["box"][0] == 222.0 and planner.page is planner.trays_page
     assert not planner.below.isHidden()
     planner.go(0)
-    planner.tools_page.btn_single.click()
+    planner.go_on(("draft", "tray"))
     assert json.dumps(planner.plan) == kept
     planner.put_in_model("box")
     assert planner.doc.game_insert_plan(planner.group_id)["single"]
     edit = InsertPlanner(planner.doc, None, planner.group_id)
-    assert edit.single and edit.page is edit.finish
-    edit.go(0)
-    assert edit.tools_page.choice.isHidden()                        # it does not turn into a game
+    assert edit.single and edit.page is edit.single_page            # where it is changed
     edit.deleteLater()
     again = InsertPlanner(Document(), draft=tmp_path / "draft.json")
     assert not again.single and again.plan["box"][0] == 222.0
-    again.choose_single(True)
-    assert again.single and not again.plan["trays"]                 # the last one is in the model
+    assert [k[:2] for k in again.kept()] == [("draft", "game")]     # the tray is in the model
     again.deleteLater()
 
 
 def test_the_height_that_is_typed_is_the_height_outside(planner):
-    planner.choose_single(True)
+    planner.start("tray")
     page = planner.page
     page.add("cards")
     page.fields["cards"]["count"].setValue(100)
@@ -110,10 +107,10 @@ def test_the_height_that_is_typed_is_the_height_outside(planner):
 def test_every_page_with_sizes_says_that_the_air_is_added(planner):
     for page in planner.pages:
         text = " ".join(label.text() for label in page.findChildren(QLabel))
-        if isinstance(page, (guide.BoxPage, guide.BoardsPage, guide.ContentsPage)):
+        if isinstance(page, (guide.BoxPage, guide.ContentsPage)):
             assert "Type the exact size" in text and "Omacad" in page.air
-    assert "0.5 mm" in guide.CardsPage.air and "15 %" in guide.TokensPage.air       # what the plan really adds
-    assert "Type exactly what you measure" in " ".join(label.text() for label in planner.tools_page.findChildren(QLabel))
+    assert "0.5 mm" in planner.trays_page.air and "15 %" in planner.trays_page.air       # what the plan really adds
+    assert "Type exactly what you measure" in " ".join(label.text() for label in planner.start_page.findChildren(QLabel))
 
 
 @pytest.mark.parametrize("size", [(200, 60), (60, 200), (70, 34), (30, 90), (24, 60), (60, 20), (45, 45)])

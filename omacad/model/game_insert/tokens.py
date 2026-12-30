@@ -1,6 +1,6 @@
-"""Tokens in piles: their shapes, and one tray for all of them or one for each kind.
+"""Tokens in piles: their shapes, and how several kinds lie in one tray.
 
-plan["tokens"] is "one", "each" or "own" (left as the trays were put together by hand). A tray whose compartments Omacad has
+plan["tokens"] is "one" (Omacad lays them out), "each" (every kind has a tray of its own) or "own" (left as they were put together by hand). A tray whose compartments Omacad has
 laid out in rows has the same tree in "made" as in "layout"; once it is changed by hand they differ, and it is left alone.
 
 Several kinds can lie in the same pile: the lowest has the compartment, and the others are in its cell["over"], from the bottom up."""
@@ -180,27 +180,6 @@ def only_tokens(tray) -> bool:
     """A tray with nothing but tokens and cubes in it."""
     return bool(tray["cells"]) and not tray["spacer"] and not tray.get("bag") and all(
         c["kind"] in ("stack", "loose") and max(P.content_size(c)[:2]) <= LARGEST for c in tray["cells"])
-
-
-def gather(plan) -> None:
-    """All tokens into one tray, and what each player has of their own into one for each player. Trays shared with cards or
-    figures were put together on purpose, and stay."""
-    plan["tokens"] = "one"
-    for own in (False, True):
-        trays = [t for t in plan["trays"] if only_tokens(t) and t["per_player"] == own]
-        if len(trays) < 2:
-            continue
-        first, rest = trays[0], trays[1:]
-        if first["name"] in {c["name"] for c in first["cells"]}:
-            first["name"] = "Tokens"
-        for t in rest:
-            first["cells"] += t["cells"]
-            first["lid"] = first["lid"] or t["lid"]
-        for k in ("layout", "made", "least"):
-            first.pop(k, None)
-        gone = {t["id"] for t in rest}
-        plan["trays"] = [t for t in plan["trays"] if t["id"] not in gone]
-        plan["places"] = [p for p in plan["places"] if p["tray"] not in gone]
 
 
 def apart(plan) -> bool:

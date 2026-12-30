@@ -141,7 +141,7 @@ def test_no_text_is_cut(screen):
 
 def test_the_size_goes_back_to_the_guide_and_the_outline(screen, tmp_path, monkeypatch):
     planner = InsertPlanner(Document(), draft=tmp_path / "draft.json")
-    planner.tools_page.btn_single.click()
+    planner.start_page.btn_single.click()
     page, seen = planner.page, []
     page.add("stack")
 
