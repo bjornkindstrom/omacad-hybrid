@@ -1,4 +1,10 @@
-# Hybrid-experiment — 0.9.9.80.354
+# Hybrid-experiment — 0.9.9.80.355
+
+## 0.9.9.80.355 - 2026-12-30
+
+### Changed
+- **Sliding lids are thicker and snap harder**, in Game Insert and in the script *Box with Sliding Lid*. The lid is 1.6 mm (1.0 before). The tongues bite deeper and over a taller surface, and the bump they snap past is steeper on the way out than on the way in. The springs that hold a tray's foot, in the lid of the tray below or in its own lid put under it, bite 0.45 mm instead of 0.25.
+- A tray with a sliding lid needs 1.2 mm more height for the same contents. Lids and trays printed with earlier versions do not fit the new ones.
 
 ## 0.9.9.80.354 - 2026-12-30
 

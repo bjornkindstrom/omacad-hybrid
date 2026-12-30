@@ -4,6 +4,7 @@ import json
 import math
 
 import manifold3d as m3d
+import numpy as np
 import pytest
 
 from omacad.model.document import Document
@@ -40,7 +41,7 @@ def test_el_dorado_fits_and_lies_still(dorado):
     assert P.checks(dorado) == []
     assert not P.arrange_needed(dorado)
     assert len([p for p in dorado["places"] if p["tray"] == "t1"]) == 4         # one for each player
-    assert solids.grams(solids.build(dorado)) < (290 if dorado["lids"] == "slide" else 275)
+    assert solids.grams(solids.build(dorado)) < (305 if dorado["lids"] == "slide" else 275)
 
 
 def test_same_plan_gives_the_same_arrangement(dorado):
@@ -100,7 +101,6 @@ def test_a_low_pile_lies_high_and_is_carried(dorado):
 
 def test_no_supports_needed(dorado):
     """No face looks down flatter than 45°, except on the plate itself."""
-    import numpy as np
     for part in solids.build(dorado):
         mesh = part.solid.to_mesh64()
         v = np.asarray(mesh.vert_properties)[:, :3]
@@ -152,9 +152,33 @@ def test_the_tongues_that_lock_a_lid_are_short_and_stiff():
     lid = solids._slide_lid(w, d, wall)
     x, y = wall + solids.SLIDE_PLAY, wall + solids.SLIDE_PLAY + solids.EDGE
     filled = lambda x0, x1, y0, y1: (lid ^ solids._box(x0, y0, 0.1, x1, y1, 0.9)).volume() / ((x1 - x0) * (y1 - y0) * 0.8)
-    assert filled(x + 6, x + 11.9, y + 0.05, y + 0.95) < 1e-6           # the slit ...
-    assert filled(x + 12.1, x + 15, y + 0.05, y + 0.95) == pytest.approx(1.0)      # ... ends here
-    assert filled(x + 6, x + 11.9, y + 1.05, y + 1.2) == pytest.approx(1.0)        # and is no wider
+    assert filled(x + 6, x + 12.9, y + 0.05, y + 0.95) < 1e-6           # the slit ...
+    assert filled(x + 13.1, x + 16, y + 0.05, y + 0.95) == pytest.approx(1.0)      # ... ends here
+    assert filled(x + 6, x + 12.9, y + 1.05, y + 1.2) == pytest.approx(1.0)        # and is no wider
+
+
+@pytest.mark.parametrize("size", [(33.3, 39.8, 27.5), (105.5, 51.7, 23.3), (70.0, 90.0, 30.0)])
+def test_lids_are_thick_and_bite_in_both_joints(size):
+    """The report (its tray is the first): a thicker lid, and more snap both in its tray and under the foot."""
+    _plan, (tray, lid, high, _lid) = sliding(size)
+    w, d, _h = size
+    under = lid.bounding_box()[2]
+    middle = lid ^ solids._box(w / 2 - 2, d / 2 - 2, 0, w / 2 + 2, d / 2 + 2, 99)
+    assert middle.bounding_box()[5] - under == pytest.approx(P.LID_PLATE) and P.LID_PLATE >= 1.5
+    side = lambda m: m ^ solids._box(0, 0, 0, w, d / 2, 99)        # one of the two tongues
+    bite = side(tray ^ lid.translate([0.9, 0, 0])).bounding_box()
+    assert bite[4] - bite[1] > 0.5 and bite[5] - bite[2] > 1.0      # how far the tongue bends, and how high the contact is
+    foot = (lid ^ high.translate([0, 0, 0.6])).bounding_box()
+    assert foot[0] < w / 2 < foot[3]                                # both ends hold
+    end = (lid ^ high.translate([0, 0, 0.6]) ^ solids._box(0, 0, 0, w / 2, d, 99)).bounding_box()
+    assert end[3] - end[0] > 0.4                                    # was 0.25 at most
+
+
+def test_the_springs_in_a_lid_are_long_enough_not_to_break():
+    for d in np.arange(30.0, 200.0, 0.7):
+        half, bump = solids._spring(d, 1.6)
+        assert (half == bump == 0.0) if d < 36.2 else (bump >= 2.0 - 1e-9 and half - bump == pytest.approx(solids.BEND))
+        assert half <= d / 2 - 1.6 - 7.5 + 1e-9 or half == 0.0      # clear of the tongues' slits
 
 
 def test_a_tray_is_never_rounded_down_below_its_contents():
@@ -379,7 +403,7 @@ def test_small_trays_leave_room_and_have_no_shelves(dorado):
         big = next((b for b in P.settle(dorado) if b.label == a.label and not b.tray["spacer"]), None)
         if big is None or a.tray["spacer"]:
             continue
-        assert a.place["h"] < big.place["h"] - 10
+        assert a.place["h"] < big.place["h"] - 9
         for well in P.wells(small, a.tray, a.place["w"], a.place["d"], a.place["h"]):
             assert P.lift(small, a.tray, a.place["h"], well) == 0
     low = solids.build(small)
@@ -484,7 +508,7 @@ def decks_in_a_low_box(**cell):
     return plan
 
 
-@pytest.mark.parametrize("lids, high", [("press", "30.6 mm high, 4.1"), ("slide", "30.5 mm high, 4.0")])
+@pytest.mark.parametrize("lids, high", [("press", "30.6 mm high, 4.1"), ("slide", "31.7 mm high, 5.2")])
 def test_a_deck_that_is_too_high_says_by_how_much_and_what_helps(lids, high):
     from omacad.model.game_insert import rescue
     plan = {**decks_in_a_low_box(), "lids": lids}

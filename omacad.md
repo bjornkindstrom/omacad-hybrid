@@ -104,6 +104,15 @@ Kör aldrig tester på den riktiga skärmen (Björns regel, `~/.claude/CLAUDE.md
 
 # Dagbok (senaste först)
 
+## Skjutlock: tjockare lock och hårdare snäpp, även mot foten — 2026-12-30 (0.9.9.80.355, rapport 20261230-125145)
+- **Orsak**: locket var 1,0 mm. Tungans raka sida var bara 0,5 mm hög, så knölen tog i en smal remsa. I lockets ändar var greppet om foten 0,25 mm, ungefär lika mycket som utskriftens fel.
+- **Locket**: `P.LID_PLATE` 1,6 och `SLIDE_NEST` 1,6; `SEAT` är summan. Rälsen, knölen och tungan räknas från plattans ovansida (`over`), så de följer med om tjockleken ändras.
+- **Tungorna**: griper 0,6 mm (0,5) över 1,1 mm höjd. `TONGUE` 13, så töjningen är kvar på ca 2,2 %. Knölen är 45° på vägen in och 55° på vägen ut. Beräknad kraft för att dra ut locket: ca 1,9 gånger.
+- **Foten**: griper 0,45 mm, med 45° undersida. `_spring` ger fjäderns och knölens halva längd: knölen blir kortare på små lådor så att `BEND` 7 mm fjäder finns kvar på var sida (annars över 5 % töjning). Långa fjädrar är kortade till 12 mm, för de var för veka. `SLIDE_FOOT` 1,55 och `SLIDE_FLOOR` 1,4 ger plats för den djupare skåran.
+- Beräknad kraft för att lossa foten: ca 3,5 gånger på 45 mm djupa lådor och ca 10 på dem från 52 mm, men bara ca 1,1 gånger på rapportens (39,8 mm), där fjädern redan var kort och styv. Där är vinsten det djupare greppet.
+- Priset: 1,2 mm mer höjd per låda och mer plast (El Dorado med små lådor 206 → 236 g). Handplacerade lådor kan bli "too small" när de öppnas i guiden. Nya lock passar inte gamla lådor. Samma mått i `sliding_lid_box.py`, ändra i båda.
+- Krafterna är balkformler, inte mätta. Inte provutskrivet. Test: `test_lids_are_thick_and_bite_in_both_joints`, `test_the_springs_in_a_lid_are_long_enough_not_to_break`.
+
 ## Game Insert: bara en låda, exakta mått och läsbar text — 2026-12-30 (0.9.9.80.354, Björn)
 - **Bara en låda**: första sidan frågar *A whole game* eller *Just one tray*. `P.single_plan()` har `plan["single"]`: `box` är då största tillåtna mått, inte en spellåda. `pack._by_itself` tar formen med minst plast plus `AREA` för bottenytan (annars blev 50 kort två låga högar), utan ramar. `checks` hoppar över det som handlar om lådan runt om.
 - `guide.SinglePage` ärver korten, tokens och figurerna, så ett nytt fält där syns även här. Allt nytt läggs i samma låda (`settle`).

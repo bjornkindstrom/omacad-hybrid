@@ -16,11 +16,12 @@ DENSITY = 1.24e-3           # g/mm³, PLA; walls this thin are printed solid
 SHELF = 10.0                # how far a corner shelf goes in under a pile
 LETTERS = 0.6               # height of the text on a lid, three layers
 SLIDE_PLAY = 0.35           # between a sliding lid and the walls beside it
-PLATE, EDGE = 1.0, 1.95     # a sliding lid's thickness, and the width of the edge around it
-TONGUE, SLIT = 12.0, 1.0    # the tongues beside a sliding lid's edge, and the slit behind them: shorter is much stiffer
+EDGE = 1.95                 # width of the edge around a sliding lid
+TONGUE, SLIT = 13.0, 1.0    # the tongues beside a sliding lid's edge, and the slit behind them: shorter is much stiffer
 CUT_IN = 0.4                # depth of the text in a sliding lid: a tray stands on it
 RAIL = 1.1                  # how far the rail that holds a sliding lid reaches in from the wall
-CATCH = 5.0                 # half the length of the bump that holds the tray above
+CATCH = 5.0                 # at most half the length of the bump that holds the tray above
+BEND = 7.0                  # of the spring on each side of that bump: shorter breaks
 LEDGE = 2.5                 # floor that stays beside walls, notches and other holes when the floor next to a token is opened
 RIB = 0.05                  # how much a lid's ribs press against the rim
 
@@ -98,23 +99,26 @@ def _along_y(points, y0, y1) -> m3d.Manifold:
         np.array([[1, 0, 0, 0], [0, 0, 1, y0], [0, 1, 0, 0]], dtype=float))
 
 
-def _spring(d, wall) -> float:
-    """Half the length of the springs in the ends of a sliding lid; 0 when the lid is too narrow for them."""
-    half = min(15.5, (d - 2 * wall) / 2 - 9.0)
-    return half if half > CATCH + 3.0 else 0.0
+def _spring(d, wall) -> Tuple[float, float]:
+    """Half the length of the springs in the ends of a sliding lid, and of the bump on each; 0, 0 when the lid is too narrow."""
+    half = min(CATCH + BEND, (d - 2 * wall) / 2 - 7.5)
+    return (half, half - BEND) if half >= BEND + 2.0 else (0.0, 0.0)
 
 
 def _slide_shell(w, d, h, wall, floor, chamfer=None) -> Tuple[m3d.Manifold, m3d.Manifold]:
     """(outside, hollow) of a tray whose lid slides in from the right. The long sides hold the lid between a ledge and a rail,
     the right side ends under it, and the foot goes down inside the edge of the lid below, where it clicks. With a `chamfer`
     there is no foot, only that chamfer around the bottom."""
-    s, foot, seat = (wall + P.SLIDE_IN, P.SLIDE_FOOT, h - P.SEAT) if chamfer is None else (chamfer, 0.0, h - P.SEAT)
+    s, foot = (wall + P.SLIDE_IN, P.SLIDE_FOOT) if chamfer is None else (chamfer, 0.0)
+    seat = h - P.SEAT                                           # the lid's underside, and the top of its plate
+    over = seat + P.LID_PLATE
     r = max(P.RADIUS, s + 0.45)                                 # round corners all the way down: they widen at 45° too
     rings = [(0, s + 0.25), (0.25, s), (foot, s)] if chamfer is None else [(0, s)] if s > 0 else []
     outside = _stack(w, d, rings + [(foot + s, 0), (h, 0)], r)
-    if chamfer is None and _spring(d, wall):
-        ends = (d / 2 - CATCH - 0.6, d / 2 + CATCH + 0.6)
-        groove = [(s - 1, 0.35), (s, 0.35), (s + 0.45, 0.8), (s, foot), (s - 1, foot)]
+    catch = _spring(d, wall)[1]
+    if chamfer is None and catch:
+        ends = (d / 2 - catch - 0.6, d / 2 + catch + 0.6)
+        groove = [(s - 1, 0.35), (s, 0.35), (s + 0.6, 0.95), (s, foot), (s - 1, foot)]
         outside -= _along_y(groove, *ends) + _along_y([(w - x, z) for x, z in groove], *ends)
     bend = foot + (math.sqrt(2) - 1) * wall
     if chamfer is None:
@@ -124,13 +128,13 @@ def _slide_shell(w, d, h, wall, floor, chamfer=None) -> Tuple[m3d.Manifold, m3d.
         rings = [(floor, wall + bend + s - floor), (bend + s, wall)] if bend + s > floor + 0.01 else [(floor, wall)]
     hollow = _stack(w, d, rings + [(h + 1, wall)], r)
     ledge = [(wall - 0.3, seat - 1.75), (wall + 1.05, seat - 0.4), (wall + 1.05, seat), (wall - 0.3, seat)]
-    rail = [(wall - 0.3, seat + 0.37), (wall + RAIL, seat + 1.77), (wall + RAIL, h + 2), (wall - 0.3, h + 2)]
-    at, tip = wall + 4.35, wall + 0.85                          # the bump the lid snaps past
-    bump = m3d.Manifold.hull_points(np.array([(x, y, z) for z in (seat - 0.1, seat + 1.4) for x, y in (
-        (at - 1.15, wall - 0.3), (at + 1.15, wall - 0.3), (at + 0.12, tip - 0.12), (at, tip), (at - 0.12, tip - 0.12))]))
+    rail = [(wall - 0.3, over - 1.0), (wall + RAIL, over + 0.4), (wall + RAIL, h + 2), (wall - 0.3, h + 2)]
+    at, tip = wall + 4.35, wall + 0.95                          # the bump the lid snaps past: easy in, steeper on the way out
+    bump = m3d.Manifold.hull_points(np.array([(x, y, z) for z in (seat - 0.1, over) for x, y in (
+        (at - 0.91, wall - 0.3), (at + 1.25, wall - 0.3), (at + 0.12, tip - 0.12), (at, tip), (at - 0.12, tip - 0.12))]))
     front = _along_x(ledge, 0, w) + _along_x(rail, 0, w) + bump
     hollow -= front + front.mirror([0, 1, 0]).translate([0, d, 0])
-    way = [(wall, seat), (wall, seat + 0.67), (wall + RAIL, seat + 1.77), (wall + RAIL, h + 1)]
+    way = [(wall, seat), (wall, over - 0.7), (wall + RAIL, over + 0.4), (wall + RAIL, h + 1)]
     way = way + [(d - y, z) for y, z in reversed(way)]          # out through the right side
     return outside, hollow + _along_x(way[::-1], w - r, w + 1)
 
@@ -482,25 +486,26 @@ def _slide_lid(w, d, wall, label="", clicks=True) -> m3d.Manifold:
     side = wall + SLIDE_PLAY
     wide, deep, end = w - side - 0.1, d - 2 * side, wall + 2.2
     ring = lambda inset, z: np.column_stack([_outline(wide, deep - 2 * inset, 0.0, 2.0 - inset) + [0, inset], np.full(28, z)])
-    lid = m3d.Manifold.hull_points(np.vstack([ring(0.0, 0.0), ring(0.0, 0.5), ring(1.1, 1.6)]))
-    lid += m3d.Manifold.hull_points(np.vstack([ring(1.1, 1.5), ring(1.1, P.SEAT - 0.1)]))
-    cut = [_box(EDGE, EDGE, PLATE, wide - end, deep - EDGE, 9)]
+    lid = m3d.Manifold.hull_points(np.vstack([ring(0.0, 0.0), ring(0.0, P.LID_PLATE - 0.5), ring(1.1, P.LID_PLATE + 0.6)]))
+    lid += m3d.Manifold.hull_points(np.vstack([ring(1.1, P.LID_PLATE + 0.5), ring(1.1, P.SEAT - 0.1)]))
+    cut = [_box(EDGE, EDGE, P.LID_PLATE, wide - end, deep - EDGE, 9)]
     tongue = min(TONGUE, wide * 0.4)
     for m in (_box(-1, EDGE, -1, tongue, EDGE + SLIT, 9),
-              m3d.CrossSection([[(2.95, -1), (5.05, -1), (5.05, -0.3), (4.1, 0.65), (3.9, 0.65), (2.95, -0.3)]]).extrude(1.75)
+              m3d.CrossSection([[(3.08, -1), (5.15, -1), (5.15, -0.3), (4.1, 0.75), (3.82, 0.75), (3.08, -0.3)]]).extrude(P.LID_PLATE + 0.75)
               .translate([0, 0, -0.1])):
         cut += [m, m.mirror([0, 1, 0]).translate([0, deep, 0])]
-    half, mid, keep = _spring(d, wall) if clicks else 0.0, deep / 2, []
+    (half, bump), mid, keep = _spring(d, wall) if clicks else (0.0, 0.0), deep / 2, []
     if half:
         cut += [_box(-1, mid - half + 0.5, -1, 0.75, mid + half - 0.5, 9), _box(EDGE, mid - half, -1, EDGE + 1, mid + half, 9),
                 _box(wide - end - 1, mid - half, -1, wide - end, mid + half, 9),
                 _box(wide - end + 1.2, mid - half + 0.1, -1, wide - end + 2, mid + half - 0.1, 9)]      # a nail pulls here
-        catch = [(EDGE - 0.3, 0.75), (EDGE, 1.2), (EDGE + 0.45, 1.85), (EDGE + 0.1, P.SEAT - 0.1), (EDGE - 0.3, P.SEAT - 0.1)]
-        keep = [_along_y(catch, mid - CATCH, mid + CATCH),
-                _along_y([(wide - end + EDGE - x, z) for x, z in catch], mid - CATCH, mid + CATCH)]
+        catch = [(EDGE - 0.3, P.LID_PLATE - 0.05), (EDGE, P.LID_PLATE + 0.25), (EDGE + 0.65, P.LID_PLATE + 0.9),
+                 (EDGE + 0.1, P.SEAT - 0.1), (EDGE - 0.3, P.SEAT - 0.1)]
+        keep = [_along_y(catch, mid - bump, mid + bump),
+                _along_y([(wide - end + EDGE - x, z) for x, z in catch], mid - bump, mid + bump)]
     if label.strip():
         room = (max(wide, deep) * 0.7, min(12.0, min(wide, deep) * 0.35))
-        cut.append(_text(label, room).rotate(90.0 if d > w else 0.0).translate([wide / 2, mid]).extrude(9).translate([0, 0, PLATE - CUT_IN]))
+        cut.append(_text(label, room).rotate(90.0 if d > w else 0.0).translate([wide / 2, mid]).extrude(9).translate([0, 0, P.LID_PLATE - CUT_IN]))
     lid -= m3d.Manifold.batch_boolean(cut, m3d.OpType.Add)
     return m3d.Manifold.batch_boolean([lid, *keep], m3d.OpType.Add).translate([side, side, 0])
 

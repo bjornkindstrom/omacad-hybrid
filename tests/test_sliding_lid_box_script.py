@@ -5,6 +5,7 @@ import numpy as np
 import pytest
 
 from omacad.model.document import Document
+from omacad.model.game_insert import plan as P
 from omacad.model.game_insert import solids
 from omacad.scripting.folder import EXAMPLES
 from omacad.scripting.loader import read_info
@@ -25,10 +26,10 @@ def test_same_shapes_as_game_insert(chamfer):
     bottom = {"bottom": "Foot that clicks"} if chamfer is None else {"bottom": "Chamfer", "chamfer": chamfer}
     box, lid = made(**PLAIN, **bottom)
     w, d, h = box.bounding_box()[3:]
-    outside, hollow = solids._slide_shell(w, d, h, 0.8, 1.2 if chamfer is None else 0.6, chamfer)
+    outside, hollow = solids._slide_shell(w, d, h, 0.8, 1.4 if chamfer is None else 0.6, chamfer)
     assert box.volume() == pytest.approx((outside - hollow).volume(), rel=1e-5)
     assert lid.volume() == pytest.approx(solids._slide_lid(w, d, 0.8, clicks=chamfer is None).volume(), rel=1e-5)
-    room = solids._box(0, 0, 0, 68, 92, 20).translate([(w - 68) / 2, (d - 92) / 2, h - 2.3 - 20])
+    room = solids._box(0, 0, 0, 68, 92, 20).translate([(w - 68) / 2, (d - 92) / 2, h - P.SEAT - 20])
     assert (room ^ (box + lid)).volume() < 1e-3                     # the contents have the room that was asked for
 
 
@@ -63,9 +64,9 @@ def test_the_lid_slides_in_from_the_chosen_side(opens, bottom):
     for side, (x, y) in ways.items():                               # past the bumps it is free one way, and only that way
         hits = max((box ^ lid.translate([x * s, y * s, 0])).volume() for s in (12.0, 30.0, 60.0))
         assert (hits < 1e-3) == (side == opens), side
-    room = solids._box(0, 0, 0, 68, 92, 20).translate([(w - 68) / 2, (d - 92) / 2, h - 2.3 - 20])
+    room = solids._box(0, 0, 0, 68, 92, 20).translate([(w - 68) / 2, (d - 92) / 2, h - P.SEAT - 20])
     assert (room ^ (box + lid)).volume() < 1e-3
-    gap = solids._box(w / 2 - 10.9, -1, h - 8, w / 2 + 10.9, 1.9, h - 2.4)
+    gap = solids._box(w / 2 - 10.9, -1, h - 8, w / 2 + 10.9, 1.9, h - P.SEAT - 0.1)
     assert (box ^ gap).volume() < 1e-6                              # the finger notch is still in front
 
 
@@ -106,18 +107,18 @@ def test_cards_lie_flat_on_the_chamfered_bottom():
         free = [z for z in np.arange(floor, 8.0, 0.05) if (box ^ card.translate([0, 0, z])).volume() < 1e-3]
         return free[0] - floor
     assert lies("Chamfer", 0.6) < 0.1
-    assert lies("Foot that clicks", 1.2) > 3.0
+    assert lies("Foot that clicks", 1.4) > 3.0
 
 
 def test_only_the_foot_needs_springs_in_the_lid():
     """The recess in a lid for a chamfered box is a plain rectangle with a whole plate; the tongues that lock it are kept."""
-    ends = lambda lid: [solids._box(x, 40, 0, x + 6, 56, 2) ^ lid for x in (1.15, 65.8)]
+    ends = lambda lid: [solids._box(x, 40, 0, x + 6, 56, 3) ^ lid for x in (1.15, 65.8)]
     foot, plain = made(bottom="Foot that clicks", lid_beside=False)[1], made(bottom="Chamfer", lid_beside=False)[1]
     foot, plain = (m.translate([0, 0, -m.bounding_box()[2]]) for m in (foot, plain))
     assert all(len(end.decompose()) > 1 for end in ends(foot))      # slits beside the springs
     assert all(len(end.decompose()) == 1 for end in ends(plain))
     assert plain.genus() == 0 < foot.genus()
-    tongue = solids._box(0, 0, 0, 14, 6, 3)
+    tongue = solids._box(0, 0, 0, 14, 6, 4)
     assert (foot ^ tongue).volume() == pytest.approx((plain ^ tongue).volume(), rel=1e-6)
 
 
@@ -129,7 +130,7 @@ def test_the_box_above_is_held_at_both_ends(values):
     test_whole_printable_and_the_lid_fits(values)
     box, lid = made(**values, lid_beside=False)
     w, d = box.bounding_box()[3:5]
-    down = lid.bounding_box()[2] + 1.0                              # the foot stands on the lid's plate
+    down = lid.bounding_box()[2] + P.LID_PLATE                      # the foot stands on the lid's plate
     assert (lid ^ box.translate([0, 0, down])).volume() < 0.01
     hit = lid ^ box.translate([0, 0, down + 0.45])
     halves = ((0, -9, w, d / 2), (0, d / 2, w, d + 9)) if values["opens"] != "Right" else ((-9, 0, w / 2, d), (w / 2, 0, w + 9, d))

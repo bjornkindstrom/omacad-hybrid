@@ -315,4 +315,4 @@ def test_small_trays_are_chosen_by_their_plastic():
     size = tuple(a.place[k] for k in "wdh")
     real = sum(p.solid.volume() for p in solids.build(plan) if p.place == a.index)
     assert weight.plastic(plan, a.tray, *size) == pytest.approx(real, rel=0.2)
-    assert real * solids.DENSITY < 75                       # 0.9.9.80.341 made this one of about 90 g
+    assert real * solids.DENSITY < 85                       # 0.9.9.80.341 made this one of about 90 g

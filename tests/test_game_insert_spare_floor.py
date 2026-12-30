@@ -8,7 +8,7 @@ from omacad.model.game_insert import plan as P
 # the token of the report: three hexagons in a bend, 56 x 25 mm
 BEND = [[-0.49, -0.072], [-0.5, -0.088], [-0.498, -0.363], [-0.262, -0.503], [-0.239, -0.5], [0.001, -0.365], [0.227, -0.493],
         [0.261, -0.503], [0.5, -0.36], [0.499, -0.079], [0.251, 0.069], [0.244, 0.361], [0.006, 0.503], [-0.242, 0.366], [-0.25, 0.071]]
-FLOOR = 1.2                 # of a tray that clicks
+FLOOR = P.SLIDE_FLOOR                 # of a tray that clicks
 
 
 def tray_of(reach="front", **values):

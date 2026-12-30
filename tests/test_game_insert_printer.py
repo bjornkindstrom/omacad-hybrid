@@ -21,14 +21,14 @@ def whole(solid):
 @pytest.mark.parametrize("values", ({}, {"lids": "press"}, {"chamfer": 1.0}))
 def test_a_name_is_sunk_into_the_floor(values):
     plain, named = single(**values), single(**values, marks=True)
-    named["floor"] = plain["floor"] = 1.2                       # thick enough for text already: only the letters differ
+    named["floor"] = plain["floor"] = 1.4                       # thick enough for text already: only the letters differ
     a, b = (solids.build(p)[0].solid for p in (plain, named))
     tray, place = named["trays"][0], named["places"][0]
     found, left = marks.find(named, tray, 120.0, 80.0, 25.0, P.wells(named, tray, place["w"], place["d"], place["h"]))
     letters = found[0, 0].letters
     assert not left and (b - a).volume() < 1e-3
     assert (a - b).volume() == pytest.approx(letters.area() * marks.DEPTH, rel=0.01)
-    assert whole(b) and (a - b).bounding_box()[2] == pytest.approx(0.8, abs=0.01)
+    assert whole(b) and (a - b).bounding_box()[2] == pytest.approx(1.0, abs=0.01)
 
 
 def test_names_are_a_choice_for_all_or_one():

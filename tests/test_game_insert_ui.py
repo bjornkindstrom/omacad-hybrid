@@ -388,7 +388,7 @@ def test_small_trays_or_a_full_box(planner):
     assert planner.cmb_size.currentData() == 0 and "Free:" in planner.lbl_status.text()
     planner.cmb_size.setCurrentIndex(1)
     planner.size_chosen()
-    assert high() > small + 10 and "Everything fits" in planner.lbl_status.text()
+    assert high() > small + 9 and "Everything fits" in planner.lbl_status.text()
     planner.undo()
     assert high() == small and planner.cmb_size.currentIndex() == 0
 

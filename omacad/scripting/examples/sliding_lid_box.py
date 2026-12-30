@@ -51,7 +51,7 @@ PARAMS = [
     {"name": "wall", "label": "Wall", "type": "float", "default": 0.8, "min": 0.8, "max": 3.0, "step": 0.1, "unit": "mm",
      "help": "0.8 is two lines from a 0.4 nozzle."},
     {"name": "floor", "label": "Floor", "type": "float", "default": 0.6, "min": 0.4, "max": 4.0, "step": 0.2, "unit": "mm",
-     "help": "At least 1.2 with the foot, which has grooves in it."},
+     "help": "At least 1.4 with the foot, which has grooves in it."},
     {"name": "lid_beside", "label": "Lid beside the box", "type": "bool", "default": True,
      "help": "Ready to print. Off: slid in and closed."},
 ]
@@ -69,13 +69,15 @@ SLEEVES = {"None": (0.33, 0.0, 0.0), "Thin": (0.42, 2.0, 3.0), "Standard": (0.50
            "Premium": (0.60, 3.0, 4.0)}      # thickness of a card in its sleeve, and how much wider and longer it gets
 CARD_PLAY = 1.0             # a compartment is this much larger than the card
 
-SEAT = 2.3                  # the lid's underside is this far below the top edge
+PLATE, NEST = 1.6, 1.6      # the lid's thickness, and how far the foot of the box above goes down into it
+SEAT = PLATE + NEST         # the lid's underside is this far below the top edge
 RAIL = 1.1                  # how far the rail reaches in over the lid
 PLAY = 0.35                 # between the lid and the walls
-TONGUE, SLIT = 12.0, 1.0            # the lid's tongues, and the slit behind them: shorter is much stiffer
-FOOT_IN, FOOT_HIGH = 2.5, 1.25      # the foot stands in this much more than the wall, and is straight this high
-PLATE, EDGE = 1.0, 1.95     # the lid's thickness, and the width of its edge
-CATCH, SHORT = 5.0, 3.5     # half the length of the bump that holds the box above, and of each when there are two
+TONGUE, SLIT = 13.0, 1.0            # the lid's tongues, and the slit behind them: shorter is much stiffer
+FOOT_IN, FOOT_HIGH = 2.5, 1.55      # the foot stands in this much more than the wall, and is straight this high
+EDGE = 1.95                 # width of the lid's edge
+CATCH, SHORT = 5.0, 2.5     # at most half the length of the bump that holds the box above, and of each when there are two
+BEND = 7.0                  # of the spring on each side of the bumps: shorter breaks
 ROUND = 3.0                 # outer corners
 
 
@@ -137,13 +139,16 @@ def hold(d, wall, notches=(), half=0.0):
     """How one end of the lid holds the foot of the box above: ([middle of each bump], half a bump's length, half the length of
     the spring they sit on). One bump in the middle, or one on each side of the notches that cut through the foot there (their
     middles, and half their width). No bumps when there is no room."""
-    longest = (d - 2 * wall) / 2 - 9.0
+    longest = (d - 2 * wall) / 2 - 7.5
     clear = lambda at, bump: all(abs(at - (n - d / 2)) > half + bump + 1.0 for n in notches)
-    if clear(0.0, CATCH):
-        return ([d / 2], CATCH, min(15.5, longest)) if longest > CATCH + 3.0 else ([], 0.0, 0.0)
-    for at in np.arange(SHORT + 1.0, longest - SHORT - 4.0, 0.5):
+    one = min(CATCH, longest - BEND)
+    if one < 2.0:
+        return [], 0.0, 0.0
+    if clear(0.0, one):
+        return [d / 2], one, one + BEND
+    for at in np.arange(SHORT + 1.0, longest - SHORT - BEND, 0.5):
         if clear(at, SHORT) and clear(-at, SHORT):
-            return [d / 2 - at, d / 2 + at], SHORT, min(longest, at + SHORT + 8.0)
+            return [d / 2 - at, d / 2 + at], SHORT, at + SHORT + BEND
     return [], 0.0, 0.0
 
 
@@ -165,12 +170,13 @@ def corner(slope_in):
 def shell(w, d, h, wall, floor, chamfer, ends):
     """(outside, hollow) of the box. chamfer None = the foot that clicks."""
     seat, foot, s = h - SEAT, FOOT_HIGH, wall + FOOT_IN
+    over = seat + PLATE                         # the top of the lid's plate
     if chamfer is not None:
         foot, s = 0.0, chamfer
     r = corner(s)
     rings = [(0, s + 0.25), (0.25, s), (foot, s)] if chamfer is None else [(0, s)] if s > 0 else []
     outside = stack(w, d, rings + [(foot + s, 0), (h, 0)], r)
-    groove = [(s - 1, 0.35), (s, 0.35), (s + 0.45, 0.8), (s, foot), (s - 1, foot)]      # for the bumps on the lid below
+    groove = [(s - 1, 0.35), (s, 0.35), (s + 0.6, 0.95), (s, foot), (s - 1, foot)]      # for the bumps on the lid below
     for (middles, bump, _half), profile in zip(ends, (groove, [(w - x, z) for x, z in groove])):
         for y in middles:
             outside -= along_y(profile, y - bump - 0.6, y + bump + 0.6)
@@ -182,13 +188,13 @@ def shell(w, d, h, wall, floor, chamfer, ends):
         rings = [(floor, wall + bend + s - floor), (bend + s, wall)] if bend + s > floor + 0.01 else [(floor, wall)]
     hollow = stack(w, d, rings + [(h + 1, wall)], r)
     ledge = [(wall - 0.3, seat - 1.75), (wall + 1.05, seat - 0.4), (wall + 1.05, seat), (wall - 0.3, seat)]
-    rail = [(wall - 0.3, seat + 0.37), (wall + RAIL, seat + 1.77), (wall + RAIL, h + 2), (wall - 0.3, h + 2)]
-    at, tip = wall + 4.35, wall + 0.85          # the bump the lid snaps past
-    bump = m3d.Manifold.hull_points(np.array([(x, y, z) for z in (seat - 0.1, seat + 1.4) for x, y in (
-        (at - 1.15, wall - 0.3), (at + 1.15, wall - 0.3), (at + 0.12, tip - 0.12), (at, tip), (at - 0.12, tip - 0.12))]))
+    rail = [(wall - 0.3, over - 1.0), (wall + RAIL, over + 0.4), (wall + RAIL, h + 2), (wall - 0.3, h + 2)]
+    at, tip = wall + 4.35, wall + 0.95          # the bump the lid snaps past: easy in, steeper on the way out
+    bump = m3d.Manifold.hull_points(np.array([(x, y, z) for z in (seat - 0.1, over) for x, y in (
+        (at - 0.91, wall - 0.3), (at + 1.25, wall - 0.3), (at + 0.12, tip - 0.12), (at, tip), (at - 0.12, tip - 0.12))]))
     front = along_x(ledge, 0, w) + along_x(rail, 0, w) + bump
     hollow -= front + front.mirror([0, 1, 0]).translate([0, d, 0])
-    way = [(wall, seat), (wall, seat + 0.67), (wall + RAIL, seat + 1.77), (wall + RAIL, h + 1)]
+    way = [(wall, seat), (wall, over - 0.7), (wall + RAIL, over + 0.4), (wall + RAIL, h + 1)]
     way = way + [(d - y, z) for y, z in reversed(way)]          # the lid's way out through the right side
     return outside, hollow + along_x(way[::-1], w - r, w + 1)
 
@@ -220,7 +226,7 @@ def box(p):
     """(solid, width, depth, height, how high the contents lie over the floor, `holds` for its lid) of the box, all outside."""
     wall, clicks = p["wall"], p["bottom"] == FOOT
     chamfer = None if clicks else p["chamfer"]
-    floor = max(p["floor"], 1.2) if clicks else p["floor"]
+    floor = max(p["floor"], 1.4) if clicks else p["floor"]
     edge = max(2 * wall + 0.25, wall + RAIL + 0.05)         # from the outside to the contents: clear of the rails
     cw, cd, columns, rows = p["width"], p["depth"], p["columns"], p["rows"]
     w = 2 * edge + columns * cw + (columns - 1) * wall
@@ -264,17 +270,18 @@ def lid(w, d, wall, ends):
     def ring(inset, z):
         pts = outline(wide, deep - 2 * inset, 0.0, 2.0 - inset) + [0, inset]
         return np.column_stack([pts, np.full(len(pts), z)])
-    plate = m3d.Manifold.hull_points(np.vstack([ring(0.0, 0.0), ring(0.0, 0.5), ring(1.1, 1.6)]))
-    plate += m3d.Manifold.hull_points(np.vstack([ring(1.1, 1.5), ring(1.1, SEAT - 0.1)]))
+    plate = m3d.Manifold.hull_points(np.vstack([ring(0.0, 0.0), ring(0.0, PLATE - 0.5), ring(1.1, PLATE + 0.6)]))
+    plate += m3d.Manifold.hull_points(np.vstack([ring(1.1, PLATE + 0.5), ring(1.1, SEAT - 0.1)]))
     cut = [block(EDGE, EDGE, PLATE, wide - end, deep - EDGE, 9)]
     tongue = min(TONGUE, wide * 0.4)
     for m in (block(-1, EDGE, -1, tongue, EDGE + SLIT, 9),
-              m3d.CrossSection([[(2.95, -1), (5.05, -1), (5.05, -0.3), (4.1, 0.65), (3.9, 0.65), (2.95, -0.3)]]).extrude(1.75)
+              m3d.CrossSection([[(3.08, -1), (5.15, -1), (5.15, -0.3), (4.1, 0.75), (3.82, 0.75), (3.08, -0.3)]]).extrude(PLATE + 0.75)
               .translate([0, 0, -0.1])):
         cut += [m, m.mirror([0, 1, 0]).translate([0, deep, 0])]
     (inner, inner_bump, a), (outer, outer_bump, b) = ends
     mid, keep = deep / 2, []
-    catch = [(EDGE - 0.3, 0.75), (EDGE, 1.2), (EDGE + 0.45, 1.85), (EDGE + 0.1, SEAT - 0.1), (EDGE - 0.3, SEAT - 0.1)]
+    catch = [(EDGE - 0.3, PLATE - 0.05), (EDGE, PLATE + 0.25), (EDGE + 0.65, PLATE + 0.9),
+             (EDGE + 0.1, SEAT - 0.1), (EDGE - 0.3, SEAT - 0.1)]
     if inner:
         cut += [block(-1, mid - a + 0.5, -1, 0.75, mid + a - 0.5, 9), block(EDGE, mid - a, -1, EDGE + 1, mid + a, 9)]
         keep += [along_y(catch, y - side - inner_bump, y - side + inner_bump) for y in inner]

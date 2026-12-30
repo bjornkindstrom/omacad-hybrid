@@ -3,7 +3,7 @@
 Fitted to 350 trays built with all kinds of contents: within 9 % for most of them, and never more than 30 % off."""
 from omacad.model.game_insert import plan as P
 
-LID = 1.48                  # mm of plastic over the whole tray: the lid, and the rim it needs
+LID = 1.65                  # mm of plastic over the whole tray: the lid, and the rim it needs
 FLOOR = 0.37                # the floor, most of which is holes
 OUTER, INNER, ROUND = 1.02, 1.40, 0.96      # thickness of the walls, in walls: thicker at the foot, and where they meet
 
