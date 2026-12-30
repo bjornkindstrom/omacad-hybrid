@@ -1,4 +1,13 @@
-# Hybrid-experiment — 0.9.9.80.351
+# Hybrid-experiment — 0.9.9.80.352
+
+## 0.9.9.80.352 - 2026-12-30
+
+### Changed
+- **Game Insert: walls are 1.6 mm**, four lines from a 0.4 nozzle (1.2 before). Inserts with the earlier standard sizes get them when they are opened in the guide, unless trays were placed by hand. When a game no longer fits, walls of 1.2 and 0.8 mm are among the ways offered.
+- The edge at the bottom of a loose heap is 9 mm from the start (8 before), so that it still reaches past the slope above the foot.
+
+### Fixed
+- **Game Insert: a tray arranged by Omacad could be "too small for its contents"**, because its height was rounded down by a few thousandths of a millimetre.
 
 ## 0.9.9.80.351 - 2026-12-30
 

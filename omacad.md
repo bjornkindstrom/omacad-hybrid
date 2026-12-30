@@ -104,6 +104,12 @@ Kör aldrig tester på den riktiga skärmen (Björns regel, `~/.claude/CLAUDE.md
 
 # Dagbok (senaste först)
 
+## Game Insert: väggar på 1,6 mm — 2026-12-30 (0.9.9.80.352, Björn)
+- `P.WALL` 1,6 (fyra linjer), golvet kvar på 0,8. `P.BEFORE` har standardmåtten per planversion: ändras standarden igen, lägg till en rad och höj `VERSION`. `rescue` föreslår 1,2 och 0,8.
+- **Rundningen i en lös hög försvann**: med tjockare vägg är fotens egen lutning större än 8 mm rundning. `P.SLOPE` är nu 9, och hålrum görs först över 4 mm (`slope_void`), så att den kanten är massiv som förut. Vid väggar över ca 1,9 mm försvinner rundningen igen.
+- **"Too small" på en låda som Omacad själv placerat**: `pack._shapes` avrundade 23,107 till 23,1 mm. Måtten avrundas nu alltid uppåt.
+- Rapportens insats: 93 g (0,8), 118 g (1,2), 142 g (1,6). I testet med tolv påhittade spel får sex inte plats i tredjedelar (ett vid 0,8). Inte provutskrivet.
+
 ## Game Insert: tjockare väggar och lock som låser hårdare — 2026-12-30 (0.9.9.80.351, rapport 20261230-111450)
 - **Orsak**: slitsen bakom lockets tungor var 15 mm lång, så hävarmen från knölen till fästet var 11 mm. Knölen tar 0,5 mm, och så långt böjde sig tungan nästan utan kraft. Väggarna var två linjer (0,8 mm).
 - **Låset**: `solids.TONGUE` 12 och `SLIT` 1,0 mm (var 15 och 1,2). Hävarmen blir 8 mm, alltså ca 2,6 gånger kraften enligt balkformeln (kub på längden). Töjningen är då ca 2,3 %, nära gränsen för PLA: korta inte mer utan provutskrift. Samma värden i skriptet `sliding_lid_box.py`, ändra i båda.

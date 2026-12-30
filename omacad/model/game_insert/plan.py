@@ -10,8 +10,8 @@ from typing import Dict, List, Optional, Tuple
 from omacad.model import build_plate
 from omacad.model.game_insert import figures
 
-WALL, FLOOR = 1.2, 0.8      # three lines from a 0.4 nozzle, four layers of 0.2
-THIN = (0.8, 0.6)           # ... which they were before: too weak
+WALL, FLOOR = 1.6, 0.8      # four lines from a 0.4 nozzle, four layers of 0.2
+BEFORE = {1: (0.8, 0.6), 2: (1.2, 0.8)}     # ... and what they were in plans of older versions: too weak
 FIT = 0.25                  # play on each side between a foot and the rim it stands in
 FOOT = 1.0                  # straight part of a tray's foot
 LID_FOOT = 2.0              # ... and of a lid's, which should hold on its own
@@ -91,17 +91,19 @@ def new_tray(plan: dict, name: str, cells: List[dict], lid: Optional[bool] = Non
     return tray
 
 
+VERSION = 3
+
+
 def renew(plan: dict) -> dict:
-    """A plan from when walls were 0.8 mm gets the thicker ones, unless its walls or its trays' places were chosen by hand."""
-    if plan.get("version", 1) < 2:
-        if (plan["wall"], plan["floor"]) == THIN and plan.get("auto", True):
-            plan.update(wall=WALL, floor=FLOOR)
-        plan["version"] = 2
+    """A plan from when walls were thinner gets the thicker ones, unless its walls or its trays' places were chosen by hand."""
+    if (plan["wall"], plan["floor"]) == BEFORE.get(plan.get("version", 1)) and plan.get("auto", True):
+        plan.update(wall=WALL, floor=FLOOR)
+    plan["version"] = VERSION
     return plan
 
 
 def default_plan() -> dict:
-    return {"version": 2, "name": "Game insert", "box": [290.0, 290.0, 65.0], "top": 15.0, "players": 4,
+    return {"version": VERSION, "name": "Game insert", "box": [290.0, 290.0, 65.0], "top": 15.0, "players": 4,
             "wall": WALL, "floor": FLOOR, "gap": 0.5, "side": 1.0, "light": True, "compact": True, "lids": "slide", "tokens": "one", "note": "", "trays": [], "places": []}
 
 
@@ -340,6 +342,7 @@ def least_area(cell, inside: float) -> float:
     return heap_volume(cell) / max(1.0, inside - HEAD)
 
 
+SLOPE = 9.0                 # mm, an edge in the bottom of a heap: rounded, it has to reach past the slope above the foot
 SKIN = 1.2                  # of a large edge in the bottom of a heap: hollow behind it
 BOTTOMS = {"round": 1 - math.pi / 4, "chamfer": 0.5, "plain": 0.0}      # what such an edge takes of a square of its size
 
@@ -348,7 +351,7 @@ def slope(cell, inside: float) -> float:
     """Size of the edge chosen for the bottom of a heap, as far as the height allows. 0: none, or left to Omacad."""
     if cell["kind"] != "loose" or not BOTTOMS.get(cell.get("bottom")):
         return 0.0
-    return min(cell.get("slope", 8.0), 0.8 * max(0.0, inside - HEAD))
+    return min(cell.get("slope", SLOPE), 0.8 * max(0.0, inside - HEAD))
 
 
 def slope_loss(cell, wide: float, deep: float, inside: float) -> float:
@@ -360,7 +363,7 @@ def slope_loss(cell, wide: float, deep: float, inside: float) -> float:
 def slope_void(shape: str, size: float) -> float:
     """Side of the hollow triangle inside such an edge, whose skin is SKIN thick. 0: too small to be worth it."""
     side = (size if shape == "chamfer" else (2 - math.sqrt(2)) * size) - SKIN * math.sqrt(2)
-    return side if side > 3.0 else 0.0
+    return side if side > 4.0 else 0.0
 
 
 def slope_plastic(cell, wide: float, deep: float, inside: float) -> float:

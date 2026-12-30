@@ -34,10 +34,12 @@ def _no_lids(plan) -> bool:
     return bool(lids)
 
 
-def _thin_walls(plan) -> bool:
-    thick = plan["wall"] > P.THIN[0]
-    plan["wall"], plan["floor"] = min(plan["wall"], P.THIN[0]), min(plan["floor"], P.THIN[1])
-    return thick
+def _walls(wall, floor):
+    def change(plan) -> bool:
+        thick = plan["wall"] > wall
+        plan["wall"], plan["floor"] = min(plan["wall"], wall), min(plan["floor"], floor)
+        return thick
+    return change
 
 
 def _lay_flat(plan) -> bool:
@@ -87,7 +89,7 @@ def ways(plan, most: int = 6) -> List[Way]:
     flat = "no lids (then store the box lying flat)"
     tries = [("Trays that fill the whole height of the box", (_whole_height,)),
              ("Let Omacad draw the trays again, as small as they can be", (_redraw,)),
-             (f"Walls of {P.THIN[0]} mm: the trays bend more", (_thin_walls,)),
+             *((f"Walls of {size[0]} mm: the trays bend more", (_walls(*size),)) for size in reversed(P.BEFORE.values())),
              ("Cards laid flat instead of on edge", (_lay_flat,)),
              ("More piles for the cards and tokens", (_split,)),
              ("Cards laid flat, in more piles", (_lay_flat, _split)),

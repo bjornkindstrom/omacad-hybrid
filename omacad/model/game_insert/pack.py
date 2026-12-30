@@ -4,6 +4,7 @@ A seeded search over which shape each tray gets, how one player's copies are sta
 rows; the same plan always gives the same answer."""
 import copy
 import itertools
+import math
 import random
 from typing import List, Optional
 
@@ -57,7 +58,7 @@ def _shapes(plan, tray, inside, whole=True) -> List[tuple]:
     deep = {d for c in tray["cells"] if c["kind"] == "pieces" for _w, d in P.piece_rooms(c, inside)[:12]}
     got = (P.smallest(plan, tray, inside, depth, turned, rows) for depth in ((None,) if fixed else sorted({*DEPTHS, *deep}))
            for turned, rows in ((False, 1), (True, 1), (False, 2), (True, 2)))
-    return [tuple(round(v + 0.04, 1) for v in g) for g in got if g and (not whole or P.fits_bed(plan, *g[:2]))]
+    return [tuple(math.ceil(v * 10 - 1e-6) / 10 for v in g) for g in got if g and (not whole or P.fits_bed(plan, *g[:2]))]
 
 
 def options(plan, tray) -> List[tuple]:

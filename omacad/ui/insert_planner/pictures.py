@@ -233,7 +233,7 @@ def draw_edge(d: Pen):
     ends = side in ("auto", "left", "right") if slides else side in ("left", "right")       # cut along the lid's way, or across it
     at_left = side in ("left", "front") or side == "auto" and not slides
     low = top + 16 if slides and ends else top              # the end where the lid slides out
-    size = 0.0 if shape == "plain" else max(14.0, min(74.0, d.values.get("slope", 8.0) * 2.6))
+    size = 0.0 if shape == "plain" else max(14.0, min(74.0, d.values.get("slope", 9.0) * 2.6))
     d.poly([QPointF(x0, top), QPointF(x0 + wall, top), QPointF(x0 + wall, floor), QPointF(x1 - wall, floor), QPointF(x1 - wall, low),
             QPointF(x1, low), QPointF(x1, floor + wall), QPointF(x0, floor + wall)], d.blue)
     if size:

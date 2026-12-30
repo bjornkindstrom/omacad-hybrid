@@ -5,7 +5,7 @@ from typing import List, NamedTuple
 from omacad.model.game_insert import design
 from omacad.model.game_insert import plan as P
 
-USUAL = 8.0                 # mm, the rounded edge Omacad makes by itself
+USUAL = P.SLOPE             # mm, the rounded edge Omacad makes by itself
 SIDES = ("front", "back", "left", "right")
 
 

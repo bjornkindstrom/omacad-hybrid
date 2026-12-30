@@ -1067,7 +1067,7 @@ class TokensPage(ContentsPage):
         got = super().values()
         if self.entry and self.entry[1]["kind"] == "loose":
             cell = self.entry[1]
-            got.update(bottom=cell.get("bottom"), around=bool(cell.get("around")), slope=cell.get("slope", 8.0),
+            got.update(bottom=cell.get("bottom"), around=bool(cell.get("around")), slope=cell.get("slope", P.SLOPE),
                        reach=cell.get("reach", "auto"), slides=P.slides(self.plan, self.entry[0]))
         return got
 
@@ -1082,7 +1082,7 @@ class TokensPage(ContentsPage):
         for i in range(3):
             f[f"heap{i}"].setValue(cell["heap"][i])
         f["bottom"].setCurrentIndex(f["bottom"].findData(cell.get("bottom")))
-        f["slope"].setValue(cell.get("slope", 8.0))
+        f["slope"].setValue(cell.get("slope", P.SLOPE))
         f["around"].setChecked(bool(cell.get("around")))
         self._enable_edge(f)
 
@@ -1136,7 +1136,7 @@ class FinishPage(Page):
         form = QFormLayout()
         self.lay.addLayout(form)
         self.spn = {key: self.number(form, label, key, lo, hi, tip, 2) for label, key, lo, hi, tip in (
-            ("Walls:", "wall", 0.4, 3, "1.2 mm is three lines from a 0.4 nozzle, 0.8 is two and bends easily"),
+            ("Walls:", "wall", 0.4, 3, "1.6 mm is four lines from a 0.4 nozzle, 1.2 is three, and 0.8 is two and bends easily"),
             ("Floor:", "floor", 0.2, 3, "0.8 mm is four layers of 0.2"),
             ("Between trays:", "gap", 0.1, 5, "Play from tray to tray"),
             ("To the box:", "side", 0, 10, "Play from the trays to the sides of the box"))}

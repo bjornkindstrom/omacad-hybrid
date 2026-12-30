@@ -40,7 +40,7 @@ def test_el_dorado_fits_and_lies_still(dorado):
     assert P.checks(dorado) == []
     assert not P.arrange_needed(dorado)
     assert len([p for p in dorado["places"] if p["tray"] == "t1"]) == 4         # one for each player
-    assert solids.grams(solids.build(dorado)) < (240 if dorado["lids"] == "slide" else 225)
+    assert solids.grams(solids.build(dorado)) < (290 if dorado["lids"] == "slide" else 275)
 
 
 def test_same_plan_gives_the_same_arrangement(dorado):
@@ -157,10 +157,20 @@ def test_the_tongues_that_lock_a_lid_are_short_and_stiff():
     assert filled(x + 6, x + 11.9, y + 1.05, y + 1.2) == pytest.approx(1.0)        # and is no wider
 
 
+def test_a_tray_is_never_rounded_down_below_its_contents():
+    """42 tiles on edge need 23.107 mm; the tray became 23.10 and was "too small"."""
+    plan = P.default_plan()
+    tray = P.new_tray(plan, "Tiles", [P.new_cell("stack", count=42, w=20.57878, h=15.64378, t=2.52187)])
+    shapes = pack._shapes(plan, tray, 16.7)
+    assert shapes and all(P.wells(plan, tray, *size) for size in shapes)
+
+
 def test_plans_with_the_old_thin_walls_get_thicker_ones():
     old = {**P.default_plan(), "version": 1, "wall": 0.8, "floor": 0.6}
     new = P.renew(dict(old))
-    assert (new["wall"], new["floor"], new["version"]) == (1.2, 0.8, 2)
+    assert (new["wall"], new["floor"], new["version"]) == (1.6, 0.8, 3)
+    assert P.renew({**old, "version": 2, "wall": 1.2, "floor": 0.8})["wall"] == 1.6
+    assert P.renew({**old, "version": 2})["wall"] == 0.8                # chosen when 1.2 was the standard
     assert P.renew({**old, "auto": False})["wall"] == 0.8               # placed by hand: it would no longer fit together
     assert P.renew({**old, "wall": 1.0})["wall"] == 1.0
     assert P.renew({**new, "wall": 0.8, "floor": 0.6})["wall"] == 0.8   # chosen since
@@ -297,7 +307,7 @@ def test_other_games_arrange_without_errors(seed, share):
     P.new_tray(plan, "Upright", [P.new_cell("cards", count=40, w=44.0, h=68.0, standing=True)])
     P.new_tray(plan, "Tiles", [P.new_cell("stack", count=rng.randint(4, 50), w=rng.uniform(14, 45), h=rng.uniform(14, 60),
                                           t=rng.uniform(1.5, 3))])
-    if share == 3 and seed in (3, 4, 9, 10):                # so much in it that thirds do not do
+    if share == 3 and seed in (0, 3, 4, 8, 9, 10):                # so much in it that thirds do not do
         assert "whole height" in pack.arrange(plan)
         return
     arranged(plan)
@@ -376,7 +386,7 @@ def test_small_trays_leave_room_and_have_no_shelves(dorado):
     small["trays"][0]["cells"][0]["raised"] = False              # said in so many words: the bodies are the same
     assert [p.solid.volume() for p in solids.build(small)] == [p.solid.volume() for p in low]
     w, d, h = P.free_room(small, placed)
-    assert w * d > 268 * 268 * 0.28 and h == P.usable(small)[2]
+    assert w * d > 268 * 268 * 0.27 and h == P.usable(small)[2]
     small["trays"][0]["cells"][0]["raised"] = True                  # still there for the one who asks
     player = next(a for a in placed if a.label == "Player 1")
     assert P.lift(small, player.tray, player.place["h"], P.wells(small, player.tray, *(player.place[k] for k in "wdh"))[0]) > 5
@@ -474,7 +484,7 @@ def decks_in_a_low_box(**cell):
     return plan
 
 
-@pytest.mark.parametrize("lids, high", [("press", "30.0 mm high, 3.5"), ("slide", "30.3 mm high, 3.8")])
+@pytest.mark.parametrize("lids, high", [("press", "30.6 mm high, 4.1"), ("slide", "30.5 mm high, 4.0")])
 def test_a_deck_that_is_too_high_says_by_how_much_and_what_helps(lids, high):
     from omacad.model.game_insert import rescue
     plan = {**decks_in_a_low_box(), "lids": lids}
