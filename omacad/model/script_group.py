@@ -73,7 +73,6 @@ class ScriptGroupMixin:
         from pathlib import Path
         from omacad.model import expr as exprlib
         from omacad.scripting.loader import read_info
-        from omacad.scripting.runner import ScriptRunError, run_script
 
         script_path = og.get("script_path")
         if not script_path or not Path(script_path).is_file():
@@ -122,22 +121,29 @@ class ScriptGroupMixin:
         if (key != "update" and any(p.name == "update" and p.type == "bool" for p in info.params)
                 and any(p["values"] == {"update": True} for p in info.presets)):
             params["update"] = True
+        self._make_script_group_again(og, params, key)
+        return True
+
+    @undoable("Edit Script")
+    def edit_script_group(self, group_id: str, values: dict, name: str = "", changed=None) -> bool:
+        """Makes everything in the group again with all the values, as the script's guide gives them."""
+        if not self.is_script_group(group_id):
+            return False
+        og = next(g for g in self.object_groups if g["id"] == group_id)
+        if name:
+            og["script_name"] = name
+        self._make_script_group_again(og, dict(values), changed)
+        return True
+
+    def _make_script_group_again(self, og: dict, params: dict, changed) -> None:
+        from pathlib import Path
+        from omacad.scripting.runner import ScriptRunError, run_script
         og["params"] = params
-
         self.clear_group_objects(og)
-
         try:
-            result = run_script(
-                self,
-                Path(script_path),
-                values=params,
-                name=og.get("script_name") or og.get("name"),
-                group_id=group_id,
-                changed=key,
-            )
+            result = run_script(self, Path(og["script_path"]), values=params, name=og.get("script_name") or og.get("name"),
+                                group_id=og["id"], changed=changed)
         except ScriptRunError as e:
             raise ValueError(e.result.error or "Script execution failed") from e
-
         og["params"] = dict(result.values)
         self.notify_changed()
-        return True

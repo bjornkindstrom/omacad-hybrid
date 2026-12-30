@@ -104,6 +104,15 @@ Kör aldrig tester på den riktiga skärmen (Björns regel, `~/.claude/CLAUDE.md
 
 # Dagbok (senaste först)
 
+## Skript som guide, och omvandling av äldre skript — 2026-12-30 (0.9.9.80.369, Björn)
+- **Formatet**: `GUIDE` i skriptet är en lista med steg (`loader.parse_guide`, beskrivet i `scripting/GUIDE.md`). `scripting/guide.py` avgör vilka steg som gäller (`steps_of`, `applies`). Skript utan `GUIDE` men med `GROUPS` kan öppnas som guide från panelen (*Step by step…*).
+- **Fönstret**: `ui/script_guide.py`. Första och sista steget gör Omacad själv. Utkast och sparade inställningar ligger i `.state/data/script_setups/`. `run_user_script(mode="")` öppnar guiden om den finns, `"Easy"`/`"Advanced"` ger panelen.
+- **Ändra på plats**: `Document.edit_script_group` gör om en hel skriptgrupp med alla värden som ett ångrasteg.
+- **`ui/turn_view.py`**: 3D-vyn som bara går att vrida, utbruten ur `BoxView`. `ScriptView` ritar måtten ovanpå den (syns i `grabFramebuffer()`, inte i `grab()`).
+- **Omvandling**: `guide.add_guide` lägger in enkla steg direkt efter `PARAMS` och sparar originalet som `<fil>.py.bak-guide-<tid>`. AI:n får sedan `prompt.build_convert_prompt`, som kräver samma volymer före och efter. Provat på kopior av Björns 42 skript: alla gick att läsa efteråt. AI-delen är bara testad med en låtsasagent.
+- AI-instruktionen ligger i `prompt.STYLE` (nytt skript och omvandling) och i `feedback.PROMPT` (F10).
+- Test: `tests/test_script_guide.py`.
+
 ## Skjutlock: ännu hårdare grepp — 2026-12-30 (0.9.9.80.368, Björn)
 - `TONGUE` 16 och `BROAD` 3,7 mm (var 15 och 3,0), i `solids.py` och `sliding_lid_box.py`. Balkformeln: ca 1,5 gånger kraften i .367, 2,6 gånger den före; töjning ca 2,4 %. Bara locket.
 - Töjningen är nu nära den som var före .367. Ska locket hålla ännu hårdare måste knölen i lådan ändras. Inte provutskrivet.

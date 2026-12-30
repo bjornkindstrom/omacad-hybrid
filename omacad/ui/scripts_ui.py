@@ -14,6 +14,7 @@ from omacad.scripting.folder import IMAGE_SUFFIXES, list_scripts, safe_file_name
 from omacad.scripting.groups import layout_for
 from omacad.ui.script_library import ScriptFolders, capture_icon, icon_path
 from omacad.ui.settings import get_settings
+from omacad.scripting.guide import steps_of
 from omacad.scripting.loader import Param, ScriptInfo
 from omacad.scripting.runner import check_file_for
 from omacad.ui.dialogs.base import BaseFeatureDialog
@@ -450,6 +451,7 @@ class ScriptsDialog(QDialog):
                 item.setText(self._mark(inf) + self._label(inf))
 
     def _context_menu(self, pos) -> None:
+        from omacad.ui.script_menus import add_convert
         from omacad.scripting.folder import is_own
         item = self.list.itemAt(pos)
         if item is None:
@@ -467,6 +469,7 @@ class ScriptsDialog(QDialog):
             folder = self.folders.item(row).text() if row else ""
             move.addAction(folder or "No folder").triggered.connect(
                 lambda checked=False, name=folder: self._move(str(info.path.resolve()), name))
+        convert = add_convert(menu, info.path)
         rename = menu.addAction("Rename…  (F2)")
         modify = menu.addAction("Modify with AI…")
         pic = menu.addAction("Create Picture")
@@ -480,6 +483,9 @@ class ScriptsDialog(QDialog):
         chosen = menu.exec(self.list.viewport().mapToGlobal(pos))
         if chosen is easy:
             self.window_.manage_user_script("easy", str(info.path))
+            self.refresh()
+        elif chosen is convert:
+            self.window_.manage_user_script("convert", str(info.path))
             self.refresh()
         elif chosen is groups:
             self.window_.manage_user_script("groups", str(info.path))
@@ -640,7 +646,14 @@ class ScriptParamsDialog(BaseFeatureDialog):
         self.form_box = None
         self._build_form()
         self.mode.currentTextChanged.connect(self._set_mode)
-        self.btn_groups = None
+        self.wants_guide = False
+        self.btn_groups = self.btn_guide = None
+        if steps_of(info):
+            self.btn_guide = QPushButton("Step by step…")
+            self.btn_guide.setAutoDefault(False)
+            self.btn_guide.setToolTip("The same settings in a window of their own, one step at a time")
+            self.btn_guide.clicked.connect(self._to_guide)
+            self.main_layout.addWidget(self.btn_guide)
         if info.params:
             self.btn_groups = QPushButton("Edit setting buttons…")
             self.btn_groups.setAutoDefault(False)
@@ -800,6 +813,10 @@ class ScriptParamsDialog(BaseFeatureDialog):
         area.widget().layout().activate()
         area.ensureWidgetVisible(body, 0, 8)
         area.ensureWidgetVisible(btn, 0, 8)
+
+    def _to_guide(self) -> None:
+        self.wants_guide = True
+        self.reject()
 
     def _edit_groups(self) -> None:
         from omacad.ui.script_groups import configure_groups

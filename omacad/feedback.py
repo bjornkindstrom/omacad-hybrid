@@ -42,6 +42,8 @@ Everything about the moment is in this folder ({folder}):
 6. Add an entry to the "Solutions log" in `omacad.md` and a line in `CHANGELOG.md` (bump the patch version in `omacad/__init__.py`).
 7. Commit (do not push). Then tell the user in one or two sentences what was wrong. The running app restarts itself on the new commit (work saved and restored), so only commit when the tests are green.
 
+If the user asks for a new script (or for a thing to print that is best made as one) instead of reporting a problem, no code in `{root}` is changed: follow `{root}/omacad/scripting/GUIDE.md` and give the script a step-by-step guide (`GUIDE`) as it describes, unless it has fewer than about 5 parameters. Save it in the user's scripts folder (setting `scripts_folder`; empty means the default of `omacad/scripting/folder.py`), and test it with `.venv/bin/python app.py --check-script <file>`.
+
 If the report is unclear, say what you need instead of guessing. Never delete the user's data.
 """
 

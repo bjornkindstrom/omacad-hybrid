@@ -6,6 +6,7 @@ pytest.importorskip("PySide6")
 from omacad.model.game_insert import pack
 from omacad.model.game_insert import plan as P
 from omacad.ui.insert_planner import box_view, heap_picture
+from omacad.ui import turn_view
 
 
 @pytest.mark.parametrize("size", ((26.0, 26.0, 1.0), (26.0, 26.0, 18.0), (90.0, 60.0, 3.0), (120.0, 80.0, 40.0), (280.0, 280.0, 60.0),
@@ -55,6 +56,6 @@ def test_a_change_only_works_out_what_is_new():
         x0, y0, z0, x1, y1, z1 = body.manifold.bounding_box()
         assert body.render_mesh.bounds_min == pytest.approx((x0, y0, z0), abs=1e-3)
         assert body.render_mesh.bounds_max == pytest.approx((x1, y1, z1), abs=1e-3)
-    assert len(view._meshes) <= box_view.MESHES
+    assert len(view._meshes) <= turn_view.MESHES
     view.deleteLater()
     app.processEvents()

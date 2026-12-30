@@ -72,6 +72,7 @@ class ScriptInfo:
 
     pictures: Dict[str, Any] = field(default_factory=dict)         # PICTURES: drawings of the parts and the choices
     quick: List[Dict[str, Any]] = field(default_factory=list)      # QUICK: the settings in the bar beside the model
+    guide: List[Dict[str, Any]] = field(default_factory=list)      # GUIDE: the steps of its own window (scripting/guide.py)
 
     @property
     def default_name(self) -> str:
@@ -174,6 +175,87 @@ def parse_groups(raw: Any, params: List[Param]) -> List[Dict[str, Any]]:
                 raise ScriptError(f"GROUPS[{i}] ({label!r}): parameter {n!r} is already in a group.")
             used.add(n)
         out.append({"label": label.strip(), "params": list(members)})
+    return out
+
+
+GUIDE_KEYS = {"title", "text", "params", "more", "when", "only", "picture", "view_from"}
+
+
+def parse_guide(raw: Any, params: List[Param]) -> List[Dict[str, Any]]:
+    """GUIDE (a list of steps) validated against `params`, every key filled in. Called after PICTURES' patterns exist."""
+    if raw is None:
+        return []
+    if not isinstance(raw, (list, tuple)):
+        raise ScriptError("GUIDE must be a list of steps, e.g. [{\"title\": \"The box\", \"params\": [\"width\"]}].")
+    by_name, used, out = {p.name: p for p in params}, set(), []
+
+    def known(name, where):
+        if name not in by_name:
+            raise ScriptError(f"{where} refers to unknown parameter {name!r}.")
+        return name
+
+    def condition(cond, where):
+        """{parameter: [values]}: true when every one of them has one of its values."""
+        if not isinstance(cond, dict):
+            raise ScriptError(f"{where} must be a dict, e.g. {{\"lid\": [True]}}.")
+        for name, values in cond.items():
+            if not isinstance(values, (list, tuple)) or not values:
+                raise ScriptError(f"{where}: {name!r} needs a list of values.")
+            p = by_name[known(name, where)]
+            wrong = [v for v in values if p.type == "choice" and v not in p.choices or p.type == "bool" and not isinstance(v, bool)]
+            if wrong:
+                raise ScriptError(f"{where}: {name!r} can never be {wrong[0]!r}.")
+        return {name: list(values) for name, values in cond.items()}
+
+    def numbers(value, many, where):
+        if not isinstance(value, (list, tuple)) or len(value) != many or not all(isinstance(v, (int, float)) for v in value):
+            raise ScriptError(f"{where} must be {many} numbers.")
+        return tuple(float(v) for v in value)
+    for i, step in enumerate(raw):
+        where = f"GUIDE[{i}]"
+        if not isinstance(step, dict) or set(step) - GUIDE_KEYS:
+            raise ScriptError(f"{where} must be a dict with 'title' and any of {sorted(GUIDE_KEYS - {'title'})}.")
+        title, text = step.get("title"), step.get("text", "")
+        if not isinstance(title, str) or not title.strip() or not isinstance(text, str):
+            raise ScriptError(f"{where} needs a \"title\", and its \"text\" must be a string.")
+        where = f"GUIDE[{i}] ({title!r})"
+        lists = []
+        for key in ("params", "more"):
+            names = step.get(key, [])
+            if not isinstance(names, (list, tuple)):
+                raise ScriptError(f"{where}: \"{key}\" must be a list of parameter names.")
+            for n in names:
+                if known(n, where) in used:
+                    raise ScriptError(f"{where}: parameter {n!r} is already in a step.")
+                used.add(n)
+            lists.append(list(names))
+        if not lists[0] and not lists[1]:
+            raise ScriptError(f"{where} asks for nothing: give it \"params\".")
+        only = step.get("only", {})
+        if not isinstance(only, dict) or set(only) - set(lists[0] + lists[1]):
+            raise ScriptError(f"{where}: \"only\" is a dict with parameters of this step, e.g. {{\"text\": {{\"sign\": [True]}}}}.")
+        picture = step.get("picture")
+        if picture is not None:
+            if not isinstance(picture, dict) or set(picture) - {"shapes", "sizes"}:
+                raise ScriptError(f"{where}: \"picture\" is a dict with \"shapes\" and \"sizes\".")
+            shapes, sizes = [], []
+            for shape in picture.get("shapes", []):
+                path, fill = (shape, "") if isinstance(shape, str) else (tuple(shape) + ("",))[:2]
+                if not isinstance(path, str) or not PATH_DATA.fullmatch(path) or fill and not COLOUR.fullmatch(str(fill)):
+                    raise ScriptError(f"{where}: a shape is SVG path data, or (path data, \"#rrggbb\").")
+                shapes.append((path, fill))
+            for size in picture.get("sizes", []):
+                if not isinstance(size, dict) or not {"param", "from", "to"} <= set(size) or set(size) - {"param", "from", "to", "label"}:
+                    raise ScriptError(f"{where}: a size is {{\"param\": name, \"from\": (x, y), \"to\": (x, y)}} and maybe \"label\".")
+                name = known(size["param"], where)
+                sizes.append({"param": name, "from": numbers(size["from"], 2, where), "to": numbers(size["to"], 2, where),
+                              "label": str(size.get("label") or by_name[name].title.split(" (")[0])})
+            picture = {"shapes": shapes, "sizes": sizes}
+        side = step.get("view_from")
+        out.append({"title": title.strip(), "text": text.strip(), "params": lists[0], "more": lists[1], "picture": picture,
+                    "when": condition(step.get("when", {}), f"{where} \"when\""),
+                    "only": {n: condition(c, f"{where} \"only\"") for n, c in only.items()},
+                    "view_from": None if side is None else numbers(side, 3, f"{where} \"view_from\"")})
     return out
 
 
@@ -295,6 +377,7 @@ def read_info(path) -> ScriptInfo:
         info.groups = parse_groups(_literal(tree, "GROUPS"), info.params)
         info.quick = parse_quick(_literal(tree, "QUICK"), info.params, easy)
         info.pictures = parse_pictures(_literal(tree, "PICTURES"), info.params)
+        info.guide = parse_guide(_literal(tree, "GUIDE"), info.params)
         img = _literal(tree, "IMAGE")
         if isinstance(img, str) and img.strip():
             candidate = (path.parent / img.strip()).resolve()

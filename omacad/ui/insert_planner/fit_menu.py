@@ -11,17 +11,17 @@ TIP = ("Prints only a low ring with the token's hole, not the tray. Try the toke
 
 def _ring(cell) -> tuple:
     """(title of the messages, name of the file, what saves it)"""
-    return "Test print", f"{cell['name']} fit test", lambda path: fit_test.save(cell, path)
+    return "Test print", f"{cell['name']} fit test", lambda path, _slots: fit_test.save(cell, path)
 
 
-SQUARE = "Photo square", "Photo square", photo_square.save
+SQUARE = "Photo square", "Photo square", lambda path, _slots: photo_square.save(path)
 
 
 def _to_slicer(parent, what, name, command) -> bool:
     title, file, save = what
     path = DATA_DIR / "slicer" / slicers.file_name(file)
     try:
-        slicers.open_file(command, save(path))
+        slicers.open_file(command, save(path, name == "OrcaSlicer"))
     except OSError as error:
         applog.log("slicer", f"{name}: {error!r}")
         QMessageBox.warning(parent, title, f"{name} could not be opened:\n{error}")
@@ -35,7 +35,7 @@ def _to_file(parent, what) -> bool:
     if not path:
         return False
     try:
-        save(path if path.lower().endswith(".3mf") else path + ".3mf")
+        save(path if path.lower().endswith(".3mf") else path + ".3mf", False)
     except OSError as error:
         QMessageBox.warning(parent, title, f"It could not be saved:\n{error}")
         return False
@@ -50,7 +50,9 @@ def to_file(parent, cell) -> bool:
     return _to_file(parent, _ring(cell))
 
 
-def _menu(parent, what) -> QMenu:
+def menu_for(parent, what) -> QMenu:
+    """`what`: (title of the messages, name of the file, what saves it: called with a path, and whether the slicer wants filament numbers
+    instead of colours)."""
     out = QMenu(parent)
     for name, command in slicers.find_slicers().items():
         out.addAction(f"Open in {name}").triggered.connect(lambda _=False, n=name, c=command: _to_slicer(parent, what, n, c))
@@ -59,20 +61,20 @@ def _menu(parent, what) -> QMenu:
 
 
 def menu(parent, cell) -> QMenu:
-    return _menu(parent, _ring(cell))
+    return menu_for(parent, _ring(cell))
 
 
 def square_menu(parent) -> QMenu:
-    return _menu(parent, SQUARE)
+    return menu_for(parent, SQUARE)
 
 
-def _below(out: QMenu, button):
+def show_below(out: QMenu, button):
     out.exec(button.mapToGlobal(button.rect().bottomLeft()))
 
 
 def offer(button, cell):
-    _below(menu(button.window(), cell), button)
+    show_below(menu(button.window(), cell), button)
 
 
 def offer_square(button):
-    _below(square_menu(button.window()), button)
+    show_below(square_menu(button.window()), button)

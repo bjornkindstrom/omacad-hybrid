@@ -247,6 +247,33 @@ def run(ctx, params):
     ctx.log(f"Bolt circle diameter {2 * circle_r:.1f} mm, volume {flange.volume:.0f} mm³")
 ```
 
+### Step-by-step guide
+
+`GUIDE` makes the script open in a window of its own: one step at a time on the left, the model on the right. Use it for every script with about 5 parameters or more. The first step (go on with something, or start from a `PRESETS` button) and the last one (name, put in the model, print, save the settings) are made by Omacad: do not write them.
+
+```python
+GUIDE = [
+    {"title": "What goes in it",
+     "text": "Lay the things in a pile and measure it. Type exactly what you measure: 1 mm of air is added.",
+     "params": ["width", "depth"],
+     "picture": {"shapes": [("M90 60h200v110H90z", "#c49662"), "M110 80h160v70H110z"],
+                 "sizes": [{"param": "width", "from": (110, 185), "to": (270, 185)},
+                           {"param": "depth", "from": (70, 80), "to": (70, 150)}]}},
+    {"title": "The lid", "params": ["lid", "lid_text"], "more": ["lid_play"],
+     "only": {"lid_text": {"lid": ["Sliding", "Pressed on"]}, "lid_play": {"lid": ["Sliding"]}},
+     "view_from": (0, -1, 0)},
+    {"title": "Compartments", "params": ["columns", "rows"], "when": {"use": ["Tokens", "Cards"]}},
+]
+```
+
+- `title` – required, a few words. `text` – one to three short sentences: what to measure or choose, and with what.
+- `params` – the settings of the step, in order. `more` – settings that are seldom changed: shown with “Show advanced settings”, or when they were changed. A parameter may be in one step only; one that is in none ends up in a last step “Other settings”.
+- `when` – `{parameter: [values]}`: the step is skipped unless every parameter named has one of its values. `only` – the same for single settings of the step: `{setting: {parameter: [values]}}`.
+- `picture` – a drawing 380 wide and 210 high (y down). `shapes`: SVG path data, or `(path data, "#rrggbb")` for a filled one; later ones are on top. `sizes`: an arrow for a parameter from one point to another, with an optional `label`; the one being typed is lit up. Keep 25 units free around it for the labels, and draw simply: the thing that is measured, not the finished model.
+- `view_from` – the side of the model the step is about, as for `ctx.view_from`.
+
+Sizes given with `ctx.dimension` are drawn on the model in the step that asks for them, and a click on one goes to its field. `PICTURES` of a choice parameter become picture buttons. `ctx.log` lines and the reasons given to `ctx.adjust` are shown under the model. `QUICK`, `ctx.part` and `ctx.toolbar` are for the ordinary panel only, which the first step can also open. `GROUPS` is not needed together with `GUIDE`.
+
 ### Easy mode
 
 Optional metadata: `EASY_PARAMS = ["width", "height"]` lists parameters visible in Easy mode. An empty list hides all parameters; omitted metadata shows all. Advanced always shows every parameter. Hidden parameters retain their values. Users can edit this list through the script context menu, “Easy mode settings…”.

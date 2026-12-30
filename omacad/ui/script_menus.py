@@ -45,6 +45,7 @@ class ScriptRightClick(QObject):
         easy = ctx.addAction("Easy mode settings…")
         groups = ctx.addAction("Edit setting buttons…")
         groups.setToolTip("Choose which settings each button in the script's panel opens")
+        convert = add_convert(ctx, path)
         rename = ctx.addAction("Rename…")
         rename.setToolTip("Change the name shown in the menus (the file stays)")
         modify = ctx.addAction(theme.command_icon("new_script_ai", "🤖", 18), "Modify with AI…")
@@ -55,11 +56,22 @@ class ScriptRightClick(QObject):
         delete.setEnabled(own)
         delete.setToolTip("Moves your script to the trash" if own else "Omacad's own scripts can't be deleted")
         chosen = ctx.exec(at)
-        what = {run_easy: "run_easy", easy: "easy", groups: "groups", rename: "rename", modify: "modify", delete: "delete"}.get(chosen)
+        what = {run_easy: "run_easy", easy: "easy", groups: "groups", rename: "rename", modify: "modify", delete: "delete", convert: "convert"}.get(chosen)
         if what:
             close_popups()
             QTimer.singleShot(0, lambda: self.manage(what, path))
         return what
+
+
+def add_convert(menu: QMenu, path):
+    """The menu line that gives an older script a guide."""
+    from omacad.scripting.loader import read_info
+    info = read_info(path)
+    act = menu.addAction("Convert to step-by-step guide…")
+    act.setEnabled(not info.error and not info.guide and bool(info.params))
+    act.setToolTip("It has a guide already" if info.guide else "It has no settings to ask for" if not info.params else
+                   "The script opens as a window with one step at a time. What it makes stays the same, and a backup is kept")
+    return act
 
 
 def close_popups() -> None:

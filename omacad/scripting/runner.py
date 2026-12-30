@@ -10,6 +10,7 @@ from typing import Any, Callable, Dict, List, Optional
 import numpy as np
 
 from omacad.scripting.api import ScriptContext
+from omacad.scripting.guide import told
 from omacad.scripting.loader import ScriptError, load_module, read_info, resolve_values
 
 
@@ -179,7 +180,7 @@ def check_report(path, values: Optional[Dict[str, Any]] = None) -> (bool, str):
     bodies = list(doc.bodies.values())
     lines += ["RESULT: OK", f"Script name: {res.name}", f"Values used: {res.values}", f"Run time: {res.seconds:.2f} s",
               f"Timeline steps: {len(doc.timeline.features)} ({', '.join(f.name for f in doc.timeline.features)})",
-              f"Bodies: {len(bodies)}"]
+              f"Bodies: {len(bodies)}", told(read_info(path))]
     if res.notes:
         lines.append("Adjusted by the script: " + "; ".join(res.notes))
     objects = [o.name for o in doc.object_history.objects.values() if o.body_ids]

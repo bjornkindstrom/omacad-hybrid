@@ -52,7 +52,7 @@ class ScriptPromptsMixin:
         dlg.exec()
         dlg.deleteLater()
         if dlg.action in ("run", "easy") and dlg.chosen is not None:
-            self.run_user_script(dlg.chosen, mode="Easy" if dlg.action == "easy" else "Advanced")
+            self.run_user_script(dlg.chosen, mode="Easy" if dlg.action == "easy" else "")
         elif dlg.action == "modify" and dlg.chosen is not None:
             from omacad.scripting.loader import read_info
             self.prompt_modify_script(read_info(dlg.chosen).family, dlg.chosen)
@@ -97,6 +97,8 @@ class ScriptPromptsMixin:
         elif what == "groups":
             from omacad.ui.script_groups import configure_groups
             configure_groups(self, path)
+        elif what == "convert":
+            self.convert_script(path)
         elif what == "rename":
             self.rename_user_script(path)
         elif what == "delete":
@@ -165,12 +167,12 @@ class ScriptPromptsMixin:
         self.status_label.setText(f"Deleted {path.name}.")
         return gone
 
-    def run_user_script(self, path, values: Optional[dict] = None, name: Optional[str] = None, mode: str = "Advanced") -> bool:
+    def run_user_script(self, path, values: Optional[dict] = None, name: Optional[str] = None, mode: str = "") -> bool:
         """Asks for the name of what it makes and the script's values, then runs it on the model as one undo step.
-        With `values` given the panel is skipped."""
+        With `values` given the panel is skipped. `mode`: "Easy" or "Advanced" for the panel; "" opens the script's guide if it
+        has one."""
         from omacad.scripting.loader import read_info, resolve_values
         from omacad.scripting.runner import ScriptRunError, run_script
-        from omacad.ui.scripts_ui import ScriptParamsDialog
         from omacad.ui.settings import get_settings
         path = Path(path)
         info = read_info(path)
@@ -183,23 +185,27 @@ class ScriptPromptsMixin:
         saved = dict(settings.get("script_values") or {})
         key = str(path.resolve())
         last = dict(saved.get(key) or {})
-        changed = None
+        changed = group_id = None
         if values is None:
-            values = resolve_values(info.params, last)
-            dlg = ScriptParamsDialog(info, values, self, name=last.get("__name__", ""), mode=mode)
-            self._script_preview(dlg, path)
-            ok = dlg.exec()
-            self.viewport.set_preview(None)
-            self.viewport.update()
-            if not ok:
+            asked = self._ask_script_values(info, resolve_values(info.params, last), last, mode)
+            if asked is None:
                 return False
-            values, name, changed = dlg.values(), dlg.name(), dlg.last_changed
+            values, name, changed, group_id = asked
         name = (name or "").strip() or last.get("__name__") or info.default_name
         saved[key] = dict(values, __name__=name)
         settings.set("script_values", saved)
         if self.doc.active_sketch is not None:
             self.on_finish_sketch()
         had_bodies = bool(self.doc.bodies)
+        if group_id is not None:                # the guide changed what is in the model already
+            try:
+                self.doc.edit_script_group(group_id, values, name, changed)
+            except ValueError as e:
+                self._show_script_error(info.name, path, f"RESULT: FAILED\nError: {e}\nValues used: {values}", str(e))
+                return False
+            self.last_run_script = path
+            self.status_label.setText(f"“{name}” is changed — Ctrl+Z undoes it.")
+            return True
         try:
             res = run_script(self.doc, path, values, log=lambda m: applog.log("script", m), name=name,
                              changed=changed)
@@ -221,6 +227,87 @@ class ScriptPromptsMixin:
             note += "  " + " · ".join(res.messages[-3:])
         self.status_label.setText(note)
         return True
+
+    def _ask_script_values(self, info, values: dict, last: dict, mode: str):
+        """(values, name, the one changed last, group in the model to change or None) from the script's guide or the panel, which can
+        open each other; None: cancelled."""
+        from omacad.scripting.loader import resolve_values
+        from omacad.ui.script_guide import ScriptGuide
+        from omacad.ui.scripts_ui import ScriptParamsDialog
+        name, guided = last.get("__name__", ""), bool(info.guide) and not mode
+        while True:
+            if guided:
+                made = {"values": values, "name": name or info.default_name} if last else None
+                dlg = ScriptGuide(info, values, name, self, self.doc, last=made)
+                ok = dlg.exec()
+                values, name = resolve_values(info.params, dlg.values), dlg.name()
+                out = (values, name, dlg.last_changed, dlg.group_id)
+                other = dlg.wants_panel
+            else:
+                dlg = ScriptParamsDialog(info, values, self, name=name, mode=mode or "Advanced")
+                self._script_preview(dlg, info.path)
+                ok = dlg.exec()
+                self.viewport.set_preview(None)
+                self.viewport.update()
+                values, name = dlg.values(), dlg.name()
+                out = (values, name, dlg.last_changed, None)
+                other = dlg.wants_guide
+            dlg.deleteLater()
+            if not other:
+                return out if ok else None
+            guided = not guided
+
+    def convert_script(self, path) -> bool:
+        """Convert to step-by-step guide…: simple steps at once, and an AI makes them better if the user wants."""
+        from omacad import ai_agents
+        from omacad.scripting.folder import is_trusted, trust
+        from omacad.scripting.guide import add_guide
+        from omacad.scripting.loader import read_info
+        from omacad.scripting.prompt import agent_instruction, build_convert_prompt, write_agent_prompt
+        from omacad.ui.settings import get_settings
+        path = Path(path)
+        how = self._ask_convert(read_info(path).name)
+        if not how:
+            return False
+        settings = get_settings()
+        trusted = dict(settings.get("trusted_scripts") or {})
+        was_trusted = is_trusted(trusted, path)
+        try:
+            backup = add_guide(path)
+        except (OSError, ValueError) as e:
+            QMessageBox.warning(self, "Convert Script", f"The script could not be converted: {e}")
+            return False
+        if was_trusted:                         # only Omacad's own steps are new in it
+            settings.set("trusted_scripts", trust(trusted, path))
+        done = f"{path.name} now opens as a guide. The original is kept as {backup.name}."
+        self.status_label.setText(done)
+        if how != "ai":
+            return True
+        watcher = self.script_watcher
+        prompt = write_agent_prompt("", path.parent, path.name, text=build_convert_prompt(path, backup, True))
+        if self._agent_name() and ai_agents.launch(agent_instruction(prompt), path.parent):
+            watcher.arm()
+            self.status_label.setText(done + " The AI agent is now improving the steps.")
+            return True
+        QApplication.clipboard().setText(build_convert_prompt(path, backup, False))
+        watcher.arm()
+        self._copied_box("The instructions for the AI, with the whole script, are on the clipboard. The script already has simple steps.",
+                         f"Save the script it answers with as {path.name} in the scripts folder, over the one that is there.", [])
+        return True
+
+    def _ask_convert(self, name: str) -> str:
+        """"ai", "now" or "" (cancelled)."""
+        box = QMessageBox(self)
+        box.setWindowTitle("Convert Script")
+        box.setText(f"Should “{name}” open as a guide with one step at a time?")
+        box.setInformativeText("Omacad makes simple steps of its settings at once. An AI can then write texts, draw pictures and hide what does "
+                               "not matter. What the script makes, and your saved settings, stay the same. A backup is kept beside the script.")
+        ai = box.addButton("Convert, then improve with AI", QMessageBox.ButtonRole.AcceptRole)
+        now = box.addButton("Only simple steps", QMessageBox.ButtonRole.AcceptRole)
+        box.addButton(QMessageBox.StandardButton.Cancel)
+        box.setDefaultButton(ai)
+        box.exec()
+        return {ai: "ai", now: "now"}.get(box.clickedButton(), "")
 
     def _script_preview(self, dlg, path: Path) -> None:
         """Live preview while the values are set: the script runs on a private document after each change."""

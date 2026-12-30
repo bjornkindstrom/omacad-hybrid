@@ -1,16 +1,13 @@
 """The insert in its box in 3D: the real bodies, with their contents, that can be lifted apart layer by layer."""
-import hashlib
 import math
 from functools import lru_cache
 
 import manifold3d as m3d
-from PySide6.QtCore import QPointF, Qt
 
-from omacad.model.document import Document
 from omacad.model.game_insert import plan as P
 from omacad.model.game_insert import boards, cardfile, design, meeples, solids, tokens
 from omacad.ui.insert_planner import heap_picture
-from omacad.ui.viewport import Viewport3D
+from omacad.ui.turn_view import TurnView
 from omacad.ui.viewport.build_plate_mixin import printer_bed
 
 GREY = 0.62
@@ -182,40 +179,18 @@ def frame(plan) -> m3d.Manifold:
     return m3d.Manifold.batch_boolean(bars, m3d.OpType.Add)
 
 
-MESHES = 300                # shapes to remember
-
-
-class BoxView(Viewport3D):
-    """Only turns and zooms: no tool, menu or key of the main view works here."""
+class BoxView(TurnView):
+    """The box with its trays."""
     PREVIEW_LOOK = ((0.86, 0.72, 0.48), 0.18, (0.93, 0.80, 0.56, 1.0), 2.0)      # cardboard; the trays show through it
 
     def __init__(self, parent=None):
-        super().__init__(Document("Insert preview"), parent)
-        self.capture_model_only = True
-        self.setMinimumSize(260, 200)
-        self.setMouseTracking(False)
-        self.setFocusPolicy(Qt.FocusPolicy.ClickFocus)
-        self.setToolTip("Drag to turn, scroll to zoom, double-click to see all of it.")
-        self.azimuth, self.elevation = -60.0, 42.0
-        self._from, self._fitted, self.stands = QPointF(), None, None
+        super().__init__("Insert preview", parent)
+        self._fitted, self.stands = None, None
         self.alone = False
-        self._meshes = {}                                   # what is drawn of a solid, by its triangles
-
-    def _reuse_mesh(self, body):
-        """Most of the insert is the same as before a change: its edges and shading are not worked out again."""
-        mesh = body.manifold.to_mesh64()
-        key = hashlib.sha1(mesh.vert_properties.tobytes() + mesh.tri_verts.tobytes()).digest()
-        drawn = self._meshes.pop(key, None)
-        body.render_mesh = self._meshes[key] = body.render_mesh if drawn is None else drawn
-        while len(self._meshes) > MESHES:                   # the one that was used longest ago
-            del self._meshes[next(iter(self._meshes))]
 
     def show_insert(self, plan, placed, parts, lift=0.0, lids=True, filled=True, current=-1, only=False, with_boards=True):
         doc = self.doc
-        doc.timeline.features.clear()
-        doc.timeline.marker_index = 0
-        doc.bodies.clear()
-        doc.body_colors.clear()
+        self.clear()
         level = {a.index: a.place["level"] for a in placed}
         levels = max(level.values(), default=0) + 1
         gap = lift * max(40.0, plan["box"][2])
@@ -223,10 +198,7 @@ class BoxView(Viewport3D):
         def add(name, solid, color, place, up):
             if current >= 0 and place >= 0 and place != current:
                 color = tuple(c * 0.35 + GREY * 0.65 for c in color)
-            feat = doc.add_preview_solid(name, solid.translate([0, 0, up]) if up else solid)
-            # not `set_body_color`: that is an undo step, which looks for faces and edges to pick, and nothing is picked here
-            self._reuse_mesh(doc.bodies[feat.created_body_id])
-            doc.body_colors[feat.created_body_id] = doc.bodies[feat.created_body_id].color = [*map(float, color[:3]), 1.0]
+            self.add(name, solid.translate([0, 0, up]) if up else solid, color)
 
         self.alone = only and current >= 0
         if self.alone:                                  # one tray by itself
@@ -290,28 +262,3 @@ class BoxView(Viewport3D):
         if self.alone and self.build_plate_shown():         # all of the plate, not only a small tray on it
             self.distance = max(self.distance, 1.75 * max(printer_bed()[:2]))
         self.update()
-
-    def mousePressEvent(self, event):
-        self._from = event.position()
-
-    def mouseMoveEvent(self, event):
-        if event.buttons():
-            by, self._from = event.position() - self._from, event.position()
-            self.azimuth -= by.x() * 0.4
-            self.elevation = max(3.0, min(89.0, self.elevation + by.y() * 0.4))
-            self.update()
-
-    def mouseReleaseEvent(self, _event):
-        pass
-
-    def mouseDoubleClickEvent(self, _event):
-        self.fit()
-
-    def contextMenuEvent(self, _event):
-        pass
-
-    def keyPressEvent(self, event):
-        event.ignore()
-
-    def keyReleaseEvent(self, event):
-        event.ignore()

@@ -1,4 +1,10 @@
-# Hybrid-experiment — 0.9.9.80.368
+# Hybrid-experiment — 0.9.9.80.369
+
+## 0.9.9.80.369 - 2026-12-30
+
+- **Scripts can open as a guide, like Game Insert.** One step at a time beside the model: a short text, a drawing with the sizes, and only the settings that matter. Go on with where you were, what you made last time, saved settings, or what is in the model already. The last step puts it in the model, prints it, or saves the settings. *Box with Sliding Lid* is the first one.
+- **New Script with AI asks for such a guide** unless the script is very small; so does a problem report (F10) that asks for a script. The test report tells the AI when the guide is missing.
+- ***Convert to step-by-step guide…*** (right-click on a script) gives an older script one. Simple steps are made at once, and an AI can improve them. What the script makes stays the same, and a backup is kept.
 
 ## 0.9.9.80.368 - 2026-12-30
 

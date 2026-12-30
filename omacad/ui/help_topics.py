@@ -34,7 +34,8 @@ MORE = {
                 "the preview has the most used settings, and sizes drawn on the model can be clicked and typed; a picture button for each part opens its settings. Examples: a Gear "
                 "generator, and script versions of Jar with Lid, Star Brackets and Box in a Row (also in those tools' "
                 "submenus, with Modify with AI… to make a changed copy). Right-click a script in a menu or in Scripts to "
-                "rename it, modify it with AI or delete it (your own scripts only).",
+                "rename it, modify it with AI or delete it (your own scripts only). Some scripts open as a guide with one step at "
+                "a time; Convert to step-by-step guide… gives an older script one.",
                 "script macro add-in addin python automate generator tool gear plugin rename delete"),
     "new_script_ai": ("Describe a tool you want (what it makes, which values to set). The AI agent from Settings > "
                       "General writes it into the scripts folder, or copy the instructions into an AI chat in the "

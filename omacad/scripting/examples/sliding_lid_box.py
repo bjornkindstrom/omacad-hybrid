@@ -55,6 +55,22 @@ PARAMS = [
     {"name": "lid_beside", "label": "Lid beside the box", "type": "bool", "default": True,
      "help": "Ready to print. Off: slid in and closed."},
 ]
+GUIDE = [
+    {"title": "What goes in it", "text": "Choose your cards, and the width and depth are filled in with room for sleeves. For something else: measure it and add 1 mm. "
+                                         "The height is that of the pile, and 1 mm more.",
+     "params": ["card", "sleeves", "width", "depth", "height"], "only": {"sleeves": {"card": [
+         "Poker / TCG 63 × 88", "Standard American 57 × 89", "Standard European 59 × 92", "Japanese 59 × 86", "Mini American 41 × 63",
+         "Mini European 44 × 68", "7 Wonders 65 × 100", "Tarot 70 × 120", "Dixit 80 × 120", "Square 70 × 70"]}},
+     "picture": {"shapes": [("M90 95L205 125L310 85L195 58z", "#ece6d6"), ("M90 95L205 125V160L90 130z", "#cfc8b4"), ("M205 125L310 85V120L205 160z", "#b9b19c")],
+                 "sizes": [{"param": "width", "from": (90, 142), "to": (205, 172)}, {"param": "depth", "from": (205, 172), "to": (310, 132)},
+                           {"param": "height", "from": (328, 85), "to": (328, 120)}]}},
+    {"title": "Compartments", "text": "Several of the same size, side by side in one box with one lid.", "params": ["columns", "rows"], "view_from": (0, -1, 2)},
+    {"title": "The bottom", "text": "The foot holds stacked boxes together. Cards lie flat only on a bottom with a chamfer.",
+     "params": ["bottom", "chamfer", "open_floor"], "more": ["floor"], "only": {"chamfer": {"bottom": ["Chamfer"]}}, "view_from": (0, -1, -0.6)},
+    {"title": "Taking things out", "text": "The lid slides in and snaps shut. A finger notch makes it easy to lift out a pile.",
+     "params": ["opens", "notch", "notch_width"], "more": ["wall", "lid_beside"], "only": {"notch_width": {"notch": ["Wall", "Wall and floor"]}},
+     "view_from": (0, -1, 0.6)},
+]
 EASY_PARAMS = ["card", "sleeves", "width", "depth", "height", "opens", "bottom", "chamfer", "open_floor", "notch", "lid_beside"]
 PRESETS = [
     {"label": "Cards", "values": {"card": "Poker / TCG 63 × 88", "sleeves": "Standard", "width": 67.0, "depth": 93.0,
@@ -327,5 +343,10 @@ def run(ctx, params):
         ctx.log(f"Room for about {int((p['height'] - 1.0) / SLEEVES[p['sleeves']][0])} cards in each pile.")
         if raised > 0.5:
             ctx.log(f"The cards lie on the slope of the bottom, {raised:.1f} mm over the floor. A chamfer of 1 mm lets them lie flat.")
+    if hasattr(ctx, "dimension"):
+        side = max(2 * p["wall"] + 0.25, p["wall"] + RAIL + 0.05)      # as `edge` in `box`
+        ctx.dimension("height", (0, 0, h - SEAT - p["height"]), (0, 0, h - SEAT))
+        ctx.dimension("width", (side, 0, h), (side + p["width"], 0, h))
+        ctx.dimension("depth", (w, side, h), (w, side + p["depth"], h))
     if max(w, d) > 250.0:
         ctx.log("Larger than a 256 mm build plate.")

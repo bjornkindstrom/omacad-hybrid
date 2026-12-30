@@ -46,6 +46,21 @@ def _pictures(images: Sequence[Path], for_agent: bool) -> List[str]:
     return lines + [""]
 
 
+STYLE = """## How it should be to use
+
+Unless the script is very small (fewer than about 5 parameters), give it a step-by-step guide: `GUIDE`, described in the
+scripting guide below. The user likes scripts that work like Omacad's Game Insert window: one question at a time, a short
+text that says what to measure or choose, a simple picture of where, and the model beside it.
+
+- 2-6 steps in the order a person thinks: what it is for, the sizes, how it looks, how it is printed. 1-6 settings in each.
+- Texts for somebody who has never used CAD, in plain words. Say what the script adds by itself (play, wall), so nobody adds it too.
+- Hide what does not matter with `when` and `only`, and put what is seldom changed in `more`.
+- Draw the sizes with `picture` in the steps where something is measured, and with `ctx.dimension` on the model.
+- Give choices that differ in looks small pictures (`PICTURES`), and common cases `PRESETS`: they are the first step's buttons.
+- When values do not fit together, correct them with `ctx.adjust` and say why, instead of an error.
+"""
+
+
 def build_prompt(wish: str, folder: Path, file_name: str, for_agent: bool, images: Sequence[Path] = ()) -> str:
     """for_agent: the AI can write files (a coding agent) - else it is a chat that answers with the code."""
     folder = Path(folder)
@@ -63,6 +78,8 @@ def build_prompt(wish: str, folder: Path, file_name: str, for_agent: bool, image
         wish,
         "",
         *_pictures(images, for_agent),
+        *STYLE.splitlines(),
+        "",
         "## Where it goes and how it is tested",
         "",
     ]
@@ -75,7 +92,7 @@ def build_prompt(wish: str, folder: Path, file_name: str, for_agent: bool, image
             " (`<script name>.check.txt`). Wait for that file to appear or change (poll every 2 seconds, up to 60 s).",
             "3. If it says `RESULT: FAILED`, read the error and the line number, fix the script, save again and wait for"
             " the new report. Repeat until it says `RESULT: OK`, and check that the bodies, sizes and volumes in it"
-            " are what the user asked for.",
+            " are what the user asked for. A `hint:` in the report is something to improve.",
             "4. If no report appears within 60 s (Omacad closed), test it yourself with:",
             "",
             "   " + _shell_line(check_command(target)),
@@ -139,6 +156,7 @@ def build_modify_prompt(wish: str, folder: Path, base: Path, target: Path, for_a
         "- Give the copy a `NAME` that says what is different (short), and update `DESCRIPTION`.",
         "- Change only what the request needs; keep everything else working as before. Add a PARAMS entry for any"
         " new value the user may want to set.",
+        "- If the script has a `GUIDE`, put new parameters in the step where they belong and keep its texts true.",
         "",
     ]
     if for_agent:
@@ -176,6 +194,59 @@ def build_modify_prompt(wish: str, folder: Path, base: Path, target: Path, for_a
         ]
     head += ["", "---", ""]
     return "\n".join(head) + guide_text()
+
+
+def build_convert_prompt(path: Path, backup: Path, for_agent: bool) -> str:
+    """Instructions to make the simple steps Omacad wrote into an older script into a good guide."""
+    path, backup = Path(path), Path(backup)
+    head = [
+        "# Give an Omacad script a step-by-step guide",
+        "",
+        "Omacad is a parametric 3D CAD program. The user wants an older script to be used in the same way as the new ones: with a",
+        "`GUIDE`. Omacad has written simple steps into it. Make them good. Reply in the language the script's own texts are in.",
+        "",
+        *STYLE.splitlines(),
+        "",
+        "## Rules",
+        "",
+        "- The script must make exactly the same model as before with the same values. Do not touch its geometry.",
+        "- Keep every parameter's `name`, `type`, `default` and choices: saved settings and models use them.",
+        "- You may change only: `GUIDE`, `PICTURES`, `PRESETS`, `DESCRIPTION`, the parameters' `label` and `help`, and add",
+        "  `ctx.dimension` calls in `run`. Every parameter must be in one step.",
+        "",
+    ]
+    if for_agent:
+        before, after = path.parent / ".omacad-ai" / f"{path.stem}.before.txt", path.parent / ".omacad-ai" / f"{path.stem}.after.txt"
+        head += [
+            "## Where and how it is tested",
+            "",
+            f"1. The script is `{path}`. Change only that file. `{backup.name}` beside it is the original: never touch it.",
+            "2. Before you change anything, write down what it makes now:",
+            "",
+            "   " + _shell_line(check_command(path, before)),
+            "",
+            "3. After your changes, do the same again:",
+            "",
+            "   " + _shell_line(check_command(path, after)),
+            "",
+            f"   It must say `RESULT: OK`, and the bodies, sizes and volumes must be the same as in `{before.name}`. If you cannot make"
+            " that so, put your changes back.",
+            "4. Finish with a short summary for the user: the steps, and that the script opens as a guide from Scripts (Shift+S).",
+        ]
+    else:
+        head += [
+            "## How to answer",
+            "",
+            "Answer with the complete changed script in ONE ```python code block, then a short summary of the steps.",
+            f"The user saves it as `{path.name}` in `{path.parent}`, over the one that is there.",
+            "",
+            "## The current script",
+            "",
+            "```python",
+            path.read_text(encoding="utf-8").rstrip(),
+            "```",
+        ]
+    return "\n".join(head + ["", "---", ""]) + guide_text()
 
 
 def write_agent_prompt(wish: str, folder: Path, file_name: str, text: Optional[str] = None,
