@@ -23,7 +23,7 @@ def screen():
 def window(cell, **values):
     dlg = true_size.TrueSizeDialog(cell, **values)
     dlg.resize(1200, 800)
-    dlg._lay_out()
+    dlg.refresh()                       # as when it is resized on the screen
     return dlg
 
 
@@ -32,14 +32,41 @@ def key(dlg, *keys):
         QTest.keyClick(dlg.view, k)
 
 
+def drag(view, start, by):
+    at = lambda kind, pos: QMouseEvent(kind, pos, pos, Qt.MouseButton.LeftButton, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier)
+    view.mousePressEvent(at(QEvent.Type.MouseButtonPress, start))
+    view.mouseMoveEvent(at(QEvent.Type.MouseMove, start + by))
+    view.mouseReleaseEvent(at(QEvent.Type.MouseButtonRelease, start + by))
+
+
+def test_the_card_is_moved_out_from_under_the_frame(screen):
+    """The frame can hide the outermost of the picture; the token then comes to the same place."""
+    dlg = window(token())
+    view, was = dlg.view, dlg.view.card_rect()
+    drag(view, was.center(), QPointF(30, -20))
+    assert view.card_rect().size() == was.size()                        # only moved
+    assert (view.card_rect().left(), view.card_rect().bottom()) == pytest.approx((30, 780))
+    drag(view, view.handle().center(), QPointF(12, 5))
+    assert view.card_rect().left() == pytest.approx(30) and view.card_rect().width() == pytest.approx(was.width() + 12)
+    dlg.btn_fits.click()
+    box = view.faces()[0].boundingRect()
+    assert (box.left(), box.bottom()) == pytest.approx((30, 780), abs=2)
+    again = window(token())
+    assert again.view.faces()[0].boundingRect().topLeft() == box.topLeft()
+    again.btn_corner.click()
+    assert again.view.faces()[0].boundingRect().right() == pytest.approx(1200 - box.left())
+    drag(again.view, QPointF(1100, 700), QPointF(5000, 5000))           # not out of the view
+    assert again.view.faces()[0].boundingRect().bottomRight() == QPointF(1200, 800)
+    for d in (dlg, again):
+        d.deleteLater()
+
+
 def test_the_screen_is_measured_once_with_a_card(screen):
     dlg = window(token())
     assert dlg.view.card and not dlg.btn_fits.isHidden() and dlg.btn_use.isHidden()        # asked for the first time
     was = dlg.view.card_rect()
     assert (was.left(), was.bottom()) == (0, 800) and was.width() / was.height() == pytest.approx(85.60 / 53.98)
-    at = lambda kind, x: QMouseEvent(kind, QPointF(x, 700), QPointF(x, 700), Qt.MouseButton.LeftButton, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier)
-    dlg.view.mousePressEvent(at(QEvent.Type.MouseButtonPress, 100))
-    dlg.view.mouseMoveEvent(at(QEvent.Type.MouseMove, 100 + 85.60 * 6 - was.width()))
+    drag(dlg.view, dlg.view.handle().center(), QPointF(85.60 * 6 - was.width(), 0))
     assert dlg.view.card == pytest.approx(6.0) and dlg.view.card_rect().left() == 0
     key(dlg, Qt.Key.Key_Right)
     assert dlg.view.card_rect().width() == pytest.approx(85.70 * 6)

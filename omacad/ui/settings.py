@@ -60,6 +60,7 @@ DEFAULT_SETTINGS: Dict[str, Any] = {
     "build_plate": False,               # the printer's plate under the model (View > Build Plate); its size is in print_check
     "insert_advanced": False,           # Game Insert: the guide shows all its settings
     "screen_diagonals": None,           # mm, for each screen measured with a bank card in Show 1:1
+    "screen_places": None,              # mm in from the corner, for each screen, where Show 1:1 was dragged to
     "split_to_printer": True,           # Game Insert: trays and lids too large for the plate are made in pieces
     "model_dimensions": True,           # the sizes of the selected body or face, to click and type over
     "variant_export": "3mf",            # file kind last used in Variants > Export: 3mf, stl, step

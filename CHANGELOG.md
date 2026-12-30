@@ -1,4 +1,8 @@
-# Hybrid-experiment — 0.9.9.80.359
+# Hybrid-experiment — 0.9.9.80.360
+
+## 0.9.9.80.360 - 2026-12-30
+
+- **Show 1:1**: the card and the token can be dragged, for screens whose frame hides the edge of the picture. The width of the card is changed at an orange handle beside it, or with the arrow keys. The place is remembered for each screen.
 
 ## 0.9.9.80.359 - 2026-12-30
 

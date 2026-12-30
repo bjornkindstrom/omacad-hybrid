@@ -104,6 +104,10 @@ Kör aldrig tester på den riktiga skärmen (Björns regel, `~/.claude/CLAUDE.md
 
 # Dagbok (senaste först)
 
+## Show 1:1: kortet och token går att flytta — 2026-12-30 (0.9.9.80.360, Björn)
+- **Orsak**: skärmens ram dolde bildens yttersta kant, så kortet i hörnet blev klippt.
+- Att dra flyttar nu (`SizeView.inward`, avståndet in från hörnet); bredden dras i det orange handtaget. Platsen sparas i mm per skärm (`screen_places`), så token hamnar där kortet låg. Dubbelklick lägger tillbaka den i hörnet. Test: `test_the_card_is_moved_out_from_under_the_frame`.
+
 ## Show 1:1: token i verklig storlek på skärmen — 2026-12-30 (0.9.9.80.359, Björn)
 - *Show 1:1…* bredvid *Test print…*, på tokensidan och i formfönstret (`ui/insert_planner/true_size.py`). Helskärm med token i skärmens nedre hörn, så att den vilar mot ramen på två sidor och hela felet syns på de andra två.
 - **Skalan**: skärmen anger sin storlek i hela cm (här 340 × 190 mm). Därför mäts den en gång med ett bankkort (85,60 mm). `screen_diagonals` sparar diagonalen i mm per skärm; den tål vridning och ändrad skalning i Hyprland, vilket pixlar per mm inte gör.

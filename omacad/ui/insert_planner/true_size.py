@@ -48,6 +48,18 @@ def keep(screen, pixels: float) -> None:
     get_settings().set("screen_diagonals", known)
 
 
+def place(screen) -> QPointF:
+    """How far in from the corner things were put, in Qt's pixels: the frame can cover the outermost of the picture."""
+    mm = (get_settings().get("screen_places") or {}).get(_key(screen)) or (0.0, 0.0)
+    return QPointF(*mm) * per_mm(screen)
+
+
+def keep_place(screen, inward: QPointF) -> None:
+    known = dict(get_settings().get("screen_places") or {})
+    known[_key(screen)] = [inward.x() / per_mm(screen), inward.y() / per_mm(screen)]
+    get_settings().set("screen_places", known)
+
+
 # ---- the picture ----------------------------------------------------------------------------------------------------
 class SizeView(QWidget):
     """The token, or the card that the screen is measured with, in a corner of the screen."""
@@ -57,16 +69,21 @@ class SizeView(QWidget):
         super().__init__(parent)
         self.cell, self.card = cell, None           # card: pixels in a mm while the screen is measured
         self.right, self.top = False, False         # the corner
-        self._from = None
+        self.inward = QPointF()                     # how far in from the corner it was dragged
+        self._from = None                           # while dragging: (where it began, the card's width or None when it is moved, `inward`)
+        self.setMouseTracking(True)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
 
     def scale(self) -> float:
         return self.card or per_mm(self.screen())
 
     def in_corner(self, w: float, h: float) -> QRectF:
-        """Something of this size in mm, right in the corner."""
-        w, h = w * self.scale(), h * self.scale()
-        return QRectF(self.width() - w if self.right else 0.0, 0.0 if self.top else self.height() - h, w, h)
+        """Something of this size in mm, in the corner or as far from it as it was dragged."""
+        w, h, x, y = w * self.scale(), h * self.scale(), self.inward.x(), self.inward.y()
+        return QRectF(self.width() - w - x if self.right else x, y if self.top else self.height() - h - y, w, h)
+
+    def shown(self) -> QRectF:
+        return self.card_rect() if self.card else self.in_corner(*P.content_size(self.cell)[:2])
 
     def other_corner(self):
         """The other one at the bottom. Of a token higher than the screen also its top."""
@@ -96,6 +113,9 @@ class SizeView(QWidget):
             path = QPainterPath()
             path.addRoundedRect(self.card_rect(), CARD[2] * self.card, CARD[2] * self.card)
             p.fillPath(path, QColor(70, 130, 200))
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(QColor(240, 140, 30))
+            p.drawRoundedRect(self.handle(), 4, 4)
         else:
             token, hole = self.faces()
             p.setPen(Qt.PenStyle.NoPen)                         # a line around it would make it larger
@@ -112,16 +132,43 @@ class SizeView(QWidget):
         self.card = min(MOST, max(LEAST, wide / CARD[0]))
         self.update()
 
+    def handle(self) -> QRectF:
+        """Beside the card's free side, where its width is dragged: the real card does not cover it."""
+        r = self.card_rect()
+        return QRectF(r.left() - 16 if self.right else r.right() + 8, r.center().y() - 30, 8, 60)
+
+    def _on_side(self, pos) -> bool:
+        return bool(self.card) and self.handle().adjusted(-14, -40, 14, 40).contains(pos)
+
+    def move_to(self, x: float, y: float):
+        """So far in from the corner, but not out of the view."""
+        r = self.shown()
+        self.inward = QPointF(min(max(0.0, x), max(0.0, self.width() - r.width())), min(max(0.0, y), max(0.0, self.height() - r.height())))
+        self.update()
+
     def mousePressEvent(self, event):
-        self._from = event.position().x(), self.card_rect().width()     # dragged from anywhere: the card may cover its side
+        self._from = event.position(), self.card_rect().width() if self._on_side(event.position()) else None, QPointF(self.inward)
 
     def mouseMoveEvent(self, event):
-        if self._from and self.card:
-            by = event.position().x() - self._from[0]
-            self._card_to(self._from[1] + (-by if self.right else by))
+        if self._from is None:
+            self.setCursor(Qt.CursorShape.SizeHorCursor if self._on_side(event.position()) else Qt.CursorShape.OpenHandCursor)
+            return
+        start, wide, was = self._from
+        by = event.position() - start
+        x, y = -by.x() if self.right else by.x(), by.y() if self.top else -by.y()
+        if wide is None:
+            self.move_to(was.x() + x, was.y() + y)
+        else:
+            self._card_to(wide + x)
 
     def mouseReleaseEvent(self, _event):
+        if self._from and self._from[2] != self.inward:
+            keep_place(self.screen(), self.inward)
         self._from = None
+
+    def mouseDoubleClickEvent(self, _event):
+        self.move_to(0.0, 0.0)
+        keep_place(self.screen(), self.inward)
 
     def keyPressEvent(self, event):
         way = {Qt.Key.Key_Left: (-1, 0), Qt.Key.Key_Right: (1, 0), Qt.Key.Key_Down: (0, -1), Qt.Key.Key_Up: (0, 1)}.get(event.key())
@@ -211,12 +258,13 @@ class TrueSizeDialog(QDialog):
         self.refresh()
 
     def _lay_out(self):
-        self.view.setGeometry(self.rect())
         self.panel.setFixedHeight(self.panel.layout().totalHeightForWidth(self.panel.sizeHint().width()))
         self.panel.adjustSize()
         self.panel.move(self.width() - self.panel.width() - 24, 24)
 
     def refresh(self):
+        self.view.setGeometry(self.rect())                      # before the place, which is kept inside it
+        self.view.move_to(*place(self.screen()).toTuple())
         measuring = bool(self.view.card)
         for w in (self.btn_skip, self.btn_fits):
             w.setVisible(measuring)
@@ -228,12 +276,13 @@ class TrueSizeDialog(QDialog):
         for w in (self.spn_w, self.spn_h):
             w.setEnabled(not self.fixed)
         if measuring:
-            self.lbl.setText("Put a bank card, lying down, in the bottom corner of the screen, against the frame on both sides. Drag, or "
-                             "press the arrow keys, until the blue card is exactly as wide. This is asked once for each screen.")
+            self.lbl.setText("Put a bank card, lying down, on the blue one in the corner. If the frame hides some of the blue, drag it to where "
+                             "all of it is seen. Then drag the orange handle, or press the arrow keys, until it is exactly as wide as the card. "
+                             "This is asked once for each screen.")
         else:
             by_card = "" if measured(self.screen()) else " <b>The screen is not measured, so the size can be a little off.</b>"
             keys = "" if self.fixed else " The arrow keys change the size by 0.1 mm."
-            self.lbl.setText("Put the token in the bottom corner of the screen, against the frame on both sides, and look straight at it. It "
+            self.lbl.setText("Put the token on the green one in the corner, and look straight at it. It can be dragged to another place. The token "
                              f"should cover the green exactly. The line is the hole in the tray.{keys}{by_card}")
         if self.isVisible() and self.size() != self.screen().geometry().size():
             self.lbl.setText(self.lbl.text() + " <b>This window does not fill the screen: use its own corner, not the screen's.</b>")
