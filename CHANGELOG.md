@@ -1,4 +1,10 @@
-# Hybrid-experiment — 0.9.9.80.352
+# Hybrid-experiment — 0.9.9.80.353
+
+## 0.9.9.80.353 - 2026-12-30
+
+### Changed
+- **Game Insert: a simpler guide.** Settings that Omacad can choose are hidden, and so is the step *Design the trays*. *Show advanced settings*, below every step, brings them all back, and Omacad remembers the choice. A setting you have changed is always shown.
+- Steps show no empty form before something is added. A card's width and height are only asked for with *Other size*, and a loose heap is measured either in a jug or, with *No jug*, in a square box.
 
 ## 0.9.9.80.352 - 2026-12-30
 

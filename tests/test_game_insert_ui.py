@@ -470,6 +470,7 @@ def test_the_players_choose_their_colours(planner):
 
 
 def test_the_tokens_page_tells_the_air_around_the_piles(planner):
+    planner.show_advanced(True)
     page = page_of(planner, guide.TokensPage)
     page.add("stack")
     planner.refresh()
@@ -577,3 +578,70 @@ def test_trays_can_take_half_or_a_third_of_the_height(planner):
         assert high() == pytest.approx(49.5 / share, abs=0.011) and text in planner.cmb_size.currentText()
     planner.undo()
     assert planner.cmb_size.currentData() == 3 and high() == pytest.approx(16.5, abs=0.011)
+
+
+def test_advanced_settings_are_hidden_until_asked_for_or_changed(planner, tmp_path):
+    planner.replace_plan(P.el_dorado())
+    page = page_of(planner, guide.CardsPage)
+    f = page.fields["cards"]
+    hidden = lambda *keys: [f[k].isHidden() for k in keys]
+    assert planner.btn_advanced.text() == "Show advanced settings"
+    assert hidden("count", "size", "sleeve") == [False] * 3 and hidden("w", "h", "pile50", "piles", "standing") == [True] * 5
+    f["size"].setCurrentIndex(f["size"].findText("Other size"))
+    f["w"].setValue(50.0)                                           # a size that is not in the list is typed
+    assert hidden("w", "h") == [False] * 2
+    planner.btn_advanced.click()
+    assert planner.btn_advanced.text() == "Hide advanced settings" and not any(hidden("pile50", "piles", "standing"))
+    f["piles"].setValue(2)
+    f["pile50"].setValue(30.0)
+    f["pile50"].setValue(0.0)
+    planner.btn_advanced.click()
+    assert hidden("pile50", "piles", "standing") == [True, False, True]     # what was changed is still there
+    page.lst.setCurrentRow(1)
+    assert hidden("piles") == [True]                                # not so for the other deck
+    finish = page_of(planner, guide.FinishPage)
+    assert finish.spn["wall"].isHidden() and not finish.printer.isHidden() and not finish.btn_put.isHidden()
+    planner.show_advanced(True)
+    finish.spn["wall"].setValue(2.0)
+    again = InsertPlanner(Document(), draft=tmp_path / "other.json")
+    assert again.advanced                                           # remembered
+    again.deleteLater()
+    planner.show_advanced(False)
+    assert not finish.spn["wall"].isHidden() and finish.spn["floor"].isHidden() and planner.plan["wall"] == 2.0
+
+
+def test_trays_are_designed_with_the_advanced_settings(planner):
+    planner.replace_plan(P.el_dorado())
+    n = planner.pages.index(planner.designer)
+    assert n not in planner.steps() and planner.cmb_step.count() == len(planner.pages) - 1
+    planner.go(n - 1)
+    planner.next()
+    assert isinstance(planner.page, guide.FinishPage) and not planner.btn_next.isEnabled()
+    planner.back()
+    planner.show_advanced(True)
+    planner.next()
+    assert planner.page is planner.designer and planner.cmb_step.currentText().startswith("8 of 9")
+    planner.show_advanced(False)
+    assert isinstance(planner.page, guide.FinishPage) and n not in planner.steps()
+    planner.plan["trays"][0]["label"] = "ME"
+    assert n in planner.steps()                                     # a changed design can be found again
+    assert planner.chk_auto.isHidden()
+    planner.moved_by_hand()
+    assert not planner.chk_auto.isHidden()                          # the way back
+
+
+def test_a_heap_is_measured_in_a_jug_or_a_box(planner):
+    page = page_of(planner, guide.TokensPage)
+    assert page.forms["loose"].isHidden() and page.forms["stack"].isHidden() and page.btn_remove.isHidden()     # nothing to fill in yet
+    page.add("loose")
+    f = page.fields["loose"]
+    assert not page.forms["loose"].isHidden() and not f["dl"].isHidden() and f["heap0"].isHidden() and f["bottom"].isHidden()
+    f["no_jug"].setChecked(True)
+    assert f["dl"].isHidden() and f["unit"].isHidden() and not f["heap0"].isHidden()
+    for i, v in enumerate((100.0, 50.0, 20.0)):
+        f[f"heap{i}"].setValue(v)
+    assert page.entry[1]["heap"] == [100.0, 50.0, 20.0]
+    page.load()
+    assert f["no_jug"].isChecked()
+    f["no_jug"].setChecked(False)
+    assert page.entry[1]["heap"] == [0.0] * 3 and not f["dl"].isHidden()

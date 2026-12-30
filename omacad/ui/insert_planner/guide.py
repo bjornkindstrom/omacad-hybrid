@@ -5,7 +5,7 @@ import threading
 from PySide6.QtCore import QEvent, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QIcon, QPixmap
 from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QComboBox, QFileDialog, QFormLayout, QGridLayout, QHBoxLayout, QLabel, QLineEdit,
-                               QListWidget, QListWidgetItem, QPushButton, QSpinBox, QStackedWidget, QToolButton, QVBoxLayout, QWidget)
+                               QListWidget, QListWidgetItem, QPushButton, QSpinBox, QToolButton, QVBoxLayout, QWidget)
 
 from omacad.hybrid_paths import DATA_DIR
 from omacad.model.game_insert import boards, lookup, rescue, tokens
@@ -49,7 +49,7 @@ class Page(QWidget):
 
     def __init__(self, planner):
         super().__init__()
-        self.planner, self.loading, self._keys = planner, False, {}
+        self.planner, self.loading, self._keys, self._extras = planner, False, {}, []
         self.lay = QVBoxLayout(self)
         self.lay.setContentsMargins(4, 4, 8, 4)
         self.lay.addWidget(text_label(self.title, 4))
@@ -89,6 +89,23 @@ class Page(QWidget):
         form.addRow(label, spin)
         return spin
 
+    # ---- advanced settings ------------------------------------------------------------------------------------------
+    def extra(self, changed, *widgets, form=None, when=lambda: True):
+        """Widgets (with their labels, in a `form`) that are shown with the advanced settings, and always when `changed()` says that
+        they make a difference to the insert. `when`: they have something to do here at all."""
+        self._extras.append((changed, widgets, form, when))
+
+    def tune(self, hide=True):
+        """Shows what belongs here now. While something is typed nothing is taken away (`hide`)."""
+        for changed, widgets, form, when in self._extras:
+            on = bool(when() and (self.planner.advanced or changed()))
+            for w in widgets if on or hide else ():
+                form.setRowVisible(w, on) if form is not None else w.setVisible(on)
+
+    def is_changed(self) -> bool:
+        """For a step that is itself advanced: something was changed in it."""
+        return False
+
     def eventFilter(self, watched, event):
         if event.type() == QEvent.Type.FocusIn and watched in self._keys and self.picture is not None:
             self.show_picture(self._keys[watched])
@@ -108,6 +125,7 @@ class Page(QWidget):
     def _store(self):
         if not self.loading:
             self.store()
+            self.tune(hide=False)
             self.show_picture(self.picture.active if self.picture else "")
             self.changed.emit()
 
@@ -121,6 +139,7 @@ class Page(QWidget):
             self.fill()
         finally:
             self.loading = False
+        self.tune()
         self.show_picture(self.first_size())
 
     def fill(self):
@@ -190,6 +209,7 @@ class BoxPage(Page):
         for b in (self.btn_find, self.btn_picture, self.btn_key):
             row.addWidget(b)
         form.addRow(row)
+        self.extra(lambda: False, self.btn_picture, self.btn_key)
         self.found_row = QWidget()
         row = QHBoxLayout(self.found_row)
         row.setContentsMargins(0, 0, 0, 0)
@@ -358,9 +378,8 @@ class BoxPage(Page):
 
 class BoardsPage(Page):
     title = "What lies on top"
-    intro = ("Boards, mats and the rule book lie on the trays and keep them in place. All in one pile: measure how high it is. "
-             "Several piles: add each one and measure it by itself. Omacad works out which can lie beside each other, or down "
-             "among the trays, under or beside them.")
+    intro = ("Boards, mats and the rule book lie on the trays and keep them in place. Put them all in one pile and measure how high "
+             "it is. If they lie better in several piles, add each one.")
     needs, picture_name = "ruler; tape measure for large boards", "boards"
 
     def __init__(self, planner):
@@ -397,6 +416,7 @@ class BoardsPage(Page):
         self.cmb_lies.setToolTip("Among the trays needs a pile that is smaller than the box; trays may stand on it")
         self.cmb_lies.activated.connect(lambda _i: self._store())
         form.addRow("Lies:", self.cmb_lies)
+        self.extra(lambda: bool(self.pile) and self.pile.get("lies", "auto") != "auto", self.cmb_lies, form=form)
         for key in "wd":
             self.spn[key].setSpecialValueText("as large as the box")
         self.lay.addWidget(self.many)
@@ -484,6 +504,7 @@ class BoardsPage(Page):
         was, self.loading = self.loading, True
         self.fill()
         self.loading = was
+        self.tune()
         self.show_picture(self.first_size())
 
     def add(self):
@@ -518,9 +539,8 @@ class BoardsPage(Page):
 
 class PlayersPage(Page):
     title = "The players"
-    intro = ("How many can play? What each player needs of their own (starting cards, figures) can lie in one tray per player: "
-             "hand them out and start. You choose which contents that is on the next pages. Tick the box below if everything is "
-             "shared.")
+    intro = ("How many can play? What each player needs of their own, such as starting cards and figures, can lie in one tray per "
+             "player. You choose what on the next pages.")
     picture_name = "players"
 
     def __init__(self, planner):
@@ -532,9 +552,14 @@ class PlayersPage(Page):
         self.chk_none.setToolTip("Everything is shared: no trays for each player")
         self.chk_none.toggled.connect(lambda _on: self._store())
         form.addRow(self.chk_none)
-        self.lay.addWidget(text_label("Colours of their pieces. If another player has the one you choose, the two swap:"))
+        self.color_box = QWidget()
+        lay = QVBoxLayout(self.color_box)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.addWidget(text_label("Colours of their pieces. If another player has the one you choose, the two swap:"))
         grid = QGridLayout()
-        self.lay.addLayout(grid)
+        lay.addLayout(grid)
+        self.lay.addWidget(self.color_box)
+        self.extra(lambda: "player_colors" in self.plan, self.color_box)
         self.colors = []
         for i in range(MOST_COLORS):
             label, w = QLabel(f"Player {i + 1}:"), QComboBox()
@@ -610,8 +635,7 @@ class ContentsPage(Page):
         self.lay.insertLayout(self.lay.count() - 1, row)
         self.lbl_air = text_label("")
         self.lay.insertWidget(self.lay.count() - 1, self.lbl_air)
-        self.forms = QStackedWidget()
-        self.fields = {}
+        self.forms, self.fields = {}, {}
         for kind in self.kinds:
             page = QWidget()
             form = QFormLayout(page)
@@ -621,16 +645,18 @@ class ContentsPage(Page):
             form.addRow("Name:", name)
             self.fields[kind] = {"name": name}
             getattr(self, f"build_{kind}")(form, self.fields[kind])
-            self.forms.addWidget(page)
-        self.lay.addWidget(self.forms)
-        form = QFormLayout()
+            self.forms[kind] = page
+            self.lay.addWidget(page)
+        self.tray_box = QWidget()
+        form = QFormLayout(self.tray_box)
+        form.setContentsMargins(0, 0, 0, 0)
         self.cmb_tray = QComboBox()
         self.cmb_tray.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)     # with many names in it
         self.cmb_tray.setMinimumContentsLength(18)
         self.cmb_tray.setToolTip("Put it in a tray of its own, or beside something else in the same tray")
         self.cmb_tray.activated.connect(lambda _i: self.move_to_tray())
         form.addRow("Lies in:", self.cmb_tray)
-        self.lay.addLayout(form)
+        self.lay.addWidget(self.tray_box)
         self.chk_each = QCheckBox("One tray for each player")
         self.chk_each.setToolTip("Counts are then for one player")
         self.chk_lid = QCheckBox("Lid")
@@ -651,9 +677,17 @@ class ContentsPage(Page):
         self.lbl_marks = QLabel("Text in the bottom of this one:")
         self.lay.addWidget(self.lbl_marks)
         self.lay.addWidget(self.marks)
+        here = lambda: self.entry is not None
+        self.extra(lambda: self.plan.get("marks"), self.chk_marks, when=here)
+        self.extra(lambda: self.cell.get("mark") or self.cell.get("marks"), self.marks, self.lbl_marks, when=here)
+        self.extra(lambda: False, self.lbl_air, when=lambda: bool(self.lbl_air.text()))
         self.lbl_skip = text_label("None of these in the game? Then skip this step.")
         self.lay.insertWidget(self.lay.indexOf(self.lst), self.lbl_skip)
         self.entry = None               # (tray, cell) being shown
+
+    @property
+    def cell(self) -> dict:
+        return self.entry[1] if self.entry else {}
 
     # ---- the list ---------------------------------------------------------------------------------------------------
     def entries(self) -> list:
@@ -674,7 +708,7 @@ class ContentsPage(Page):
     def show_air(self):
         """What the piles get too much, in a tray they share with a heap."""
         self.lbl_air.setText(tokens.air_told(self.plan, self.planner.placed, self.entry[0]) if self.entry else "")
-        self.lbl_air.setVisible(bool(self.lbl_air.text()))
+        self.lbl_air.setVisible(self.planner.advanced and bool(self.lbl_air.text()))
 
     def _marks_chosen(self, on):
         if self.loading:
@@ -708,6 +742,7 @@ class ContentsPage(Page):
         was, self.loading = self.loading, True
         self._show_entry()
         self.loading = was
+        self.tune()
         self.show_picture(self.first_size())
         if self.entry:
             self.entry_chosen.emit(self.entry[0]["id"])
@@ -715,18 +750,17 @@ class ContentsPage(Page):
     def _show_entry(self):
         found, row = self.entries(), self.lst.currentRow()
         self.entry = found[row] if 0 <= row < len(found) else None
-        for w in (self.forms, self.cmb_tray, self.chk_each, self.chk_lid, self.btn_remove):
-            w.setEnabled(self.entry is not None)
-        for w in (self.marks, self.lbl_marks):
+        for w in (self.lst, self.tray_box, self.chk_lid, self.btn_remove):
             w.setVisible(self.entry is not None)
-        self.chk_each.setVisible(self.plan.get("own", True))
+        for kind, w in self.forms.items():
+            w.setVisible(kind == self.cell.get("kind"))
+        self.chk_each.setVisible(self.entry is not None and self.plan.get("own", True))
         self.lbl_skip.setVisible(not found)
         self.show_air()
         if self.entry is None:
             return
         tray, cell = self.entry
         self.picture_name = self.picture_of(cell)
-        self.forms.setCurrentIndex(self.kinds.index(cell["kind"]))
         fields = self.fields[cell["kind"]]
         fields["name"].setText(cell["name"])
         self.show_marks()
@@ -859,6 +893,9 @@ class CardsPage(ContentsPage):
         f["standing"] = QCheckBox("Stand on edge, to flip through")
         f["standing"].toggled.connect(lambda _on: self._store())
         form.addRow("", f["standing"])
+        self.extra(lambda: f["size"].currentData() is None, f["w"], f["h"], form=form)
+        for key in ("pile50", "piles", "standing"):
+            self.extra(lambda k=key: self.cell.get(k), f[key], form=form)
 
     def _size_chosen(self):
         f = self.fields["cards"]
@@ -887,8 +924,8 @@ class CardsPage(ContentsPage):
 
 class TokensPage(ContentsPage):
     title = "Tokens and cubes"
-    intro = ("Add one kind at a time and watch its tray grow to the right. Flat tokens of one size lie in piles, in holes of their "
-             "own shape. Cubes and mixed bits: keep them as a loose heap, easy to scoop from.")
+    intro = ("Add one kind at a time. Flat tokens of one size lie in piles, in holes of their own shape. Cubes and mixed bits lie in "
+             "a loose heap, easy to scoop from.")
     needs, picture_name = "caliper or ruler for piles; measuring jug or a square box for heaps", "stack_round"
     kinds, add_labels = ("stack", "loose"), {"stack": "＋ In piles", "loose": "＋ Loose heap"}
 
@@ -902,9 +939,12 @@ class TokensPage(ContentsPage):
             self.cmb_together.addItem(text, value)
         self.cmb_together.setToolTip("Trays that tokens share with cards or figures stay as they are")
         self.cmb_together.activated.connect(lambda _i: self.together_chosen())
-        form = QFormLayout()
+        self.make_box = QWidget()
+        form = QFormLayout(self.make_box)
+        form.setContentsMargins(0, 0, 0, 0)
         form.addRow("Make:", self.cmb_together)
-        self.lay.insertLayout(self.lay.indexOf(self.lbl_skip), form)
+        self.lay.insertWidget(self.lay.indexOf(self.lbl_skip), self.make_box)
+        self.extra(lambda: self.plan.get("tokens", "own") != "one", self.make_box, self.tray_box, when=lambda: self.entry is not None)
 
     def fill(self):
         self.cmb_together.setCurrentIndex(self.cmb_together.findData(self.plan.get("tokens", "own")))
@@ -976,6 +1016,9 @@ class TokensPage(ContentsPage):
         self.btn_outline.clicked.connect(lambda _=False: self.edit_outline())
         form.addRow(self.btn_outline)
         self.stack_form = form
+        self.extra(lambda: self.cell.get("piles"), f["piles"], form=form)
+        self.extra(lambda: self.cell.get("standing") is not None, f["standing"], form=form)
+        self.extra(lambda: "play" in self.cell and self.cell.get("shape") != "own", f["play"], form=form)
 
     def edit_outline(self) -> bool:
         """The window where the outline is traced or drawn. True when there is a new one."""
@@ -1038,9 +1081,11 @@ class TokensPage(ContentsPage):
         f["unit"].setAccessibleName("Unit of the jug")
         f["unit"].activated.connect(lambda _i: self._unit_chosen())
         form.addRow("The jug shows:", f["unit"])
-        for i, label in enumerate(("Or box length:", "Box width:", "Depth of heap:")):
-            f[f"heap{i}"] = self.number(form, label, f"heap{i}", 0, 500, "Only without a jug: when all three are filled in, "
-                                        "they are used instead")
+        f["no_jug"] = QCheckBox("No jug: measure the heap in a square box")
+        f["no_jug"].toggled.connect(self._jug_or_box)
+        form.addRow("", f["no_jug"])
+        for i, label in enumerate(("Box length:", "Box width:", "Depth of heap:")):
+            f[f"heap{i}"] = self.number(form, label, f"heap{i}", 0, 500, "Pour the heap in, shake it level, and fill in all three")
         f["bottom"] = QComboBox()
         for text, value in (("Omacad chooses", None), ("Rounded", "round"), ("Chamfer", "chamfer"), ("Straight", "plain")):
             f["bottom"].addItem(text, value)
@@ -1055,6 +1100,21 @@ class TokensPage(ContentsPage):
         f["around"] = QCheckBox("On all sides")
         f["around"].toggled.connect(lambda _on: self._edge_chosen())
         form.addRow("", f["around"])
+        self.loose_form = form
+        self.extra(lambda: self.cell.get("bottom"), f["bottom"], f["slope"], f["around"], form=form)
+
+    def _jug_or_box(self, box: bool):
+        """The heap is measured in one of them. Back at the jug, what the box said is forgotten."""
+        f = self.fields["loose"]
+        for key in ("dl", "unit"):
+            self.loose_form.setRowVisible(f[key], not box)
+        for i in range(3):
+            self.loose_form.setRowVisible(f[f"heap{i}"], box)
+        if not self.loading and not box:
+            for i in range(3):
+                f[f"heap{i}"].setValue(0.0)
+        if not self.loading:
+            self.show_picture("heap0" if box else "dl")
 
     def _edge_chosen(self):
         """What was chosen, and a picture of it."""
@@ -1081,6 +1141,8 @@ class TokensPage(ContentsPage):
         f["dl"].setValue(cell["dl"] * UNITS[f["unit"].currentText()])
         for i in range(3):
             f[f"heap{i}"].setValue(cell["heap"][i])
+        f["no_jug"].setChecked(any(cell["heap"]))
+        self._jug_or_box(f["no_jug"].isChecked())
         f["bottom"].setCurrentIndex(f["bottom"].findData(cell.get("bottom")))
         f["slope"].setValue(cell.get("slope", P.SLOPE))
         f["around"].setChecked(bool(cell.get("around")))
@@ -1118,8 +1180,7 @@ class PiecesPage(ContentsPage):
 
 class FinishPage(Page):
     title = "Ready to print"
-    intro = ("Drag the trays in the plan if you want them elsewhere. Everything prints without supports, as it lies. Print one "
-             "small tray with its lid first and try the fit.")
+    intro = "Everything prints without supports, as it lies. Print one small tray with its lid first and try the fit."
     chosen = Signal(int)
     put, export = Signal(str), Signal()
 
@@ -1135,6 +1196,7 @@ class FinishPage(Page):
         self.lay.addWidget(self.lst_checks, 1)
         form = QFormLayout()
         self.lay.addLayout(form)
+        usual = P.default_plan()
         self.spn = {key: self.number(form, label, key, lo, hi, tip, 2) for label, key, lo, hi, tip in (
             ("Walls:", "wall", 0.4, 3, "1.6 mm is four lines from a 0.4 nozzle, 1.2 is three, and 0.8 is two and bends easily"),
             ("Floor:", "floor", 0.2, 3, "0.8 mm is four layers of 0.2"),
@@ -1161,6 +1223,12 @@ class FinishPage(Page):
         self.chk_light = QCheckBox("Holes in the floor under cards (saves filament)")
         self.chk_light.toggled.connect(lambda _on: self._store())
         self.lay.addWidget(self.chk_light)
+        for key, spin in self.spn.items():
+            self.extra(lambda k=key: self.plan[k] != usual[k], spin, form=form)
+        self.extra(lambda: self.plan.get("lids") != "slide", self.cmb_lids, form=form)
+        self.extra(lambda: self.plan.get("chamfer") is not None, self.cmb_bottom, self.spn_chamfer, form=form)
+        self.extra(lambda: self.plan.get("open", 100.0) != 100.0, self.spn_open, form=form)
+        self.extra(lambda: not self.plan["light"], self.chk_light)
         form = QFormLayout()
         self.printer = PrinterChoice(P.bed(self.plan))
         self.printer.changed.connect(self._printer_chosen)
@@ -1170,6 +1238,7 @@ class FinishPage(Page):
         self.chk_split.setToolTip("They are made in pieces with a dovetail, to glue together. Trays are kept small enough when they can be")
         self.chk_split.toggled.connect(lambda _on: self._printer_chosen())
         self.lay.addWidget(self.chk_split)
+        self.extra(lambda: not P.splits(self.plan), self.chk_split)
         self.cmb_layout = QComboBox()
         self.cmb_layout.addItem("Standing in the box", "box")
         self.cmb_layout.addItem("Laid out on build plates", "plates")

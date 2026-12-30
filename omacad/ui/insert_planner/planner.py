@@ -33,6 +33,7 @@ class InsertPlanner(QDialog):
         self.doc, self.group_id = doc, group_id
         self.draft = None if group_id else draft           # an insert in the model keeps its own plan
         self._designed = False
+        self.advanced = bool(get_settings().get("insert_advanced", False))
         self.auto = True                                    # arranged again after every change, until a tray is moved by hand
         self.plan = self._first_plan()
         self.use_printer()
@@ -89,8 +90,7 @@ class InsertPlanner(QDialog):
         self.cmb_step = QComboBox()
         self.cmb_step.setToolTip("Go to any step")
         self.stack = QStackedWidget()
-        for i, page in enumerate(self.pages):
-            self.cmb_step.addItem(f"{i + 1} of {len(self.pages)}:  {page.title}")
+        for page in self.pages:
             area = QScrollArea()
             area.setWidgetResizable(True)
             area.setFrameShape(QScrollArea.Shape.NoFrame)
@@ -102,7 +102,7 @@ class InsertPlanner(QDialog):
                 page.edge_chosen.connect(self._edge_chosen)
             if isinstance(page, guide.ContentsPage):
                 page.entry_chosen.connect(self.show_tray)
-        self.cmb_step.activated.connect(self.go)
+        self.cmb_step.activated.connect(lambda i: self.go(self.cmb_step.itemData(i)))
         self.tools_page.new_game.connect(lambda: self.replace_plan(P.default_plan()))
         self.tools_page.example.connect(lambda: self.replace_plan(P.el_dorado()))
         self.finish.chosen.connect(self.select)
@@ -111,7 +111,12 @@ class InsertPlanner(QDialog):
         self.btn_back, self.btn_next = self._button("← Back", self.back), self._button("Next →", self.next)
         self.btn_next.setDefault(True)
         row = QHBoxLayout()
+        self.btn_advanced = self._button("", lambda: self.show_advanced(not self.advanced))
+        self.btn_advanced.setToolTip("Settings that Omacad otherwise chooses, and a step where you design the trays yourself. What you have "
+                                     "changed is always shown")
         row.addWidget(self.btn_back)
+        row.addStretch(1)
+        row.addWidget(self.btn_advanced)
         row.addStretch(1)
         row.addWidget(self.btn_next)
         lay.addWidget(self.cmb_step)
@@ -188,7 +193,8 @@ class InsertPlanner(QDialog):
         bottom = QWidget()
         lay = QVBoxLayout(bottom)
         lay.setContentsMargins(0, 0, 0, 0)
-        lay.addLayout(self._line(QLabel("From above:"), self.cmb_level, None, self.chk_auto))
+        self.lbl_level = QLabel("From above:")
+        lay.addLayout(self._line(self.lbl_level, self.cmb_level, None, self.chk_auto))
         lay.addWidget(self.map, 1)
         lay.addLayout(self._line(self.lbl_tray, None, *self.spn.values()))
         lay.addLayout(self._line(self.btn_turn, self.btn_up, self.btn_down, None))
@@ -219,10 +225,46 @@ class InsertPlanner(QDialog):
         return row
 
     # ---- steps ------------------------------------------------------------------------------------------------------
+    def steps(self) -> list:
+        """The pages to go through: designing the trays only with the advanced settings, or when that was done."""
+        return [i for i, p in enumerate(self.pages) if p is not self.designer or self.advanced or p is self.page or p.is_changed()]
+
+    def _list_steps(self):
+        steps = self.steps()
+        if [self.cmb_step.itemData(n) for n in range(self.cmb_step.count())] != steps:      # else the list may be open
+            self.cmb_step.clear()
+            for n, i in enumerate(steps):
+                self.cmb_step.addItem(f"{n + 1} of {len(steps)}:  {self.pages[i].title}", i)
+        self.cmb_step.setCurrentIndex(steps.index(self.stack.currentIndex()))
+        self.btn_back.setEnabled(self.stack.currentIndex() != steps[0])
+        self.btn_next.setEnabled(self.stack.currentIndex() != steps[-1])
+
+    def show_advanced(self, on: bool):
+        self.advanced = on
+        get_settings().set("insert_advanced", on)
+        if not on and self.page is self.designer and not self.designer.is_changed():
+            self.go(len(self.pages) - 1)
+        self.page.tune()
+        self._list_steps()
+        self._tune()
+
+    def _tune(self):
+        """What is shown around the box: with the advanced settings all of it, otherwise what is needed or was changed."""
+        more = self.advanced
+        self.btn_advanced.setText("Hide advanced settings" if more else "Show advanced settings")
+        self.chk_boards.setVisible(more or not self.chk_boards.isChecked())
+        self.chk_only.setVisible(more or self.chk_only.isChecked() and self._before_close_up is None)
+        self.chk_plate.setVisible(more or self.chk_plate.isChecked())
+        self.chk_auto.setVisible(more or not self.auto)
+        for w in (self.lbl_level, self.cmb_level):
+            w.setVisible(more or self.cmb_level.count() > 1)
+        for w in (self.btn_turn, self.btn_up, self.btn_down):
+            w.setVisible(more)
+        self._show_tray_fields()
+
     def go(self, index: int):
         index = max(0, min(index, len(self.pages) - 1))
         self.stack.setCurrentIndex(index)
-        self.cmb_step.setCurrentIndex(index)
         designing = self.pages[index] is self.designer
         self.below.setCurrentIndex(int(designing))
         if designing and self.board.tray() is None:
@@ -234,8 +276,8 @@ class InsertPlanner(QDialog):
         if self._close_up():
             self._show_tray_fields()
             self.draw()
-        self.btn_back.setEnabled(index > 0)
-        self.btn_next.setEnabled(index < len(self.pages) - 1)
+        self._list_steps()
+        self._tune()
         self._name_next()
 
     def _close_up(self) -> bool:
@@ -260,11 +302,15 @@ class InsertPlanner(QDialog):
     def _name_next(self):
         self.btn_next.setText("Skip →" if self.page.is_empty() else "Next →")
 
+    def _step_by(self, by: int):
+        steps = self.steps()
+        self.go(steps[max(0, min(steps.index(self.stack.currentIndex()) + by, len(steps) - 1))])
+
     def next(self):
-        self.go(self.stack.currentIndex() + 1)
+        self._step_by(1)
 
     def back(self):
-        self.go(self.stack.currentIndex() - 1)
+        self._step_by(-1)
 
     @property
     def page(self):
@@ -397,7 +443,8 @@ class InsertPlanner(QDialog):
                 self.map.current = next((a.index for a in self.placed if a.tray["id"] == self.board.tray_id), -1)
             self.designer.load()
         self._close_up()
-        self._show_tray_fields()
+        self._list_steps()
+        self._tune()
         self.draw()
         if self.show_edge:
             self.show_edge = False
@@ -454,12 +501,12 @@ class InsertPlanner(QDialog):
     def _show_tray_fields(self):
         place = self.map.place()
         me = next((a for a in self.placed if a.index == self.map.current), None)
-        self.lbl_tray.setText(me.label if me else "Click a tray to change it")
+        self.lbl_tray.setText(me.label if me else "Click a tray to change it" if self.advanced else "Drag a tray to move it")
         for w in (self.btn_turn, self.btn_up, *self.spn.values()):
             w.setEnabled(me is not None)
         self.btn_down.setEnabled(me is not None and place["level"] > 0)
         for key, spin in self.spn.items():
-            spin.setVisible(me is not None)
+            spin.setVisible(me is not None and self.advanced)
             spin.blockSignals(True)
             spin.setValue(place[key] if me else spin.minimum())
             spin.blockSignals(False)

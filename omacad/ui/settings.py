@@ -58,6 +58,7 @@ DEFAULT_SETTINGS: Dict[str, Any] = {
     "display_style": "shaded_edges",
     "print_check": None,                # limits last used in Inspect > Print Check; None = the standard ones
     "build_plate": False,               # the printer's plate under the model (View > Build Plate); its size is in print_check
+    "insert_advanced": False,           # Game Insert: the guide shows all its settings
     "split_to_printer": True,           # Game Insert: trays and lids too large for the plate are made in pieces
     "model_dimensions": True,           # the sizes of the selected body or face, to click and type over
     "variant_export": "3mf",            # file kind last used in Variants > Export: 3mf, stl, step

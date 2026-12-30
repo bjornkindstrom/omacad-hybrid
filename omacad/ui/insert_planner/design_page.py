@@ -75,6 +75,11 @@ class DesignPage(Page):
         form.addRow(grid)
         self.lay.addStretch(1)
 
+    def is_changed(self) -> bool:
+        """Trays that were changed here."""
+        return any(t.get("least") or t.get("label") or t.get("tag") or t.get("bag") or t.get("layout") and t["layout"] != t.get("made")
+                   or any(k in c for c in t["cells"] for k in ("reach", "raised", "turn", "hole", "tag")) for t in self.plan["trays"])
+
     # ---- fields -----------------------------------------------------------------------------------------------------
     def _group(self, title):
         box = QGroupBox(title)

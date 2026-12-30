@@ -104,6 +104,14 @@ Kör aldrig tester på den riktiga skärmen (Björns regel, `~/.claude/CLAUDE.md
 
 # Dagbok (senaste först)
 
+## Game Insert: enklare guide, avancerat bakom en knapp — 2026-12-30 (0.9.9.80.353, Björn)
+- `InsertPlanner.advanced` (inställningen `insert_advanced`, av från början) styr hela fönstret. En ny avancerad inställning registreras med `Page.extra(changed, widgetar, form=, when=)`: den visas i avancerat läge, och alltid när `changed()` säger att den är ändrad. Annars skulle ett dolt värde påverka lådorna utan att synas.
+- `Page.tune()` visar och döljer. Medan man skriver (`_store`) döljs inget, annars försvinner fältet under markören.
+- *Design the trays* är ett avancerat steg. `steps()` ger sidorna man går igenom; `go()` tar fortfarande sidans nummer i `pages`. Steget finns kvar om något är ändrat där (`DesignPage.is_changed`).
+- Runt lådan döljs *Boards*, *Only this tray*, *Build plate*, lager, vridning och yttermått. *Arrange by itself* syns när den är av.
+- Innehållssidornas formulär ligger i `forms[slag]` i stället för en `QStackedWidget`, som tog plats för det högsta även när det inte syntes.
+- Test: de tre sista i `tests/test_game_insert_ui.py`.
+
 ## Game Insert: väggar på 1,6 mm — 2026-12-30 (0.9.9.80.352, Björn)
 - `P.WALL` 1,6 (fyra linjer), golvet kvar på 0,8. `P.BEFORE` har standardmåtten per planversion: ändras standarden igen, lägg till en rad och höj `VERSION`. `rescue` föreslår 1,2 och 0,8.
 - **Rundningen i en lös hög försvann**: med tjockare vägg är fotens egen lutning större än 8 mm rundning. `P.SLOPE` är nu 9, och hålrum görs först över 4 mm (`slope_void`), så att den kanten är massiv som förut. Vid väggar över ca 1,9 mm försvinner rundningen igen.
