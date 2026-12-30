@@ -136,6 +136,7 @@ def test_tongues_of_short_sliding_lids_are_not_too_short():
 def test_tongues_hold_harder_without_bending_more():
     """Broader and longer: more force than with 13 x 1.95 mm, and the box is the same."""
     broad, long = solids.tongue(80.0, 60.0)[::-1]
+    assert (long, broad) == (16.0, 3.7)
 
     def bent(broad, long):
         """(force, strain) of a tongue bent 0.6 mm where it is caught: its real section, with the edge above the plate."""
@@ -147,19 +148,19 @@ def test_tongues_hold_harder_without_bending_more():
         stiff = (w ** 3 / 12 + w * (at - middle) ** 2).sum()
         return stiff / arm ** 3, 3 * 0.6 / arm ** 2 * max(middle, broad - middle)
     (force, strain), (was, before) = bent(broad, long), bent(1.95, 13.0)
-    assert force / was == pytest.approx(1.79, abs=0.03) and strain < before < 0.025
+    assert force / was == pytest.approx(2.63, abs=0.03) and strain < before < 0.025
     for d in (16.0, 20.0, 60.0):                            # in narrow lids the slits do not meet
         assert len(solids._slide_lid(80.0, d, 1.6).decompose()) == 1
 
 
 def test_the_slit_behind_a_tongue_ends_round():
     lid, side = solids._slide_lid(80.0, 60.0, 1.6), 1.6 + solids.SLIDE_PLAY
-    hole = m3d.CrossSection.square([4.0, 2.4]).translate([side + 12.0, side + 2.9]) - lid.slice(0.8)
+    hole = m3d.CrossSection.square([4.0, 2.4]).translate([side + 13.0, side + 3.6]) - lid.slice(0.8)
     x0, y0, x1, y1 = hole.bounds()
-    assert (x1 - side, y0 - side, y1 - side) == pytest.approx((15.0, 3.0, 5.0), abs=0.01)
+    assert (x1 - side, y0 - side, y1 - side) == pytest.approx((16.0, 3.7, 5.7), abs=0.01)
     ring = hole.to_polygons()[0]
     turns = [abs(math.degrees(math.atan2((b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]), (b[0] - a[0]) * (c[0] - b[0]) + (b[1] - a[1]) * (c[1] - b[1]))))
-             for a, b, c in zip(ring, list(ring[1:]) + [ring[0]], list(ring[2:]) + list(ring[:2])) if b[0] - side > 14.2]
+             for a, b, c in zip(ring, list(ring[1:]) + [ring[0]], list(ring[2:]) + list(ring[:2])) if b[0] - side > 15.2]
     assert max(turns) < 15.0
 
 

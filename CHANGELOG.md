@@ -1,4 +1,8 @@
-# Hybrid-experiment — 0.9.9.80.367
+# Hybrid-experiment — 0.9.9.80.368
+
+## 0.9.9.80.368 - 2026-12-30
+
+- **Sliding lids hold harder still, in Game Insert and in the script *Box with Sliding Lid*.** The tongues are 3.7 mm broad and 16 mm long (3 and 15 in .367). That takes about 1.5 times the force of .367 to open, calculated, and bends the plastic about as much as the lids before .367. Boxes are unchanged.
 
 ## 0.9.9.80.367 - 2026-12-30
 

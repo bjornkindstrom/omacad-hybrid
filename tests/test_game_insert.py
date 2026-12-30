@@ -152,8 +152,8 @@ def test_the_tongues_that_lock_a_lid_are_short_and_stiff():
     lid = solids._slide_lid(w, d, wall)
     x, y = wall + solids.SLIDE_PLAY, wall + solids.SLIDE_PLAY + solids.BROAD
     filled = lambda x0, x1, y0, y1: (lid ^ solids._box(x0, y0, 0.1, x1, y1, 0.9)).volume() / ((x1 - x0) * (y1 - y0) * 0.8)
-    assert filled(x + 6, x + 13.9, y + 0.05, y + 0.95) < 1e-6           # the slit ...
-    assert filled(x + 15.1, x + 18, y + 0.05, y + 0.95) == pytest.approx(1.0)      # ... ends here
+    assert filled(x + 6, x + 14.9, y + 0.05, y + 0.95) < 1e-6           # the slit ...
+    assert filled(x + 16.1, x + 19, y + 0.05, y + 0.95) == pytest.approx(1.0)      # ... ends here
     assert filled(x + 6, x + 12.9, y + 1.05, y + 1.2) == pytest.approx(1.0)        # and is no wider
 
 

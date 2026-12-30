@@ -104,6 +104,10 @@ Kör aldrig tester på den riktiga skärmen (Björns regel, `~/.claude/CLAUDE.md
 
 # Dagbok (senaste först)
 
+## Skjutlock: ännu hårdare grepp — 2026-12-30 (0.9.9.80.368, Björn)
+- `TONGUE` 16 och `BROAD` 3,7 mm (var 15 och 3,0), i `solids.py` och `sliding_lid_box.py`. Balkformeln: ca 1,5 gånger kraften i .367, 2,6 gånger den före; töjning ca 2,4 %. Bara locket.
+- Töjningen är nu nära den som var före .367. Ska locket hålla ännu hårdare måste knölen i lådan ändras. Inte provutskrivet.
+
 ## Skjutlock: bredare tungor med rund slits, bara i locket — 2026-12-30 (0.9.9.80.367, Björns skärmbild)
 - `solids.tongue(wide, deep)`: 15 × 3,0 mm (var 13 × 1,95). Korta lock och smala lådor får smalare tungor, ned till det gamla måttet. Slitsen slutar i en cirkel med radie 1.
 - Balkformel med verkligt tvärsnitt: ca 1,8 gånger kraften, töjning ca 2,3 % (var 2,4). Knölen i lådan är orörd, så nya lock passar gamla lådor. Samma värden i `sliding_lid_box.py`, ändra i båda.
