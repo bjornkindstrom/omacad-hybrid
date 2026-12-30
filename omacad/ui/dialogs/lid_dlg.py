@@ -34,13 +34,14 @@ class LidDialog(BaseFeatureDialog):
         self.grip.setToolTip("Holds the lid on when the part is turned upside down. Barbs: short ramps in the middle "
                              "of each side, easy on and harder off. Bead: one ridge all round. Crush ribs: narrow "
                              "vertical ribs. Grip size is how far they reach past the body's wall.")
+        self.grip.setCurrentIndex(self.grip.findData("barbs"))      # a smooth lid only lies on: it does not hold
         form.addRow("Grip", self.grip)
         self.fields = {}
         for key, label, value, minimum in (("clearance", "Fit clearance", .25, 0),
                                          ("thickness", "Lid / wall thickness", 2, .05),
                                          ("overlap", "Overlap", 5, .05),
                                          ("edge_size", "Chamfer size / fillet radius", .5, .01),
-                                         ("grip_size", "Grip size", .3, .01),
+                                         ("grip_size", "Grip size", .4, .01),
                                          ("grip_height", "Grip height", 2, .05),
                                          ("grip_length", "Grip length", 0, 0)):
             spin = QDoubleSpinBox()

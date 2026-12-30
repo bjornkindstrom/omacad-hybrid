@@ -42,6 +42,7 @@ BOX_ROW_PARAMS_CONFIG = [
 ]
 
 BOX_ROW_LID_PARAMS_CONFIG = [
+    ("lid_lock", "Lid snaps shut (1 = on, 0 = off)", ""),
     ("clearance", "3D print clearance", "mm"),
     ("slot_length", "Slot length (0 = auto)", "mm"),
     ("slot_width", "Slot width (0 = auto)", "mm"),

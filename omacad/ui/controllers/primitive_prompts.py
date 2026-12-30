@@ -183,7 +183,8 @@ class PrimitivePromptsMixin:
                         honeycomb_wall=params["honeycomb_wall"],
                         tab_size=params.get("tab_size", 4.0),
                         snap_size=params.get("snap_size", 0.6), translation=t_box,
-                        slot_length=params.get("slot_length", 0.0), slot_width=params.get("slot_width", 0.0)
+                        slot_length=params.get("slot_length", 0.0), slot_width=params.get("slot_width", 0.0),
+                        lid_lock=params["lid_lock"], clearance=params["clearance"]
                     )
                     solids.append(box_feat.build_solid())
                     if params["has_lid"]:
@@ -202,7 +203,7 @@ class PrimitivePromptsMixin:
                             clearance=params["clearance"], tab_size=params.get("tab_size", 4.0),
                             snap_size=params.get("snap_size", 0.6),
                             slot_length=params.get("slot_length", 0.0), slot_width=params.get("slot_width", 0.0),
-                            is_lid=True, translation=t_box
+                            lid_lock=params["lid_lock"], is_lid=True, translation=t_box
                         )
                         solids.append(lid_feat.build_solid())
                 solid = m3d.Manifold.batch_boolean(solids, m3d.OpType.Add) if solids else None

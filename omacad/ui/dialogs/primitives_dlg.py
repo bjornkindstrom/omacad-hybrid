@@ -753,6 +753,12 @@ class BoxInRowDialog(FacePlacementMixin, BaseFeatureDialog):
         self.chk_lid.toggled.connect(lambda _: self.changed.emit())
         form.addRow("Lids:", self.chk_lid)
 
+        self.chk_lock = QCheckBox("Snaps shut")
+        self.chk_lock.setChecked(True)
+        self.chk_lock.setToolTip("Two bumps hidden in the rails hold the lid. Boxes shorter than about 30 mm have no room for it.")
+        self.chk_lock.toggled.connect(lambda _: self.changed.emit())
+        form.addRow("  Lock:", self.chk_lock)
+
         self.spn_lip_height = ExprDoubleSpinBox()
         self.spn_lip_height.setRange(1.0, 500.0)
         self.spn_lip_height.setValue(2.2)
@@ -859,7 +865,8 @@ class BoxInRowDialog(FacePlacementMixin, BaseFeatureDialog):
             "lip_height": self.spn_lip_height.value(),
             "lip_step": self.spn_lip_step.value(),
             "clearance": self.spn_clearance.value(),
-            "snap_size": 0.6,  # no snap detent any more (#162); only feeds the automatic slot size
+            "lid_lock": self.chk_lock.isChecked(),
+            "snap_size": 0.6,  # the old snap in the front (#162) is gone; only feeds the automatic slot size
             "tab_size": 0.6,
             "slot_length": self.spn_slot_length.value(),
             "slot_width": self.spn_slot_width.value(),
@@ -909,6 +916,8 @@ class BoxInRowDialog(FacePlacementMixin, BaseFeatureDialog):
             self.spn_lip_height.setValue(float(params["lip_height"]))
         if "lip_step" in params:
             self.spn_lip_step.setValue(float(params["lip_step"]))
+        if "lid_lock" in params:
+            self.chk_lock.setChecked(bool(params["lid_lock"]))
         if "clearance" in params:
             self.spn_clearance.setValue(float(params["clearance"]))
         if "slot_length" in params:

@@ -24,7 +24,7 @@ RAIL = 1.1                  # how far the rail that holds a sliding lid reaches 
 CATCH = 5.0                 # at most half the length of the bump that holds the tray above
 BEND = 7.0                  # of the spring on each side of that bump: shorter breaks
 LEDGE = 2.5                 # floor that stays beside walls, notches and other holes when the floor next to a token is opened
-RIB = 0.05                  # how much a lid's ribs press against the rim
+RIB = 0.15                  # how much a lid's ribs press against the rim
 
 
 class Part(NamedTuple):
@@ -491,7 +491,7 @@ def _lid(w, d, wall, floor, label="") -> m3d.Manifold:
     if d > 40.0:
         places += [(x, y, False) for y in ends(d) for x in (s, w - s)]
     for x, y, along_x in places:
-        a, b = (3.0, out) if along_x else (out, 3.0)
+        a, b = (1.0, out) if along_x else (out, 1.0)            # narrow: they give way where the print is a little large
         pts = [(x + sx * a * (1 if along_x else k), y + sy * b * (k if along_x else 1), z) for sx in (-1, 1)
                for sy in (-1, 1) for z, k in ((0.0, 0.1), (0.6, 1.0), (P.LID_FOOT, 1.0))]      # comes out slowly: no support
         ribs.append(m3d.Manifold.hull_points(np.array(pts)))
@@ -510,7 +510,7 @@ def _slide_lid(w, d, wall, label="", clicks=True) -> m3d.Manifold:
     lid = m3d.Manifold.hull_points(np.vstack([ring(0.0, 0.0), ring(0.0, P.LID_PLATE - 0.5), ring(1.1, P.LID_PLATE + 0.6)]))
     lid += m3d.Manifold.hull_points(np.vstack([ring(1.1, P.LID_PLATE + 0.5), ring(1.1, P.SEAT - 0.1)]))
     cut = [_box(EDGE, EDGE, P.LID_PLATE, wide - end, deep - EDGE, 9)]
-    tongue = min(TONGUE, wide * 0.4)
+    tongue = min(TONGUE, max(wide * 0.4, wide - 10.0))      # a short one would break before it bends
     for m in (_box(-1, EDGE, -1, tongue, EDGE + SLIT, 9),
               m3d.CrossSection([[(3.08, -1), (5.15, -1), (5.15, -0.3), (4.1, 0.75), (3.82, 0.75), (3.08, -0.3)]]).extrude(P.LID_PLATE + 0.75)
               .translate([0, 0, -0.1])):

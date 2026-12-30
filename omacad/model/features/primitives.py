@@ -247,7 +247,7 @@ class BoxFeature(Feature):
                  bottom_thickness: float = 0.0, honeycomb: bool = False, honeycomb_size: float = 4.0,
                  honeycomb_wall: float = 1.2, honeycomb_margin: float = 2.0, is_lid: bool = False,
                  clearance: float = 0.2, lid_top: float = 2.0, tab_size: float = 4.0, snap_size: float = 0.6,
-                 slot_length: float = 0.0, slot_width: float = 0.0):
+                 slot_length: float = 0.0, slot_width: float = 0.0, lid_lock: bool = False):
         super().__init__(feature_id, "box", name)
         self.length = float(length)
         self.width = float(width)
@@ -278,6 +278,7 @@ class BoxFeature(Feature):
         self.snap_size = float(snap_size)
         self.slot_length = float(slot_length)  # lid finger slot, 0 = automatic
         self.slot_width = float(slot_width)
+        self.lid_lock = bool(lid_lock)      # the lid snaps shut; off in files from before 0.9.9.80.362
 
     def _lid_back_chamfer(self) -> float:
         """Size of the lid's chamfered back corners; the box groove matches it (#161)."""
@@ -326,18 +327,20 @@ class BoxFeature(Feature):
             lid_z = z_shelf + c / 2.0
             y_shelf_lid = y_shelf - c
             y_peak_lid = y_peak - c / 2.0
+            flat = d_triangle / (h_tri / 2.0)       # the rail's slope: on a thin lid so flat that the lid, lifted c/2, would rub on it
+            y_low = y_shelf_lid if flat < 1.8 else y_shelf - (flat + 1.0) * c / 2.0
 
             poly_lid_yz = Polygon([
                 (-y_shelf_lid, lid_z),
                 (y_shelf_lid, lid_z),
-                (y_shelf_lid, lid_z + h_step),
+                (y_low, lid_z + h_step),
                 (y_peak_lid, z_peak),
                 (y_shelf_lid, lid_z + h_step + h_tri),
                 (y_shelf_lid, lid_z + t_lid),
                 (-y_shelf_lid, lid_z + t_lid),
                 (-y_shelf_lid, lid_z + h_step + h_tri),
                 (-y_peak_lid, z_peak),
-                (-y_shelf_lid, lid_z + h_step),
+                (-y_low, lid_z + h_step),
             ])
             cs_lid_yz = region_cross_section(poly_lid_yz)
             x_back = -in_l / 2.0
@@ -363,6 +366,13 @@ class BoxFeature(Feature):
 
             # Thumb slot (compliant flexure)
             solid = lid_plate
+            lock = None
+            if self.lid_lock:
+                from omacad.model.features.lid_lock import lid_lock
+                lock = lid_lock(x_back, x_back_lid, lid_len, r_back, y_shelf, y_peak,
+                                (z_shelf, z_shelf + h_step, z_peak, z_shelf + h_step + h_tri), lid_z + t_lid, c)
+                if lock:
+                    solid = solid - lock[1]
             if in_l > 12.0 and in_w > 8.0:
                 user_w = float(getattr(self, "slot_width", 0.0) or 0.0)
                 user_l = float(getattr(self, "slot_length", 0.0) or 0.0)
@@ -394,6 +404,10 @@ class BoxFeature(Feature):
                     from omacad.model.features.honeycomb import lattice, fit_cells
                     m_hc = max(self.honeycomb_margin, 1.5)
                     room = sbox(x_back_lid + m_hc, -(y_shelf_lid - m_hc), x_front_lid - m_hc, y_shelf_lid - m_hc)
+                    if lock:            # whole tongues, and 1.5 mm beside their slits
+                        x1, y1 = lock[2][0] + 1.5, lock[2][1] - 1.5
+                        for side in (1.0, -1.0):
+                            room = room.difference(sbox(x_back_lid - 1.0, min(side * y1, side * self.width), x1, max(side * y1, side * self.width)))
                     if slot_poly is not None:
                         room = room.difference(slot_poly.buffer(m_hc))
                     if not room.is_empty and room.area > self.honeycomb_size ** 2:
@@ -477,6 +491,12 @@ class BoxFeature(Feature):
             x_clear = self.length / 2.0 - t - r_front
             front_clear = m3d.Manifold.cube((self.length / 2.0 + 1.0 - x_clear, 2.0 * y_shelf, self.height + 1.0 - z_shelf)).translate((x_clear, -y_shelf, z_shelf))
             solid = solid - front_clear
+            if self.lid_lock:
+                from omacad.model.features.lid_lock import lid_lock
+                lock = lid_lock(x_back, x_back + c, max(0.2, self.length / 2.0 - c - (x_back + c)), self._lid_back_chamfer(), y_shelf, y_peak,
+                                (z_shelf, z_shelf + h_step, z_peak, z_top_rail), z_shelf + c / 2.0 + t_lid, c)
+                if lock:
+                    solid = solid + lock[0]
 
             if self.honeycomb:
                 try:
@@ -656,6 +676,7 @@ class BoxFeature(Feature):
             "snap_size": getattr(self, "snap_size", 0.6),
             "slot_length": getattr(self, "slot_length", 0.0),
             "slot_width": getattr(self, "slot_width", 0.0),
+            "lid_lock": self.lid_lock,
         }
 
 

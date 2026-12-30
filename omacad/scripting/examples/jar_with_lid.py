@@ -86,18 +86,20 @@ def tooth_outline(profile, pitch, grow=0.0, fade=1.0):
     return [(-DIG, -w_root), (0.0, -w_root), (top, -w_crest), (top, w_crest), (0.0, w_root), (-DIG, w_root)]
 
 
-def thread_solid(radius, pitch, length, profile, grow=0.0, segments=96, fade_turns=0.75):
+def thread_solid(radius, pitch, length, profile, grow=0.0, segments=96, fade_turns=0.3, way_out=0):
     """A helical thread on a core of `radius`: the tooth outline swept along the helix (one ring of points per
     1/segments turn), z from 0 to `length`. The tooth fades in and out over `fade_turns` at the ends. `grow` makes
-    it thicker on every side (and the core bigger) - used for the lid's room with its tolerance."""
+    it thicker on every side (and the core bigger) - used for the lid's room with its tolerance. `way_out` is how many
+    more turns it goes on below z = 0 in full height: the lid's groove must be open at its mouth, or it cannot be screwed on."""
     turns = max(0.25, (length - 2.0 * tooth(profile, pitch)[2]) / pitch)   # the tooth stays inside 0..length
     n = max(8, int(round(turns * segments)))
     fade_n = max(1, int(round(fade_turns * segments)))
     w = tooth(profile, pitch)[2] + grow
     base = radius + grow
     verts, rings = [], []
-    for i in range(n + 1):
-        f = min(1.0, i / fade_n, (n - i) / fade_n)
+    first = -int(way_out * segments)
+    for i in range(first, n + 1):
+        f = min(1.0, 1.0 if way_out else i / fade_n, (n - i) / fade_n)
         f = max(0.02, math.sin(0.5 * math.pi * f) ** 2)
         a = 2.0 * math.pi * turns * i / n
         z = w + pitch * turns * i / n
@@ -109,7 +111,7 @@ def thread_solid(radius, pitch, length, profile, grow=0.0, segments=96, fade_tur
         rings.append(ring)
     tris = []
     m = len(rings[0])
-    for i in range(n):
+    for i in range(len(rings) - 1):
         a_, b_ = rings[i], rings[i + 1]
         for k in range(m):
             k2 = (k + 1) % m
@@ -178,7 +180,7 @@ def run(ctx, params):
     lid_h = nh + p["lid_top"]
     lid = m3d.Manifold.cylinder(lid_h, R, R, circular_segments=seg).translate((0.0, 0.0, H))
     room = m3d.Manifold.cylinder(nh + 1.0, rn + slack, rn + slack, circular_segments=seg).translate((0.0, 0.0, H - 1.0))
-    room += thread_solid(rn, p["pitch"], thread_len + 0.01, p["profile"], grow=slack, segments=seg).translate(
+    room += thread_solid(rn, p["pitch"], thread_len + 0.01, p["profile"], grow=slack, segments=seg, way_out=2).translate(
         (0.0, 0.0, H + THREAD_GAP))
     lid -= room
     if c > 1e-3:   # a cone c wider than the crest at the mouth, so the lid finds the thread

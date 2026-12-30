@@ -26,9 +26,9 @@ def test_same_shapes_as_game_insert(chamfer):
     bottom = {"bottom": "Foot that clicks"} if chamfer is None else {"bottom": "Chamfer", "chamfer": chamfer}
     box, lid = made(**PLAIN, **bottom)
     w, d, h = box.bounding_box()[3:]
-    outside, hollow = solids._slide_shell(w, d, h, 0.8, 1.4 if chamfer is None else 0.6, chamfer)
+    outside, hollow = solids._slide_shell(w, d, h, P.WALL, 1.4 if chamfer is None else 0.6, chamfer)
     assert box.volume() == pytest.approx((outside - hollow).volume(), rel=1e-5)
-    assert lid.volume() == pytest.approx(solids._slide_lid(w, d, 0.8, clicks=chamfer is None).volume(), rel=1e-5)
+    assert lid.volume() == pytest.approx(solids._slide_lid(w, d, P.WALL, clicks=chamfer is None).volume(), rel=1e-5)
     room = solids._box(0, 0, 0, 68, 92, 20).translate([(w - 68) / 2, (d - 92) / 2, h - P.SEAT - 20])
     assert (room ^ (box + lid)).volume() < 1e-3                     # the contents have the room that was asked for
 
@@ -60,7 +60,7 @@ def test_the_lid_slides_in_from_the_chosen_side(opens, bottom):
     ways = {"Right": (1, 0), "Left": (-1, 0), "Front": (0, -1), "Back": (0, 1)}
     box, lid = made(opens=opens, bottom=bottom, lid_beside=False)
     _x, _y, _z, w, d, h = box.bounding_box()
-    assert (w, d) == pytest.approx((71.9, 95.9))                    # the box itself is not turned
+    assert (w, d) == pytest.approx((74.9, 98.9))                    # the box itself is not turned
     for side, (x, y) in ways.items():                               # past the bumps it is free one way, and only that way
         hits = max((box ^ lid.translate([x * s, y * s, 0])).volume() for s in (12.0, 30.0, 60.0))
         assert (hits < 1e-3) == (side == opens), side
@@ -68,6 +68,16 @@ def test_the_lid_slides_in_from_the_chosen_side(opens, bottom):
     assert (room ^ (box + lid)).volume() < 1e-3
     gap = solids._box(w / 2 - 10.9, -1, h - 8, w / 2 + 10.9, 1.9, h - P.SEAT - 0.1)
     assert (box ^ gap).volume() < 1e-6                              # the finger notch is still in front
+
+
+@pytest.mark.parametrize("wall", [0.8, 1.2, 1.6, 2.4, 3.0])
+@pytest.mark.parametrize("chamfer", [None, 1.0, 3.0])
+def test_the_contents_have_room_also_between_thick_walls(wall, chamfer):
+    bottom = {} if chamfer is None else {"bottom": "Chamfer", "chamfer": chamfer}
+    box, lid = made(wall=wall, lid_beside=False, **bottom)
+    w, d, h = box.bounding_box()[3:]
+    room = solids._box(0, 0, 0, 68, 92, 20).translate([(w - 68) / 2, (d - 92) / 2, h - P.SEAT - 20])
+    assert (room ^ (box + lid)).volume() < 1e-3
 
 
 def ran(changed=None, **values):

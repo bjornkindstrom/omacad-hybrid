@@ -1,4 +1,15 @@
-# Hybrid-experiment — 0.9.9.80.361
+# Hybrid-experiment — 0.9.9.80.362
+
+## 0.9.9.80.362 - 2026-12-30
+
+All lids were gone through, for strength and for what holds them.
+
+- **Box in a Row**: the sliding lid snaps shut, on two bumps hidden in the rails. *Snaps shut* turns it off; saved boxes stay as they are until it is turned on in their settings. Lids thinner than 2 mm no longer rub on the rails.
+- **Jar with Lid (script)**: the lid could not be screwed on, since its grooves ended before its mouth. The thread also reaches its full height sooner and holds more.
+- **Make a lid**: a new lid gets barbs, 0.4 mm instead of 0.3 mm, and a groove that would leave less than 0.3 mm of the wall is refused.
+- **Box with Sliding Lid (script)**: walls of 1.6 mm like in Game Insert (0.8 before), and the contents have the height that was asked for also between thick walls.
+- **Sliding lids, also in Game Insert**: the tongues of short lids are longer, so they bend instead of breaking.
+- **Game Insert, pressed lids**: narrower ribs that press 0.15 mm instead of 0.05 mm.
 
 ## 0.9.9.80.361 - 2026-12-30
 

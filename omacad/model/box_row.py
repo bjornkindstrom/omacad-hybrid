@@ -150,6 +150,7 @@ class BoxRowMixin:
             "snap_size": float(getattr(f0, "snap_size", 0.6)),
             "slot_length": float(getattr(f0, "slot_length", 0.0)),
             "slot_width": float(getattr(f0, "slot_width", 0.0)),
+            "lid_lock": bool(getattr(f0, "lid_lock", False)),
             "tab_size": float(getattr(f0, "tab_size", 4.0)),
             "center": getattr(f0, "center", "bottom_center"),
             "plane_origin": getattr(f0, "plane_origin", None),
@@ -195,6 +196,8 @@ class BoxRowMixin:
         params["slot_length"] = slot_l
         params["slot_width"] = slot_w
         params["snap_size"] = snap_sz
+        lock = params["lid_lock"] = bool(params.get("lid_lock", False))
+        fit = dict(clearance=clearance, lid_top=float(params.get("lid_top", 2.0))) if has_lid else {}     # the box needs the lid's too
         params["tab_size"] = snap_sz
         center = params.get("center", "bottom_center")
         base_trans = list(params.get("translation", [0.0, 0.0, 0.0]))
@@ -233,7 +236,7 @@ class BoxRowMixin:
                 honeycomb_wall=params.get("honeycomb_wall", 1.2),
                 honeycomb_margin=params.get("honeycomb_margin", 2.0),
                 tab_size=tab_sz, snap_size=snap_sz, translation=t_box,
-                slot_length=slot_l, slot_width=slot_w,
+                slot_length=slot_l, slot_width=slot_w, lid_lock=lock, **fit,
             )
             self.timeline.add_feature(b_feat)
             box_feats.append(b_feat)
@@ -250,7 +253,7 @@ class BoxRowMixin:
                     honeycomb=params.get("honeycomb", False), honeycomb_size=params.get("honeycomb_size", 5.0),
                     honeycomb_wall=params.get("honeycomb_wall", 1.2), honeycomb_margin=params.get("honeycomb_margin", 2.0),
                     lid_top=params.get("lid_top", 2.0), tab_size=tab_sz, snap_size=snap_sz, is_lid=True,
-                    slot_length=slot_l, slot_width=slot_w, translation=t_box,
+                    slot_length=slot_l, slot_width=slot_w, lid_lock=lock, translation=t_box,
                 )
                 self.timeline.add_feature(l_feat)
                 lid_feats.append(l_feat)
@@ -287,7 +290,7 @@ class BoxRowMixin:
                 honeycomb=params.get("honeycomb", False), honeycomb_size=params.get("honeycomb_size", 5.0),
                     honeycomb_wall=params.get("honeycomb_wall", 1.2), honeycomb_margin=params.get("honeycomb_margin", 2.0),
                     lid_top=params.get("lid_top", 2.0), tab_size=tab_sz, snap_size=snap_sz, is_lid=True,
-                slot_length=slot_l, slot_width=slot_w, translation=t_box,
+                slot_length=slot_l, slot_width=slot_w, lid_lock=lock, translation=t_box,
             )
             self.timeline.add_feature(l_feat)
             lid_feats.append(l_feat)
@@ -313,6 +316,9 @@ class BoxRowMixin:
             bf.snap_size = snap_sz
             bf.slot_length = slot_l
             bf.slot_width = slot_w
+            bf.lid_lock = lock
+            for k, v in fit.items():
+                setattr(bf, k, v)
             bf.honeycomb = bool(params.get("honeycomb", False))
             bf.honeycomb_size = float(params.get("honeycomb_size", 5.0))
             bf.honeycomb_wall = float(params.get("honeycomb_wall", 1.2))
@@ -336,6 +342,8 @@ class BoxRowMixin:
                 lf.snap_size = snap_sz
                 lf.slot_length = slot_l
                 lf.slot_width = slot_w
+                lf.lid_lock = lock
+                lf.lid_top = fit["lid_top"]
                 lf.honeycomb = bool(params.get("honeycomb", False))
                 lf.honeycomb_size = float(params.get("honeycomb_size", 5.0))
                 lf.honeycomb_wall = float(params.get("honeycomb_wall", 1.2))
@@ -378,7 +386,7 @@ class BoxRowMixin:
             raise ValueError("This value cannot be negative")
         if key == "count":
             new_val = max(1, int(round(float(val))))
-        elif key == "honeycomb":
+        elif key in ("honeycomb", "lid_lock"):
             new_val = bool(round(float(val)))
         else:
             new_val = float(val)
@@ -411,6 +419,7 @@ class BoxRowMixin:
         snap_size: float = 0.6,
         slot_length: float = 0.0,
         slot_width: float = 0.0,
+        lid_lock: bool = False,
         center: Any = "bottom_center",
         plane_origin: Any = None,
         plane_normal: Any = None,
@@ -460,7 +469,8 @@ class BoxRowMixin:
                 honeycomb=honeycomb, honeycomb_size=honeycomb_size,
                 honeycomb_wall=honeycomb_wall, honeycomb_margin=honeycomb_margin,
                 tab_size=tab_size, snap_size=snap_size,
-                slot_length=slot_length, slot_width=slot_width,
+                slot_length=slot_length, slot_width=slot_width, lid_lock=lid_lock,
+                **(dict(clearance=clearance, lid_top=lid_top) if has_lid else {}),      # the box needs the lid's too
                 translation=t_box,
             )
             created_bodies.append(box_body)
@@ -482,7 +492,7 @@ class BoxRowMixin:
                     lip_height=lip_height, lip_step=lip_step,
                     honeycomb=honeycomb, honeycomb_size=honeycomb_size, honeycomb_wall=honeycomb_wall, honeycomb_margin=honeycomb_margin,
                     clearance=clearance, lid_top=lid_top, tab_size=tab_size, snap_size=snap_size, is_lid=True,
-                    slot_length=slot_length, slot_width=slot_width, translation=t_box,
+                    slot_length=slot_length, slot_width=slot_width, lid_lock=lid_lock, translation=t_box,
                 )
                 lid_body.is_lid = True
                 self.lids.add(lid_body.body_id)
@@ -518,6 +528,7 @@ class BoxRowMixin:
             "snap_size": float(snap_size),
             "slot_length": float(slot_length),
             "slot_width": float(slot_width),
+            "lid_lock": bool(lid_lock),
             "tab_size": float(tab_size),
             "center": center,
             "plane_origin": plane_origin,

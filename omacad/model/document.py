@@ -404,7 +404,7 @@ class Document(VariantsMixin, BoxRowMixin, StarBracketsMixin, ScriptGroupMixin, 
                 bottom_thickness: float = 0.0, honeycomb: bool = False, honeycomb_size: float = 4.0,
                 honeycomb_wall: float = 1.2, honeycomb_margin: float = 2.0, is_lid: bool = False,
                 clearance: float = 0.2, lid_top: float = 2.0, tab_size: float = 4.0, snap_size: float = 0.6,
-                slot_length: float = 0.0, slot_width: float = 0.0) -> Body:
+                slot_length: float = 0.0, slot_width: float = 0.0, lid_lock: bool = False) -> Body:
         feat_id = self._feature_id("box")
         feat_name = name or f"Box {self._next_number('box')}"
         feat = BoxFeature(feat_id, feat_name, length, width, height, center,
@@ -415,7 +415,7 @@ class Document(VariantsMixin, BoxRowMixin, StarBracketsMixin, ScriptGroupMixin, 
                           bottom_thickness=bottom_thickness, honeycomb=honeycomb, honeycomb_size=honeycomb_size,
                           honeycomb_wall=honeycomb_wall, honeycomb_margin=honeycomb_margin, is_lid=is_lid,
                           clearance=clearance, lid_top=lid_top, tab_size=tab_size, snap_size=snap_size,
-                          slot_length=slot_length, slot_width=slot_width)
+                          slot_length=slot_length, slot_width=slot_width, lid_lock=lid_lock)
         feat.execute(self)
         self.timeline.add_feature(feat)
         self.notify_changed()

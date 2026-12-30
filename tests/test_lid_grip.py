@@ -109,8 +109,9 @@ def test_dialog_grip_choice(monkeypatch):
         assert seen["grip"] == "bead"
         assert win.doc.timeline.features[1].grip == "ribs"
         dlg = LidDialog(win.doc)
+        assert dlg.values()[1]["grip"] == "barbs" and dlg.values()[1]["grip_size"] == 0.4      # a new lid holds
+        dlg.grip.setCurrentIndex(dlg.grip.findData("none"))
         assert not dlg.fields["grip_size"].isEnabled()
-        assert dlg.values()[1]["grip"] == "none"
         dlg.grip.setCurrentIndex(dlg.grip.findData("barbs"))
         assert dlg.values()[1]["groove"] is True   # on by default: a grip on a smooth wall does not hold
         dlg.close()

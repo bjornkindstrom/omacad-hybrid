@@ -32,6 +32,8 @@ PARAMS = [
     {"name": "honeycomb_wall", "label": "Cell wall", "type": "float", "default": 1.2, "min": 0.4, "max": 20.0, "unit": "mm"},
     {"name": "honeycomb_margin", "label": "Cell margin", "type": "float", "default": 2.0, "min": 0.0, "max": 50.0, "unit": "mm"},
     {"name": "has_lid", "label": "Sliding lid", "type": "bool", "default": False},
+    {"name": "lid_lock", "label": "Lid snaps shut", "type": "bool", "default": True,
+     "help": "Two bumps hidden in the rails hold the lid. Boxes shorter than about 30 mm have no room for it."},
     {"name": "lip_height", "label": "Lid groove height", "type": "float", "default": 6.0, "min": 0.5, "max": 50.0, "unit": "mm"},
     {"name": "lip_step", "label": "Lid rail depth", "type": "float", "default": 1.0, "min": 0.1, "max": 10.0, "unit": "mm"},
     {"name": "clearance", "label": "Print clearance", "type": "float", "default": 0.2, "min": 0.0, "max": 2.0, "step": 0.05, "unit": "mm"},
@@ -269,6 +271,37 @@ def box_row_outer_height(
         return float(tb + inner_z)
 
 
+LOCK_SLIT = 1.2     # mm behind a tongue of the lid: room for it to bend
+
+
+def lid_lock(x_back, lid_back, lid_len, chamfer, y_shelf, y_peak, zs, top, clearance):
+    """What keeps a sliding lid shut, hidden in the rails: (bumps to add to the box, cuts to make in the lid, where the cuts are),
+    or None when the lid is too small for springs that do not break. A slit makes each back corner of the lid a tongue that bends
+    in past the bump. `zs`: heights where the rail's outline turns, from the groove's floor; `top`: the lid's upper side."""
+    wide = y_shelf - y_peak - clearance / 2.0 + 1.7         # of a tongue: the V in its edge, and 1.7 mm behind it
+    long = min(16.0, lid_len * 0.5)
+    at = clearance + chamfer + 3.0                          # the bump's middle, from the groove's back
+    lever = long - (at - clearance)
+    bite = min(0.5, 0.02 * 2.0 * lever ** 2 / (3.0 * wide))     # bends the tongue 2 % at most
+    if bite < 0.25 or 2.0 * (y_shelf - clearance - wide - LOCK_SLIT) < 6.0:
+        return None
+
+    def bump(reach, play):
+        """The rail's own outline moved `reach` in, with a slope on both sides: gentle for the lid's way in, steep on the way out."""
+        def ring(x, r):
+            y = [y_shelf - r, y_shelf - r, y_peak - r, y_shelf - r, y_shelf - r]
+            z = [zs[0] - 0.05 - play, zs[1], zs[2], zs[3], top + play]
+            pts = list(zip(y, z)) + [(y_shelf + 0.3, z[0]), (y_shelf + 0.3, z[-1])]
+            return [(x, *p) for p in pts]
+        x = x_back + at
+        return m3d.Manifold.hull_points(np.array(ring(x - 0.2 - 0.6 * reach - play, 0.0) + ring(x - 0.2 - play, reach) + ring(x + 0.2 + play, reach)
+                                                 + ring(x + 0.2 + 2.0 * reach + play, 0.0)))
+    both = lambda m: m + m.mirror((0, 1, 0))
+    inner = y_shelf - clearance - wide
+    slit = m3d.Manifold.cube((long + 1.0, LOCK_SLIT, top - zs[0] + 2.0)).translate((lid_back - 1.0, inner - LOCK_SLIT, zs[0] - 1.0))
+    return both(bump(clearance + bite, 0.0)), both(slit + bump(clearance + bite + 0.15, 0.15)), (lid_back + long, inner - LOCK_SLIT)
+
+
 class BoxPart:
     """One box or one lid, from the values - the same build code as Omacad's Box (with its box-in-a-row options)."""
 
@@ -281,7 +314,7 @@ class BoxPart:
         defaults = dict(wall_thickness=0.0, outer_round=0.0, outer_round_kind="fillet", inner_round=0.0,
                         inner_round_kind="fillet", lip_height=0.0, lip_step=0.0, bottom_thickness=0.0, honeycomb=False,
                         honeycomb_size=4.0, honeycomb_wall=1.2, honeycomb_margin=2.0, is_lid=False, clearance=0.2,
-                        lid_top=2.0, tab_size=4.0, snap_size=0.6, slot_length=0.0, slot_width=0.0)
+                        lid_top=2.0, tab_size=4.0, snap_size=0.6, slot_length=0.0, slot_width=0.0, lid_lock=False)
         defaults.update(opts)
         for key, value in defaults.items():
             setattr(self, key, value)
@@ -333,18 +366,20 @@ class BoxPart:
             lid_z = z_shelf + c / 2.0
             y_shelf_lid = y_shelf - c
             y_peak_lid = y_peak - c / 2.0
+            flat = d_triangle / (h_tri / 2.0)       # the rail's slope: on a thin lid so flat that the lid, lifted c/2, would rub on it
+            y_low = y_shelf_lid if flat < 1.8 else y_shelf - (flat + 1.0) * c / 2.0
 
             poly_lid_yz = Polygon([
                 (-y_shelf_lid, lid_z),
                 (y_shelf_lid, lid_z),
-                (y_shelf_lid, lid_z + h_step),
+                (y_low, lid_z + h_step),
                 (y_peak_lid, z_peak),
                 (y_shelf_lid, lid_z + h_step + h_tri),
                 (y_shelf_lid, lid_z + t_lid),
                 (-y_shelf_lid, lid_z + t_lid),
                 (-y_shelf_lid, lid_z + h_step + h_tri),
                 (-y_peak_lid, z_peak),
-                (-y_shelf_lid, lid_z + h_step),
+                (-y_low, lid_z + h_step),
             ])
             cs_lid_yz = region_cross_section(poly_lid_yz)
             x_back = -in_l / 2.0
@@ -370,6 +405,12 @@ class BoxPart:
 
             # Thumb slot (compliant flexure)
             solid = lid_plate
+            lock = None
+            if self.lid_lock:
+                lock = lid_lock(x_back, x_back_lid, lid_len, r_back, y_shelf, y_peak,
+                                (z_shelf, z_shelf + h_step, z_peak, z_shelf + h_step + h_tri), lid_z + t_lid, c)
+                if lock:
+                    solid = solid - lock[1]
             if in_l > 12.0 and in_w > 8.0:
                 user_w = float(getattr(self, "slot_width", 0.0) or 0.0)
                 user_l = float(getattr(self, "slot_length", 0.0) or 0.0)
@@ -400,6 +441,10 @@ class BoxPart:
                     from shapely.ops import unary_union
                     m_hc = max(self.honeycomb_margin, 1.5)
                     room = sbox(x_back_lid + m_hc, -(y_shelf_lid - m_hc), x_front_lid - m_hc, y_shelf_lid - m_hc)
+                    if lock:            # whole tongues, and 1.5 mm beside their slits
+                        x1, y1 = lock[2][0] + 1.5, lock[2][1] - 1.5
+                        for side in (1.0, -1.0):
+                            room = room.difference(sbox(x_back_lid - 1.0, min(side * y1, side * self.width), x1, max(side * y1, side * self.width)))
                     if slot_poly is not None:
                         room = room.difference(slot_poly.buffer(m_hc))
                     if not room.is_empty and room.area > self.honeycomb_size ** 2:
@@ -482,6 +527,11 @@ class BoxPart:
             x_clear = self.length / 2.0 - t - r_front
             front_clear = m3d.Manifold.cube((self.length / 2.0 + 1.0 - x_clear, 2.0 * y_shelf, self.height + 1.0 - z_shelf)).translate((x_clear, -y_shelf, z_shelf))
             solid = solid - front_clear
+            if self.lid_lock:
+                lock = lid_lock(x_back, x_back + c, max(0.2, self.length / 2.0 - c - (x_back + c)), self._lid_back_chamfer(), y_shelf, y_peak,
+                                (z_shelf, z_shelf + h_step, z_peak, z_top_rail), z_shelf + c / 2.0 + t_lid, c)
+                if lock:
+                    solid = solid + lock[0]
 
             if self.honeycomb:
                 try:
@@ -608,7 +658,8 @@ def run(ctx, params):
                   inner_round_kind=p["inner_round_kind"], honeycomb=p["honeycomb"],
                   honeycomb_size=p["honeycomb_size"], honeycomb_wall=p["honeycomb_wall"],
                   honeycomb_margin=p["honeycomb_margin"], tab_size=p["tab_size"],
-                  slot_length=p["slot_length"], slot_width=p["slot_width"])
+                  slot_length=p["slot_length"], slot_width=p["slot_width"], lid_lock=p["lid_lock"],
+                  clearance=p["clearance"], lid_top=p["lid_top"])
     bodies = []
     for i in range(n):
         at = (first_x + i * step_x, 0.0, 0.0)
@@ -619,7 +670,7 @@ def run(ctx, params):
         bodies.append(ctx.solid(box.build_solid(), label))
         if p["has_lid"]:
             lid = BoxPart(p["length"], p["width"], outer_h, at, lip_height=p["lip_height"], lip_step=p["lip_step"],
-                          clearance=p["clearance"], lid_top=p["lid_top"], is_lid=True, **common)
+                          is_lid=True, **common)
             bodies.append(ctx.solid(lid.build_solid(), f"{label} lid", lid=True))
     if len(bodies) > 1:
         ctx.group(ctx.name, bodies)

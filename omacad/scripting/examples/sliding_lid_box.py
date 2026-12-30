@@ -48,8 +48,8 @@ PARAMS = [
     {"name": "notch", "label": "Finger notch", "type": "choice", "default": "Wall and floor",
      "choices": ["None", "Wall", "Wall and floor"], "help": "In the front wall; with several rows also in the back wall."},
     {"name": "notch_width", "label": "Notch width", "type": "float", "default": 22.0, "min": 10.0, "max": 60.0, "unit": "mm"},
-    {"name": "wall", "label": "Wall", "type": "float", "default": 0.8, "min": 0.8, "max": 3.0, "step": 0.1, "unit": "mm",
-     "help": "0.8 is two lines from a 0.4 nozzle."},
+    {"name": "wall", "label": "Wall", "type": "float", "default": 1.6, "min": 0.8, "max": 3.0, "step": 0.1, "unit": "mm",
+     "help": "1.6 is four lines from a 0.4 nozzle. Thinner walls give way, and the lid snaps less firmly."},
     {"name": "floor", "label": "Floor", "type": "float", "default": 0.6, "min": 0.4, "max": 4.0, "step": 0.2, "unit": "mm",
      "help": "At least 1.4 with the foot, which has grooves in it."},
     {"name": "lid_beside", "label": "Lid beside the box", "type": "bool", "default": True,
@@ -233,7 +233,11 @@ def box(p):
     d = 2 * edge + rows * cd + (rows - 1) * wall
     slope = FOOT_HIGH + FOOT_IN + wall if clicks else chamfer           # height where the sides are straight
     r = corner(FOOT_IN + wall if clicks else chamfer)
-    clear = (edge - r) * math.sqrt(2) + r                               # how far in the hollow may be: square corners go in too
+    # how far in the hollow may be, so that square corners go in too: its own corners are rounder higher up on the slope (as in `shell`)
+    low = FOOT_IN + 2 * wall if clicks else wall + (math.sqrt(2) - 1) * wall + chamfer - floor
+    sharp, k = max(0.2, r - low), 1 - 1 / math.sqrt(2)
+    rounder = (max(0.2, r - wall) - sharp) / max(low - wall, 0.01)
+    clear = (edge - 0.005 - k * (sharp + low * rounder)) / (1 - k * rounder)
     rest = max(floor, slope + math.sqrt(2) * wall - clear)              # the contents lie here
     h = max(rest + p["height"], slope + 2.0) + SEAT
     half = min(p["notch_width"], cw * 0.5) / 2
@@ -273,7 +277,7 @@ def lid(w, d, wall, ends):
     plate = m3d.Manifold.hull_points(np.vstack([ring(0.0, 0.0), ring(0.0, PLATE - 0.5), ring(1.1, PLATE + 0.6)]))
     plate += m3d.Manifold.hull_points(np.vstack([ring(1.1, PLATE + 0.5), ring(1.1, SEAT - 0.1)]))
     cut = [block(EDGE, EDGE, PLATE, wide - end, deep - EDGE, 9)]
-    tongue = min(TONGUE, wide * 0.4)
+    tongue = min(TONGUE, max(wide * 0.4, wide - 10.0))      # a short one would break before it bends
     for m in (block(-1, EDGE, -1, tongue, EDGE + SLIT, 9),
               m3d.CrossSection([[(3.08, -1), (5.15, -1), (5.15, -0.3), (4.1, 0.75), (3.82, 0.75), (3.08, -0.3)]]).extrude(PLATE + 0.75)
               .translate([0, 0, -0.1])):

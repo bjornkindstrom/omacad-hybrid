@@ -104,6 +104,15 @@ Kör aldrig tester på den riktiga skärmen (Björns regel, `~/.claude/CLAUDE.md
 
 # Dagbok (senaste först)
 
+## Genomgång av alla lock: hållfasthet och grepp — 2026-12-30 (0.9.9.80.362, Björn)
+- `tests/test_lid_locks.py` provar varje sorts lock: fritt på plats, tar emot när det dras, går att få på. Lägg nya lock där.
+- **Box in a Row** hade ingen spärr (den gamla pipen i tröskeln togs bort i #162). Ny: `features/lid_lock.py`, en bula i varje skena och slitsar som gör lockets bakhörn till tungor. `bite` räknas så att tungan töjs högst 2 %; lådor under ca 30 mm får ingen spärr. `lid_lock` är på i panelen och skriptet, men av i `BoxFeature` och `add_box_row`, så sparade filer är oförändrade. Skriptet har en egen kopia, ändra i båda. Lådan får nu även lockets `clearance` och `lid_top`.
+- **Burkskriptet**: lockets spår tonade ut före mynningen (samma fel som i `burk_med_remsa.py`), upp till 44 mm³ överlapp på vägen ned. `way_out=2` varv i full höjd; `fade_turns` 0,3 (0,75). Den inbyggda burken var rätt.
+- **Make a lid**: förval hullingar 0,4 mm. `SKIN` 0,3 mm vägg måste finnas kvar bakom spåret, men det kontrolleras bara i panelen (`checked`), så gamla filer byggs.
+- **Skjutlock**: `tongue` var 0,4 × bredden, alltså 10 mm på en 26 mm låda (nästan 5 % töjning). Nu minst bredden − 10. Skriptets vägg är 1,6. `rest` räknade fel vid tjock vägg och stor fas (0,75 mm för lågt).
+- **Presslock**: `RIB` 0,15 och 2 mm breda ribbor (var 0,05 och 6 mm).
+- Utan ändring: *Lip joint*, *Burk med textremsa* och den vikbara lådan. Töjning och kraft är balkformler. Inte provutskrivet.
+
 ## Tokenformen: spara formen med ett namn — 2026-12-30 (0.9.9.80.361, Björn)
 - *Save shape* och *Saved shapes* i formfönstret. `recipes.Kept` är gemensam för sparade lådor (`Recipes`) och former (`Shapes`): en JSON-fil var, här i `.state/data/game_insert_shapes/`. Samma namn skriver över, och då står det *Replace*.
 - Sparat: kontur, punkter, bredd och luft. Inte fotot, måttlinjerna, höjden eller antalet. En token får en kopia, så en borttagen eller ändrad form rör inte tokens som redan har den.

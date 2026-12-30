@@ -37,7 +37,7 @@ def test_star_brackets_script_is_the_built_in_tool(kw):
                                      spacing=5)])
 def test_box_in_a_row_script_is_the_built_in_tool(kw):
     built = Document()
-    built.add_box_row(**kw)
+    built.add_box_row(**kw, lid_lock=True)      # on in the script and in the tool's panel
     script = Document()
     run_script(script, EX / "box_in_a_row.py", kw)
     a, b = _solids(built), _solids(script)

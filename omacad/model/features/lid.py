@@ -18,6 +18,7 @@ class LidFeature(Feature):
     GRIP_STEP = 0.1    # height of one step of a sloped grip face (about one printed layer)
     GRIP_ROOT = 0.05   # grips reach this far into the skirt wall, so they fuse with it
     FOLLOW_STEP = 0.1  # height of one step where the cavity follows a rounded or chamfered rim
+    SKIN = 0.3         # wall that must be left behind a groove for a new lid: less than a line breaks
     RIB_WIDTH = 1.0
     RIB_SPACING = 15.0
     DIRECTIONS = {"+Z": (0, 0, 1), "-Z": (0, 0, -1), "+X": (1, 0, 0),
@@ -53,6 +54,7 @@ class LidFeature(Feature):
         lid, groove, grips = self.parts(source)
         if groove is not None:
             self.cut_groove(source, groove)
+            self.cut_groove(source, self._deeper)
         return lid, (groove if groove is not None else grips)
 
     def parts(self, source):
@@ -130,16 +132,18 @@ class LidFeature(Feature):
                 if tool.is_empty():
                     raise ValueError("Cannot finish this lid's top edge at the requested size.")
                 lid = lid - tool
-        groove = grips = None
+        groove = grips = deeper = None
         if self.grip != "none":
             grips = self._grips(inside, bottom)
             lid = lid + grips
             if self.cuts_groove():
                 groove = self._groove(profile, inside, bottom)
+                deeper = self._groove(profile, inside, bottom, self.SKIN)
         if lid.is_empty() or lid.status() != m3d.Error.NoError or len(lid.decompose()) != 1:
             raise ValueError("Cannot create a connected lid with these dimensions.")
         back = np.column_stack((rotation.T, np.zeros(3)))
         world = lambda solid: solid.transform(back) if solid is not None else None
+        self._deeper = world(deeper)            # the groove with SKIN more, for `checked`
         return world(lid), world(groove), world(grips)
 
     @staticmethod
@@ -333,9 +337,9 @@ class LidFeature(Feature):
             raise ValueError("The grip does not fit on this outline.")
         return grips.translate((0, 0, bottom + self.GRIP_START))
 
-    def _groove(self, profile, inside, bottom):
+    def _groove(self, profile, inside, bottom, deeper=0.0):
         """The groove tool in the lid's local frame: the body's wall is at `profile`."""
-        points = self.groove_profile()
+        points = [(z, r + deeper) for z, r in self.groove_profile()]
         tool = self._staircase(profile, points, self.clearance + self.GRIP_ROOT)
         tool = self._masked(tool, inside, self.clearance, points[0][0], points[-1][0])
         return tool.translate((0, 0, bottom + self.GRIP_START))
