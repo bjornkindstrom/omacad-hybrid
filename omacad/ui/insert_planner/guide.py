@@ -1136,8 +1136,8 @@ class FinishPage(Page):
         form = QFormLayout()
         self.lay.addLayout(form)
         self.spn = {key: self.number(form, label, key, lo, hi, tip, 2) for label, key, lo, hi, tip in (
-            ("Walls:", "wall", 0.4, 3, "0.8 mm is two lines from a 0.4 nozzle"),
-            ("Floor:", "floor", 0.2, 3, "0.6 mm is three layers of 0.2"),
+            ("Walls:", "wall", 0.4, 3, "1.2 mm is three lines from a 0.4 nozzle, 0.8 is two and bends easily"),
+            ("Floor:", "floor", 0.2, 3, "0.8 mm is four layers of 0.2"),
             ("Between trays:", "gap", 0.1, 5, "Play from tray to tray"),
             ("To the box:", "side", 0, 10, "Play from the trays to the sides of the box"))}
         self.cmb_lids = QComboBox()

@@ -17,6 +17,7 @@ SHELF = 10.0                # how far a corner shelf goes in under a pile
 LETTERS = 0.6               # height of the text on a lid, three layers
 SLIDE_PLAY = 0.35           # between a sliding lid and the walls beside it
 PLATE, EDGE = 1.0, 1.95     # a sliding lid's thickness, and the width of the edge around it
+TONGUE, SLIT = 12.0, 1.0    # the tongues beside a sliding lid's edge, and the slit behind them: shorter is much stiffer
 CUT_IN = 0.4                # depth of the text in a sliding lid: a tray stands on it
 RAIL = 1.1                  # how far the rail that holds a sliding lid reaches in from the wall
 CATCH = 5.0                 # half the length of the bump that holds the tray above
@@ -484,8 +485,8 @@ def _slide_lid(w, d, wall, label="", clicks=True) -> m3d.Manifold:
     lid = m3d.Manifold.hull_points(np.vstack([ring(0.0, 0.0), ring(0.0, 0.5), ring(1.1, 1.6)]))
     lid += m3d.Manifold.hull_points(np.vstack([ring(1.1, 1.5), ring(1.1, P.SEAT - 0.1)]))
     cut = [_box(EDGE, EDGE, PLATE, wide - end, deep - EDGE, 9)]
-    tongue = min(15.0, wide * 0.4)
-    for m in (_box(-1, EDGE, -1, tongue, EDGE + 1.2, 9),
+    tongue = min(TONGUE, wide * 0.4)
+    for m in (_box(-1, EDGE, -1, tongue, EDGE + SLIT, 9),
               m3d.CrossSection([[(2.95, -1), (5.05, -1), (5.05, -0.3), (4.1, 0.65), (3.9, 0.65), (2.95, -0.3)]]).extrude(1.75)
               .translate([0, 0, -0.1])):
         cut += [m, m.mirror([0, 1, 0]).translate([0, deep, 0])]

@@ -1,4 +1,12 @@
-# Hybrid-experiment — 0.9.9.80.350
+# Hybrid-experiment — 0.9.9.80.351
+
+## 0.9.9.80.351 - 2026-12-30
+
+### Changed
+- **Game Insert: thicker trays.** Walls are 1.2 mm (0.8 before) and floors 0.8 mm (0.6 before). Inserts with the old standard sizes get the new ones when they are opened in the guide, unless trays were placed by hand. When a game no longer fits, walls of 0.8 mm are among the ways offered.
+
+### Fixed
+- **Sliding lids lock harder**, in Game Insert and in the script *Box with Sliding Lid*. The slit that lets the lid's tongues bend is shorter and narrower, so it takes more than twice the force to pull the lid out.
 
 ## 0.9.9.80.350 - 2026-12-30
 

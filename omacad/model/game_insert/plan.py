@@ -10,6 +10,8 @@ from typing import Dict, List, Optional, Tuple
 from omacad.model import build_plate
 from omacad.model.game_insert import figures
 
+WALL, FLOOR = 1.2, 0.8      # three lines from a 0.4 nozzle, four layers of 0.2
+THIN = (0.8, 0.6)           # ... which they were before: too weak
 FIT = 0.25                  # play on each side between a foot and the rim it stands in
 FOOT = 1.0                  # straight part of a tray's foot
 LID_FOOT = 2.0              # ... and of a lid's, which should hold on its own
@@ -89,9 +91,18 @@ def new_tray(plan: dict, name: str, cells: List[dict], lid: Optional[bool] = Non
     return tray
 
 
+def renew(plan: dict) -> dict:
+    """A plan from when walls were 0.8 mm gets the thicker ones, unless its walls or its trays' places were chosen by hand."""
+    if plan.get("version", 1) < 2:
+        if (plan["wall"], plan["floor"]) == THIN and plan.get("auto", True):
+            plan.update(wall=WALL, floor=FLOOR)
+        plan["version"] = 2
+    return plan
+
+
 def default_plan() -> dict:
-    return {"version": 1, "name": "Game insert", "box": [290.0, 290.0, 65.0], "top": 15.0, "players": 4,
-            "wall": 0.8, "floor": 0.6, "gap": 0.5, "side": 1.0, "light": True, "compact": True, "lids": "slide", "tokens": "one", "note": "", "trays": [], "places": []}
+    return {"version": 2, "name": "Game insert", "box": [290.0, 290.0, 65.0], "top": 15.0, "players": 4,
+            "wall": WALL, "floor": FLOOR, "gap": 0.5, "side": 1.0, "light": True, "compact": True, "lids": "slide", "tokens": "one", "note": "", "trays": [], "places": []}
 
 
 def el_dorado() -> dict:

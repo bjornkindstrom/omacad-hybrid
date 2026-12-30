@@ -40,7 +40,7 @@ def test_el_dorado_fits_and_lies_still(dorado):
     assert P.checks(dorado) == []
     assert not P.arrange_needed(dorado)
     assert len([p for p in dorado["places"] if p["tray"] == "t1"]) == 4         # one for each player
-    assert solids.grams(solids.build(dorado)) < (180 if dorado["lids"] == "slide" else 150)
+    assert solids.grams(solids.build(dorado)) < (240 if dorado["lids"] == "slide" else 225)
 
 
 def test_same_plan_gives_the_same_arrangement(dorado):
@@ -144,6 +144,26 @@ def test_a_lid_slides_in_snaps_and_cannot_be_lifted(size):
     assert max(hit(x=v) for v in (4.0, size[0] / 2, size[0] - 3)) < 6.0     # and all the way out
     assert hit(x=-1.0) > 5.0 and hit(z=1.0) > 10.0 and hit(z=-0.3) > 10.0
     assert lid.bounding_box()[5] <= tray.bounding_box()[5]
+
+
+def test_the_tongues_that_lock_a_lid_are_short_and_stiff():
+    """The report: the lid came off by itself. A slit of 15 mm let the tongues bend at almost no force."""
+    w, d, wall = 105.5, 51.7, P.default_plan()["wall"]
+    lid = solids._slide_lid(w, d, wall)
+    x, y = wall + solids.SLIDE_PLAY, wall + solids.SLIDE_PLAY + solids.EDGE
+    filled = lambda x0, x1, y0, y1: (lid ^ solids._box(x0, y0, 0.1, x1, y1, 0.9)).volume() / ((x1 - x0) * (y1 - y0) * 0.8)
+    assert filled(x + 6, x + 11.9, y + 0.05, y + 0.95) < 1e-6           # the slit ...
+    assert filled(x + 12.1, x + 15, y + 0.05, y + 0.95) == pytest.approx(1.0)      # ... ends here
+    assert filled(x + 6, x + 11.9, y + 1.05, y + 1.2) == pytest.approx(1.0)        # and is no wider
+
+
+def test_plans_with_the_old_thin_walls_get_thicker_ones():
+    old = {**P.default_plan(), "version": 1, "wall": 0.8, "floor": 0.6}
+    new = P.renew(dict(old))
+    assert (new["wall"], new["floor"], new["version"]) == (1.2, 0.8, 2)
+    assert P.renew({**old, "auto": False})["wall"] == 0.8               # placed by hand: it would no longer fit together
+    assert P.renew({**old, "wall": 1.0})["wall"] == 1.0
+    assert P.renew({**new, "wall": 0.8, "floor": 0.6})["wall"] == 0.8   # chosen since
 
 
 def test_trays_with_sliding_lids_click_together():
@@ -277,7 +297,7 @@ def test_other_games_arrange_without_errors(seed, share):
     P.new_tray(plan, "Upright", [P.new_cell("cards", count=40, w=44.0, h=68.0, standing=True)])
     P.new_tray(plan, "Tiles", [P.new_cell("stack", count=rng.randint(4, 50), w=rng.uniform(14, 45), h=rng.uniform(14, 60),
                                           t=rng.uniform(1.5, 3))])
-    if share == 3 and seed == 9:                            # so much in it that thirds do not do
+    if share == 3 and seed in (3, 4, 9, 10):                # so much in it that thirds do not do
         assert "whole height" in pack.arrange(plan)
         return
     arranged(plan)
@@ -356,7 +376,7 @@ def test_small_trays_leave_room_and_have_no_shelves(dorado):
     small["trays"][0]["cells"][0]["raised"] = False              # said in so many words: the bodies are the same
     assert [p.solid.volume() for p in solids.build(small)] == [p.solid.volume() for p in low]
     w, d, h = P.free_room(small, placed)
-    assert w * d > 268 * 268 * 0.3 and h == P.usable(small)[2]
+    assert w * d > 268 * 268 * 0.28 and h == P.usable(small)[2]
     small["trays"][0]["cells"][0]["raised"] = True                  # still there for the one who asks
     player = next(a for a in placed if a.label == "Player 1")
     assert P.lift(small, player.tray, player.place["h"], P.wells(small, player.tray, *(player.place[k] for k in "wdh"))[0]) > 5
@@ -454,7 +474,7 @@ def decks_in_a_low_box(**cell):
     return plan
 
 
-@pytest.mark.parametrize("lids, high", [("press", "29.3 mm high, 2.8"), ("slide", "30.2 mm high, 3.7")])
+@pytest.mark.parametrize("lids, high", [("press", "30.0 mm high, 3.5"), ("slide", "30.3 mm high, 3.8")])
 def test_a_deck_that_is_too_high_says_by_how_much_and_what_helps(lids, high):
     from omacad.model.game_insert import rescue
     plan = {**decks_in_a_low_box(), "lids": lids}

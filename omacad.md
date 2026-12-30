@@ -104,6 +104,13 @@ Kör aldrig tester på den riktiga skärmen (Björns regel, `~/.claude/CLAUDE.md
 
 # Dagbok (senaste först)
 
+## Game Insert: tjockare väggar och lock som låser hårdare — 2026-12-30 (0.9.9.80.351, rapport 20261230-111450)
+- **Orsak**: slitsen bakom lockets tungor var 15 mm lång, så hävarmen från knölen till fästet var 11 mm. Knölen tar 0,5 mm, och så långt böjde sig tungan nästan utan kraft. Väggarna var två linjer (0,8 mm).
+- **Låset**: `solids.TONGUE` 12 och `SLIT` 1,0 mm (var 15 och 1,2). Hävarmen blir 8 mm, alltså ca 2,6 gånger kraften enligt balkformeln (kub på längden). Töjningen är då ca 2,3 %, nära gränsen för PLA: korta inte mer utan provutskrift. Samma värden i skriptet `sliding_lid_box.py`, ändra i båda.
+- **Väggar**: `P.WALL` 1,2 (tre linjer) och `P.FLOOR` 0,8. `P.renew` ger planer med `version` 1 och de gamla standardmåtten de nya, men bara när Omacad placerar lådorna själv. Modellen ändras först när den öppnas i guiden och läggs in igen.
+- Tätt packade spel kan sluta få plats, särskilt i tredjedelar. `rescue` föreslår då 0,8 mm väggar. El Dorado med fyllda lådor går från under 180 till 230 g.
+- Inte provutskrivet. Test: `test_the_tongues_that_lock_a_lid_are_short_and_stiff`, `test_plans_with_the_old_thin_walls_get_thicker_ones`.
+
 ## Game Insert: hål i golvet även bredvid tokens — 2026-12-30 (0.9.9.80.350, rapport 20261230-103925)
 - **Orsak**: golvhålen gjordes bara inne i tokenens form. Hörnen utanför (rund, sexkant, egen form) är tomma men hade helt golv, 1,2 mm med fot.
 - `solids._spare_floor` öppnar dem sist i `_tray`, ur snitt av den färdiga lådan. `LEDGE` 2,5 mm golv blir kvar vid väggar, fingerurtag och andra hål, och hål smalare än 4 mm utelämnas. `open`, `hole`/`light` och `closed` (smådelar i lådan under) gäller som för de andra hålen.

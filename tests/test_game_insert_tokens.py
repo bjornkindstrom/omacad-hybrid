@@ -7,7 +7,7 @@ import pytest
 from PySide6.QtWidgets import QApplication
 
 from omacad.model.document import Document
-from omacad.model.game_insert import design, pack, rescue, solids, tokens
+from omacad.model.game_insert import design, pack, rescue, solids, tokens, weight
 from omacad.model.game_insert import plan as P
 from omacad.ui.insert_planner import InsertPlanner, box_view, guide
 
@@ -196,15 +196,13 @@ KINDS = {"round": [("round", 20 + 3 * i, 12 + 4 * i) for i in range(6)],
 
 
 def in_two_rows(plan, tray):
-    """The smallest tray with plain rows, as they were made before."""
-    from omacad.model.game_insert import nest
+    """Plastic in the lightest tray with plain rows, as they were made before."""
     cells = sorted(tray["cells"], key=lambda c: -max(P.content_size(c)[:2]))
-    return min(nest.cost_of(*size) for size, _, _ in tokens._in_rows(plan, tray, tokens._splits(cells), pack.rooms(plan, tray)[-1]))
+    return min(weight.plastic(plan, {**tray, "layout": tree, "made": tree}, *size) for size, tree, _ in tokens._in_rows(plan, tray, tokens._splits(cells), pack.rooms(plan, tray)[-1]) if size)
 
 
 @pytest.mark.parametrize("name, longest", (("round", 170), ("mixed", 200), ("many", 215)))
 def test_many_kinds_lie_back_to_back(name, longest):
-    from omacad.model.game_insert import nest
     plan = plan_with(*(pile(shape, w, n) for shape, w, n in KINDS[name]))
     tokens.gather(plan)
     a = next(a for a in arranged(plan) if a.tray["cells"])
@@ -212,8 +210,7 @@ def test_many_kinds_lie_back_to_back(name, longest):
     assert max(w, d) <= longest and len(a.tray["cells"]) == len(KINDS[name])
     wells = P.wells(plan, a.tray, w, d, h)
     assert all(None not in design.reach(plan, a.tray, well, w, d) for well in wells)      # each from the front, the back or an end
-    size = design.start_size(plan, a.tray)
-    assert nest.cost_of(*size) <= in_two_rows(plan, a.tray) + 1
+    assert weight.plastic(plan, a.tray, w, d, h) <= in_two_rows(plan, a.tray) + 1
     lying = [(x0, y0, x1, y1) for well in wells for x0, y0, x1, y1 in P.pile_places(plan, well)]
     assert all(p[2] <= q[0] + 1e-6 or q[2] <= p[0] + 1e-6 or p[3] <= q[1] + 1e-6 or q[3] <= p[1] + 1e-6
                for i, p in enumerate(lying) for q in lying[i + 1:])
@@ -228,7 +225,7 @@ def test_a_large_kind_shares_its_depth_with_small_ones():
     small = {c["id"] for c in tray["cells"] if c["w"] < 60}
     cells = lambda node: {node["cell"]} if "cell" in node else set().union(*map(cells, node["parts"]))
     columns = [cells(p) for p in tray["layout"]["parts"] if p.get("dir") == "y"]
-    assert any(small <= some for some in columns)               # 26 and 32 in one column, back to back or behind a 60
+    assert small <= set().union(*columns)                       # 26 and 32 in columns, back to back or behind a 60
     a = next(a for a in arranged(plan) if a.tray["cells"])
     assert solids.grams(solids.build(plan, [a])) < 65           # 81 g when they were chosen by their size
 
@@ -314,7 +311,6 @@ def test_the_air_around_piles_is_told_for_a_tray_they_share_with_a_heap():
 
 
 def test_small_trays_are_chosen_by_their_plastic():
-    from omacad.model.game_insert import weight
     plan, a = heaps_and_piles()
     size = tuple(a.place[k] for k in "wdh")
     real = sum(p.solid.volume() for p in solids.build(plan) if p.place == a.index)

@@ -275,7 +275,7 @@ def test_letters_read_from_outside():
     letters = solids.in_box(next(p for p in solids.build(plan) if p.rides))
     x0, y0, z0, x1, y1, z1 = letters.bounding_box()
     tall = letters.trim_by_plane([0, 0, 1], (z0 + z1) / 2).bounding_box()       # only the I reaches up there
-    assert tall[3] < (x0 + x1) / 2 and y0 < 2 and y1 - y0 == pytest.approx(solids.INLAY)
+    assert tall[3] < (x0 + x1) / 2 and y0 < plan["wall"] + 1.2 and y1 - y0 == pytest.approx(solids.INLAY)
 
 
 def test_labels_print_flat_on_a_plate_of_their_own(dorado):

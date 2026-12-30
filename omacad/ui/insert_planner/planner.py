@@ -63,10 +63,11 @@ class InsertPlanner(QDialog):
 
     def _first_plan(self) -> dict:
         if self.group_id:
-            return self.doc.game_insert_plan(self.group_id)
+            return P.renew(self.doc.game_insert_plan(self.group_id))
         try:
             if self.draft and Path(self.draft).is_file():
-                plan = {**P.default_plan(), "tokens": "own", **json.loads(Path(self.draft).read_text(encoding="utf-8"))}
+                plan = {**P.default_plan(), "tokens": "own", "version": 1, **json.loads(Path(self.draft).read_text(encoding="utf-8"))}
+                P.renew(plan)
                 P.checks(plan)
                 return plan
         except Exception as exc:                            # an unreadable draft must not stop the tool

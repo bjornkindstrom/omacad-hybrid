@@ -575,6 +575,6 @@ def _arrange(plan, tries: int) -> Optional[str]:
     trial = _search(plan, blocks, inner, {t["id"] for t in plan["trays"] if t.get("pile")}, tries, weights)
     if trial is None:
         return ("The trays do not fit in the box together. " + ("Trays that fill the whole height, f" if P.share(plan) > 1 else "F")
-                + "ewer lids, thinner sleeves or fewer boards on top would help.")
+                + "ewer lids, thinner walls or sleeves, or fewer boards on top would help.")
     plan["trays"], plan["places"] = trial["trays"], trial["places"]
     return None

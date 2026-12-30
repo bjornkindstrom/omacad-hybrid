@@ -72,7 +72,7 @@ def test_small_trays_and_older_plans_do_not_know_of_it():
 
 
 def test_a_heap_too_large_for_the_floor_takes_one_share_more():
-    (tray,) = arranged(plan_of(3, [P.new_cell("loose", dl=1.0)], box=[80.0, 80.0, 65.0]))
+    (tray,) = arranged(plan_of(3, [P.new_cell("loose", dl=1.0)], box=[84.0, 84.0, 65.0]))
     assert tray.place["h"] == pytest.approx(2 * HEIGHT / 3, abs=0.011)
 
 
