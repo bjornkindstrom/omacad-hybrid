@@ -101,6 +101,9 @@ def close_windows_of_the_file():
                 w.deleteLater()
     app.sendPostedEvents(None, QEvent.Type.DeferredDelete)
     app.processEvents()
+    base = sys.modules.get("omacad.ui.dialogs.base")
+    if base is not None and base.SIDE_HOST is not None:
+        base.SIDE_HOST = None               # that main window is gone: a later file's dialog must not dock in it
 
 
 def pytest_sessionfinish(session, exitstatus):
