@@ -1,4 +1,21 @@
-# Hybrid-experiment — 0.9.9.80.362
+# Hybrid-experiment — 0.9.9.80.365
+
+## 0.9.9.80.365 - 2026-12-30
+
+- **Game Insert: more ways to keep cards** (*They are kept* for each kind of cards).
+  - *Leaning back, with dividers*: like a card index. The lean follows from the height of the tray, 15 to 45°, and can be typed under the advanced settings.
+  - *Upright in a row, with dividers*: the same for a high box. When it is too high, Omacad says so and suggests the leaning one.
+  - The dividers are loose, stand in grooves 8 mm apart and have a name on a tab above the cards. They are printed flat, with the letters in a second colour.
+  - *Draw and discard pile*: two compartments side by side, each with room for all the cards. The draw pile can lie on a slope of 8°.
+
+## 0.9.9.80.364 - 2026-12-30
+
+- **Game Insert: *Fill the rest with trays***, on the page with the trays. The room that is left gets few, large, empty trays, on the floor first and then on top of others where they stand well. Each has a name, a number of compartments and a lid of your choice, and they follow along when the other trays change. Put something in one, and it is a tray like the others.
+
+## 0.9.9.80.363 - 2026-12-30
+
+- **Game Insert: one tray at a time.** A list of the trays with *New tray*, *Change…* and *Remove* replaces the separate pages for cards, tokens and figures. A whole game takes four steps.
+- **Game Insert: go on with an insert.** The first page lists the insert you were working on, those in the model and those you saved, whole games too. What you leave to open another one is saved.
 
 ## 0.9.9.80.362 - 2026-12-30
 

@@ -10,7 +10,7 @@ OUTER, INNER, ROUND = 1.02, 1.40, 0.96      # thickness of the walls, in walls: 
 
 def plastic(plan, tray, w: float, d: float, h: float) -> float:
     """mm³ for one tray that is w x d x h outside, its lid included."""
-    from omacad.model.game_insert import design, tokens
+    from omacad.model.game_insert import cardfile, design, tokens
     rooms = design.rooms(plan, tray, w, d, h)
     if rooms is None:
         return float("inf")
@@ -19,5 +19,6 @@ def plastic(plan, tray, w: float, d: float, h: float) -> float:
     cradles = sum(2 * (x.w * x.rows + x.d) * min(x.h, inside) for x in rooms.wells
                   if x.fixed and tokens.is_cradled(tray["cells"][x.cell]))
     slopes = sum(P.slope_plastic(tray["cells"][x.cell], x.width, x.depth, inside) for x in rooms.wells if not x.fixed)
-    return slopes + ((LID if tray["lid"] else 0.0) + FLOOR) * w * d + wall * (
+    filed = sum(cardfile.plastic(tray["cells"][x.cell], x, inside) for x in rooms.wells if cardfile.is_filed(tray["cells"][x.cell]))
+    return filed + slopes + ((LID if tray["lid"] else 0.0) + FLOOR) * w * d + wall * (
         OUTER * 2 * (w + d) * h + INNER * inner * inside + ROUND * cradles)

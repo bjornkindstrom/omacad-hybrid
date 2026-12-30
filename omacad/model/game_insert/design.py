@@ -9,6 +9,7 @@ import math
 import uuid
 from typing import Dict, List, NamedTuple, Optional, Tuple
 
+from omacad.model.game_insert import cardfile
 from omacad.model.game_insert import plan as P
 
 SIDES = ("front", "back", "left", "right")
@@ -201,6 +202,12 @@ class _Sizes:
         key = node["cell"]
         if key not in self._grids:
             cell, out = self.cell(node), []
+            if cardfile.is_filed(cell):
+                for r in cardfile.rows(cell, self.inside):
+                    many = max(1, int(cell["piles"]))
+                    out.append((r.w * many + self.wall * (many - 1), r.d, [(r.w, r.d, r.h, False, 1)] * many, 1, r.along == "y"))
+                self._grids[key] = out
+                return out
             for turned in ((bool(cell["turn"]),) if cell.get("turn") is not None else (False, True)):
                 for rows in (1, 2) if self._two_deep(key) else (1,):
                     got = P._piles(cell, self.inside, turned, rows, None, self.wall, True)

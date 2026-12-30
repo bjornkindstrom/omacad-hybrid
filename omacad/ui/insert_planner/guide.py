@@ -8,7 +8,7 @@ from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QComboBox, QFileDialog, 
                                QListWidget, QListWidgetItem, QPushButton, QSpinBox, QToolButton, QVBoxLayout, QWidget)
 
 from omacad.hybrid_paths import DATA_DIR
-from omacad.model.game_insert import boards, lookup, rescue, tokens
+from omacad.model.game_insert import boards, cardfile, lookup, rescue, tokens
 from omacad.model.game_insert import plan as P
 from omacad.ui import theme
 from omacad.ui.expr_spin import ExprDoubleSpinBox
@@ -919,12 +919,36 @@ class CardsPage(ContentsPage):
                                   "lightly together. 0 = calculated from the kind of sleeve")
         f["pile50"].setSpecialValueText("from the sleeves")
         f["piles"] = self.whole(form, "Piles:", "piles", 0, 20, "How many piles side by side", "as few as fit")
+        f["way"] = QComboBox()
+        for value, text in cardfile.WAYS.items():
+            f["way"].addItem(text, value)
+        f["way"].setToolTip("Leaning back or upright: like a card index, with loose dividers in grooves and names on their tabs. "
+                            "Draw and discard: two compartments side by side, each with room for all the cards")
+        f["way"].activated.connect(lambda _i: (self._store(), self.tune()))
+        form.insertRow(1, "They are kept:", f["way"])
+        f["dividers"] = self.whole(form, "Dividers:", "dividers", 0, 20, "Loose, so that they can be moved from groove to groove")
+        f["names"] = QLineEdit()
+        f["names"].setPlaceholderText("Attack, Skill, Power")
+        f["names"].setToolTip("The text on the tab of each divider, from the front, with commas between them")
+        f["names"].textEdited.connect(lambda _t: self._store())
+        form.addRow("Names on them:", f["names"])
+        f["lean"] = self.whole(form, "They lean (°):", "lean", 0, int(cardfile.STEEP), "From upright. As the height asks for: the higher the "
+                               "tray may be, the more upright they stand and the shorter it gets", "as the height asks for")
+        f["sloped"] = QCheckBox("Draw pile on a slope")
+        f["sloped"].setToolTip("The cards slide towards the finger notch")
+        f["sloped"].toggled.connect(lambda _on: self._store())
+        form.addRow("", f["sloped"])
         f["standing"] = QCheckBox("Stand on edge, to flip through")
         f["standing"].toggled.connect(lambda _on: self._store())
         form.addRow("", f["standing"])
         self.extra(lambda: f["size"].currentData() is None, f["w"], f["h"], form=form)
-        for key in ("pile50", "piles", "standing"):
-            self.extra(lambda k=key: self.cell.get(k), f[key], form=form)
+        way = lambda: cardfile.way(self.cell) if self.cell else None
+        self.extra(lambda: self.cell.get("pile50"), f["pile50"], form=form)
+        self.extra(lambda: self.cell.get("piles"), f["piles"], form=form, when=lambda: way() != "two")
+        self.extra(lambda: self.cell.get("standing"), f["standing"], form=form, when=lambda: way() is None)
+        self.extra(lambda: self.cell.get("lean") is not None, f["lean"], form=form, when=lambda: way() == "lean")
+        self.extra(lambda: True, f["dividers"], f["names"], form=form, when=lambda: way() in ("lean", "box"))
+        self.extra(lambda: True, f["sloped"], form=form, when=lambda: way() == "two")
 
     def _size_chosen(self):
         f = self.fields["cards"]
@@ -942,6 +966,11 @@ class CardsPage(ContentsPage):
             f[n].setValue(cell[n])
         f["sleeve"].setCurrentText(cell["sleeve"])
         f["standing"].setChecked(cell["standing"])
+        f["way"].setCurrentIndex(f["way"].findData(cardfile.way(cell)))
+        f["dividers"].setValue(int(cell.get("dividers", 0)))
+        self._write_names(cell, f)
+        f["lean"].setValue(int(cell.get("lean") or 0))
+        f["sloped"].setChecked(bool(cell.get("sloped")))
         self._match_size(cell, f)
 
     def store_cards(self, cell, f):
@@ -949,6 +978,32 @@ class CardsPage(ContentsPage):
             cell[n] = f[n].value()
         cell["sleeve"], cell["standing"] = f["sleeve"].currentText(), f["standing"].isChecked()
         self._match_size(cell, f)
+        way = f["way"].currentData()
+        if way in ("lean", "box") and way != cell.get("way") and "dividers" not in cell:
+            f["dividers"].setValue(3)                       # something to see, and to change
+        for key in ("way", "dividers", "names", "lean", "sloped"):
+            cell.pop(key, None)
+        if way:
+            cell.update(way=way, standing=False)
+        if way in ("lean", "box"):
+            names = [n.strip() for n in f["names"].text().split(",")] if f["names"].text().strip() else []
+            many = f["dividers"].value()
+            if f["names"].hasFocus():                       # a name more is a divider more
+                many = max(many, len(names))
+            cell.update(dividers=many, names=names[:many])
+        if way == "lean" and f["lean"].value():
+            cell["lean"] = float(f["lean"].value())
+        if way == "two" and f["sloped"].isChecked():
+            cell["sloped"] = True
+        loading, self.loading = self.loading, True
+        f["dividers"].setValue(cell.get("dividers", f["dividers"].value()))
+        self.loading = loading
+
+    @staticmethod
+    def _write_names(cell, f):
+        text = ", ".join(cell.get("names") or ())
+        if [n.strip() for n in f["names"].text().split(",")] != [n.strip() for n in text.split(",")]:       # so that one can go on typing
+            f["names"].setText(text)
 
 
 class TokensPage(ContentsPage):

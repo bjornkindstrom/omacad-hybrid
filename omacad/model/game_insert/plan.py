@@ -473,9 +473,12 @@ def along(cell, inside: float, across: float) -> float:
 
 def full_heights(tray) -> List[float]:
     """Heights inside a tray where one of its piles, or a layer of figures, ends just under the top: no air above it."""
+    from omacad.model.game_insert import cardfile
     out = set()
     for cell in tray["cells"]:
-        if on_edge(cell):
+        if cardfile.way(cell):
+            out |= set(cardfile.heights(cell))
+        elif on_edge(cell):
             out.add(math.ceil(min(content_size(cell)[:2]) + HEAD))
         elif cell["kind"] in ("cards", "stack") and not cell.get("standing"):
             piles = [int(cell["piles"])] if cell["piles"] else range(1, 7)
@@ -489,6 +492,14 @@ def _piles(cell, inside: float, turned: bool, rows: int, depth: Optional[float],
            wall: float, as_told: bool = False) -> Optional[List[Tuple[float, float, float, bool, int]]]:
     """(width, depth, height, notch, rows) of each well. Piles go two deep when `rows` says so or the depth allows it.
     Tokens turn a side with room for a finger to the front, unless they lie `as_told`."""
+    from omacad.model.game_insert import cardfile
+    if cardfile.is_filed(cell):                             # along the tray when there is one row
+        found = cardfile.rows(cell, inside)
+        one = next((r for r in found if r.along == found[0].along and (r.wide < r.tall) == turned), None)
+        return one and [(one.w, one.d, one.h, False, 1)] * max(1, int(cell["piles"]))
+    if cardfile.way(cell) == "two":
+        w, d, h = cardfile.two(cell, turned)
+        return None if h > inside + 1e-6 else [(w, d, h, True, 1)] * 2
     (a, b, t), play = content_size(cell), play_of(cell)
     if turned if as_told else _facing(cell, turned):
         a, b = b, a
@@ -600,6 +611,8 @@ def wells(plan, tray, w: float, d: float, h: float) -> Optional[List[Well]]:
 def lift(plan, tray, h: float, well: Well) -> float:
     """How high above the floor the pile lies: just under the lid or the tray above, so that it cannot tumble when the box
     stands on its side."""
+    if tray["cells"][well.cell].get("way"):
+        return 0.0
     air = headroom(plan, tray, h) - 0.2 - well.h
     wish = tray["cells"][well.cell].get("raised")           # None: as it is best
     if not well.fixed or tray["cells"][well.cell].get("shape") == "own" or tray["cells"][well.cell].get("over") or wish is False or wish is None and plan.get("compact"):

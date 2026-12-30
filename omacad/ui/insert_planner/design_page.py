@@ -163,8 +163,8 @@ class DesignPage(Page):
             for combo, key in ((self.cmb_reach, "reach"), (self.cmb_raised, "raised"), (self.cmb_turn, "turn"), (self.cmb_hole, "hole")):
                 value = cell.get(key, "auto" if key == "reach" else None)
                 combo.setCurrentIndex(next(i for i in range(combo.count()) if combo.itemData(i) == value))
-            self.cmb_reach.setEnabled(cell["kind"] == "loose" or pile and not cell.get("standing"))
-            self.cmb_raised.setEnabled(pile and not cell.get("over"))
+            self.cmb_reach.setEnabled(cell["kind"] == "loose" or pile and not cell.get("standing") and cell.get("way") not in ("lean", "box"))
+            self.cmb_raised.setEnabled(pile and not cell.get("over") and not cell.get("way"))
             self.cmb_hole.setEnabled(pile)
             self.cmb_turn.setEnabled(cell["kind"] != "loose")
             self.btn_split.setEnabled(cell.get("count", 2) > 1)

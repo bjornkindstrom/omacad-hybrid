@@ -98,9 +98,17 @@ def _no_lid(tray) -> bool:
 
 
 def _flat(tray) -> bool:
-    cells = [c for c in tray["cells"] if c["kind"] == "cards" and c.get("standing")]
+    cells = [c for c in tray["cells"] if c["kind"] == "cards" and (c.get("standing") or c.get("way"))]
     for c in cells:
         c["standing"] = False
+        c.pop("way", None)
+    return bool(cells)
+
+
+def _leaning(tray) -> bool:
+    cells = [c for c in tray["cells"] if c.get("way") == "box"]
+    for c in cells:
+        c["way"] = "lean"
     return bool(cells)
 
 
@@ -118,7 +126,7 @@ def _more_piles(tray) -> bool:
     return bool(cells)
 
 
-LOWER = (("no lid", _no_lid), ("cards laid flat", _flat), ("tokens laid flat", _tokens_flat), ("more piles", _more_piles))
+LOWER = (("no lid", _no_lid), ("cards leaning back", _leaning), ("cards laid flat", _flat), ("tokens laid flat", _tokens_flat), ("more piles", _more_piles))
 
 
 def _helps(plan, tray) -> List[str]:

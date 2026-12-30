@@ -1,7 +1,8 @@
 """Tokens in piles: their shapes, and how several kinds lie in one tray.
 
-plan["tokens"] is "one" (Omacad lays them out), "each" (every kind has a tray of its own) or "own" (left as they were put together by hand). A tray whose compartments Omacad has
-laid out in rows has the same tree in "made" as in "layout"; once it is changed by hand they differ, and it is left alone.
+plan["tokens"] is "one" (Omacad lays them out), "each" (every kind has a tray of its own) or "own" (left as they were
+put together by hand). A tray whose compartments Omacad has laid out in rows has the same tree in "made" as in "layout"; once it is
+changed by hand they differ, and it is left alone.
 
 Several kinds can lie in the same pile: the lowest has the compartment, and the others are in its cell["over"], from the bottom up."""
 import json

@@ -155,6 +155,8 @@ def find(plan, tray, w, d, h, wells) -> Tuple[dict, List[str]]:
         return out, left
     number = {at: n for c in range(len(tray["cells"])) for n, at in enumerate(order(plan, wells, c))}
     for i, well in enumerate(wells):
+        if tray["cells"][well.cell].get("way") in ("lean", "box"):
+            continue                                        # their names are on the dividers
         texts = [P.mark_of(plan, tray["cells"][well.cell], number[i, row]) for row in range(well.rows if well.fixed else 1)]
         if not any(texts):
             continue

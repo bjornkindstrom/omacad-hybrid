@@ -10,7 +10,7 @@ import manifold3d as m3d
 import numpy as np
 
 from omacad.model import build_plate
-from omacad.model.game_insert import design, heaps, marks, pieces, tokens
+from omacad.model.game_insert import cardfile, design, heaps, marks, pieces, tokens
 from omacad.model.game_insert import plan as P
 
 DENSITY = 1.24e-3           # g/mm³, PLA; walls this thin are printed solid
@@ -404,6 +404,7 @@ def _tray(key: str) -> m3d.Manifold:
     for a in got.walls:
         (x0, x1), (y0, y1) = ((a.x0, a.x1), to_y(a.y0, a.y1)) if a.y1 - a.y0 > a.x1 - a.x0 else (to_x(a.x0, a.x1), (a.y0, a.y1))
         keep.append(_box(x0, y0, low, x1, y1, high))
+    nth = cardfile.order(tray, got.wells)
     for number, well in enumerate(got.wells):
         cell = tray["cells"][well.cell]
         sides = design.reach(plan, tray, well, w, d)
@@ -419,9 +420,17 @@ def _tray(key: str) -> m3d.Manifold:
             continue
         lift = P.lift(plan, tray, h, well)
         rest = P.base(plan, tray)
+        if cardfile.is_filed(cell):
+            solid_floor = closed or not (plan["light"] if cell.get("hole") is None else cell["hole"])
+            more, less = cardfile.build(plan, tray, well, h, (xs[0], ys[0], xs[1], ys[1]), low, rest, floor, solid_floor, plan.get("open", 100.0))
+            keep += more
+            cut += less
+            continue
         lift += rest - floor if lift else 0.0
         top = min(high, max(rest, floor + lift) + well.h)
         hole = plan["light"] if cell.get("hole") is None else cell["hole"]
+        sloped = cell.get("way") == "two" and cell.get("sloped") and nth[number] == 0 and sides[0] in ("front", "back")
+        hole = hole and not sloped
         taken = m3d.CrossSection()
         for row, room in enumerate(P.pile_places(plan, well)):
             if row:                                             # the wall between two piles
@@ -447,6 +456,10 @@ def _tray(key: str) -> m3d.Manifold:
                   floor, P.foot_top(plan, tray), hold, spare, P.play_of(cell),
                   rest + min(P.content_size(cell)[:2]) * 0.45 if P.on_edge(cell) else None,
                   design.opening_at(plan, cell, well, side) if side and cell.get("over") else None, steps)
+            if sloped:
+                deep = need[1]
+                front, on = (middle[0] if across else middle[1]) + (deep / 2 if back else -deep / 2), middle[1] if across else middle[0]
+                more += cardfile.slope(cell, on, need, front, -1 if back else 1, rest, low)
             keep += [m.mirror([1, -1, 0]) for m in more] if across else more
             cut += [m.mirror([1, -1, 0]) for m in less] if across else less
         if hole and not closed and not taken.is_empty():
@@ -563,6 +576,15 @@ def build(plan, placed: Optional[List[P.Placed]] = None) -> List[Part]:
             pose = tuple(map(tuple, pose))
             out.append(Part(f"{a.label} label {p.text}", strip, PAPER, at, a.place["turned"], False, a.index, pose, d))
             out.append(Part(f"{a.label} letters {p.text}", letters, INK, at, a.place["turned"], False, a.index, pose, d, True))
+        rows = [] if not any(map(cardfile.is_filed, a.tray["cells"])) else design.rooms(plan, a.tray, w, d, h)
+        for well, nth in zip(rows.wells, cardfile.order(a.tray, rows.wells)) if rows else ():
+            if not cardfile.is_filed(a.tray["cells"][well.cell]):
+                continue
+            for n, (text, plate, letters, pose) in enumerate(cardfile.dividers(plan, a.tray, well, h, nth)):
+                name = f"{a.label} divider {text or nth * 100 + n + 1}"
+                out.append(Part(name, plate, PAPER, at, a.place["turned"], False, a.index, pose, d))
+                if letters is not None:
+                    out.append(Part(f"{name} letters", letters, INK, at, a.place["turned"], False, a.index, pose, d, True))
         if a.tray["lid"]:
             up = h - P.SEAT if sliding else P.tray_height(plan, a.tray, h) - P.sink(True)
             pale = tuple(c + (1 - c) * 0.45 for c in color)

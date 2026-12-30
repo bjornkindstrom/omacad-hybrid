@@ -104,6 +104,14 @@ Kör aldrig tester på den riktiga skärmen (Björns regel, `~/.claude/CLAUDE.md
 
 # Dagbok (senaste först)
 
+## Game Insert: en låda i taget, utfyllnad och fler kortlådor — 2026-12-30 (0.9.9.80.363–365, Björn)
+- **Guiden**: `start_page.py` (*Go on with*, ny insats) och `trays_page.py` (lista + redigerare för en låda). `AllKindsPage` samlar kort, tokens och figurer. Byter man insats sparas den gamla (`planner._keep`). Hela spel sparas med `recipes.Games`.
+- **Utfyllnad**: `fill.py`. `plan["fill"]` är valen per låda (namn, lock, fack), `None` = av. Lådorna görs om av `pack.arrange` och känns igen på `tray["fill"]`. Golvet fylls först; ovanpå bara där minst 97 % har stöd, och de som ändå skulle glida tas bort.
+- **Kort**: `cardfile.py`. `cell["way"]` = `lean`, `box` eller `two` (saknas = platt eller på kant). `lean` och `box` är samma geometri, `box` med 0° lutning. Lutningen räknas ur höjden, så att en högre låda alltid blir kortare. Avdelarna är egna delar med `pose`, på samma plattor som etiketterna.
+- Lutande kort på 63 × 88 i fickor behöver ca 57 mm låda utan lock när de står på långsidan.
+- **Fälla**: ett nytt fält i `build_cards` måste också fyllas i `fill_cards`, annars skriver nästa ändring över värdet med noll.
+- Inte provutskrivet: spåren (0,5 mm spel), avdelarna och den sluttande botten. Test: `test_game_insert_go_on.py`, `_fill.py`, `_cardfile.py`.
+
 ## Genomgång av alla lock: hållfasthet och grepp — 2026-12-30 (0.9.9.80.362, Björn)
 - `tests/test_lid_locks.py` provar varje sorts lock: fritt på plats, tar emot när det dras, går att få på. Lägg nya lock där.
 - **Box in a Row** hade ingen spärr (den gamla pipen i tröskeln togs bort i #162). Ny: `features/lid_lock.py`, en bula i varje skena och slitsar som gör lockets bakhörn till tungor. `bite` räknas så att tungan töjs högst 2 %; lådor under ca 30 mm får ingen spärr. `lid_lock` är på i panelen och skriptet, men av i `BoxFeature` och `add_box_row`, så sparade filer är oförändrade. Skriptet har en egen kopia, ändra i båda. Lådan får nu även lockets `clearance` och `lid_top`.

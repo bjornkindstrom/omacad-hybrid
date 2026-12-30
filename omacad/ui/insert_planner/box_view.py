@@ -8,7 +8,7 @@ from PySide6.QtCore import QPointF, Qt
 
 from omacad.model.document import Document
 from omacad.model.game_insert import plan as P
-from omacad.model.game_insert import boards, meeples, solids, tokens
+from omacad.model.game_insert import boards, cardfile, design, meeples, solids, tokens
 from omacad.ui.insert_planner import heap_picture
 from omacad.ui.viewport import Viewport3D
 from omacad.ui.viewport.build_plate_mixin import printer_bed
@@ -52,6 +52,24 @@ class Pile:
         return out
 
 
+def two_piles(plan, tray, well, nth: int, w: float, d: float) -> m3d.Manifold:
+    """The draw pile, on its slope if it has one, or a few cards on the discard pile."""
+    cell = tray["cells"][well.cell]
+    pw, pd = P.pile_size(plan, well)
+    a, b, t = P.content_size(cell)
+    side = design.reach(plan, tray, well, w, d)[0] or "front"
+    if abs(pw - P.CARD_PLAY - a) > 0.01:
+        a, b = b, a
+    high = max(t, cell["count"] * t * (1.0 if nth == 0 else 0.15))
+    block = m3d.Manifold.cube([a, b, high])
+    if nth == 0 and cell.get("sloped") and side in ("front", "back"):
+        block = block.rotate([cardfile.SLOPE, 0, 0])
+        block = block.translate([0, -block.bounding_box()[1], 0.05])
+        if side == "back":
+            block = block.mirror([0, 1, 0]).translate([0, pd - P.CARD_PLAY, 0])
+    return block.translate([-a / 2, -(pd - P.CARD_PLAY) / 2, 0])
+
+
 def contents(plan, placed) -> list:
     """[(solid, colour, place index)]: cards as blocks lying in their wells, tokens as piles of their own shape,
     heaps as mixed tokens, figures as meeples in the players' colours."""
@@ -63,7 +81,7 @@ def contents(plan, placed) -> list:
         left = {i: int(c["count"]) for i, c in enumerate(a.tray["cells"]) if c["kind"] == "stack"}
         piles = {i: Pile(c, sum(len(P.layers(b)) for b in a.tray["cells"][:i])) for i, c in enumerate(a.tray["cells"]) if c.get("over")}
         wells = P.wells(plan, a.tray, w, d, h) or []
-        for well in wells:
+        for well, nth in zip(wells, cardfile.order(a.tray, wells)):
             kind = a.tray["cells"][well.cell]["kind"]
             if well.fixed:
                 pw, pd = P.pile_size(plan, well)
@@ -81,8 +99,19 @@ def contents(plan, placed) -> list:
                 size = (*size[:2], max(1.0, min(deep, P.headroom(plan, a.tray, h) - 1.0)))
                 color = None                                # each piece has its own
                 rooms = [(well.x, well.y, well.x + well.width, well.y + well.depth)]
+            way = cardfile.way(a.tray["cells"][well.cell])
+            if way in ("lean", "box"):
+                for block in cardfile.picture(plan, a.tray, well, h, nth):
+                    if a.place["turned"]:
+                        block = block.rotate([0, 0, 90]).translate([d, 0, 0])
+                    out.append((block.translate([a.x0, a.y0, a.z]), color, a.index))
+                continue
+            if way == "two":
+                size = two_piles(plan, a.tray, well, nth, w, d)
             for x0, y0, x1, y1 in rooms:
                 blocks = None
+                if way == "two":
+                    blocks = [(size, color)]
                 if kind == "stack":                         # the last pile has what is left
                     cell = a.tray["cells"][well.cell]
                     if cell.get("over"):
