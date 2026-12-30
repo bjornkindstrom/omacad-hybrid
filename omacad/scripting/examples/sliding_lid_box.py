@@ -73,7 +73,8 @@ PLATE, NEST = 1.6, 1.6      # the lid's thickness, and how far the foot of the b
 SEAT = PLATE + NEST         # the lid's underside is this far below the top edge
 RAIL = 1.1                  # how far the rail reaches in over the lid
 PLAY = 0.35                 # between the lid and the walls
-TONGUE, SLIT = 13.0, 1.0            # the lid's tongues, and the slit behind them: shorter is much stiffer
+TONGUE, SLIT = 15.0, 1.0            # the lid's tongues, and the slit behind them: shorter is much stiffer
+BROAD, GRIP = 3.0, 4.1      # how wide they are, less when they have to be short, and how far from the tip they are caught
 FOOT_IN, FOOT_HIGH = 2.5, 1.55      # the foot stands in this much more than the wall, and is straight this high
 EDGE = 1.95                 # width of the lid's edge
 CATCH, SHORT = 5.0, 2.5     # at most half the length of the bump that holds the box above, and of each when there are two
@@ -277,8 +278,10 @@ def lid(w, d, wall, ends):
     plate = m3d.Manifold.hull_points(np.vstack([ring(0.0, 0.0), ring(0.0, PLATE - 0.5), ring(1.1, PLATE + 0.6)]))
     plate += m3d.Manifold.hull_points(np.vstack([ring(1.1, PLATE + 0.5), ring(1.1, SEAT - 0.1)]))
     cut = [block(EDGE, EDGE, PLATE, wide - end, deep - EDGE, 9)]
-    tongue = min(TONGUE, max(wide * 0.4, wide - 10.0))      # a short one would break before it bends
-    for m in (block(-1, EDGE, -1, tongue, EDGE + SLIT, 9),
+    long = min(TONGUE, max(wide * 0.4, wide - 10.0))        # a short one is narrower, or it would break before it bends
+    broad = max(EDGE, min(deep / 2 - 5.0, BROAD * min(1.0, (long - GRIP) / (TONGUE - GRIP)) ** 2))
+    for m in (block(-1, broad, -1, long - SLIT, broad + SLIT, 9),
+              m3d.Manifold.cylinder(10, SLIT, SLIT, 48).translate([long - SLIT, broad + SLIT, -1]),     # round: no corner to crack
               m3d.CrossSection([[(3.08, -1), (5.15, -1), (5.15, -0.3), (4.1, 0.75), (3.82, 0.75), (3.08, -0.3)]]).extrude(PLATE + 0.75)
               .translate([0, 0, -0.1])):
         cut += [m, m.mirror([0, 1, 0]).translate([0, deep, 0])]

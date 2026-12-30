@@ -1,4 +1,8 @@
-# Hybrid-experiment — 0.9.9.80.366
+# Hybrid-experiment — 0.9.9.80.367
+
+## 0.9.9.80.367 - 2026-12-30
+
+- **Sliding lids hold harder, in Game Insert and in the script *Box with Sliding Lid*.** The tongues are broader (3 mm instead of 1.95) and 2 mm longer, and the slit behind them ends round instead of in a sharp corner. That takes about 1.8 times the force to open, calculated, and bends the plastic no more than before. Only the lid is changed: new lids fit boxes that are printed already.
 
 ## 0.9.9.80.366 - 2026-12-30
 

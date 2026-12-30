@@ -1,8 +1,10 @@
 """Every kind of lid: it goes on, sits free, and something holds it when it is pulled off."""
+import math
 import runpy
 from pathlib import Path
 
 import manifold3d as m3d
+import numpy as np
 import pytest
 
 from omacad.model.document import Document
@@ -122,12 +124,43 @@ def test_the_script_jars_lid_screws_all_the_way_on(size):
 def test_tongues_of_short_sliding_lids_are_not_too_short():
     """The bump is 4.35 mm in; a tongue of 10 mm was bent almost 5 %."""
     for wide in (26.0, 30.0, 60.0):
-        lid = solids._slide_lid(wide, 60.0, 1.6)
-        y = 1.6 + solids.SLIDE_PLAY + solids.EDGE + solids.SLIT / 2
-        slit = m3d.Manifold.cube([wide, 0.2, 0.2]).translate([0, y, 0.4]) ^ lid
-        open_to = slit.bounding_box()[0] - 1.6 - solids.SLIDE_PLAY
-        assert open_to - 4.0 >= (7.0 if wide < 30 else 8.9)
-        assert 3 * solids.EDGE * 0.6 / (2 * (open_to - 4.0) ** 2) < 0.036
+        side, lid = 1.6 + solids.SLIDE_PLAY, solids._slide_lid(wide, 60.0, 1.6)
+        broad = solids.tongue(wide - side - 0.1, 60.0 - 2 * side)[1]
+        slit = m3d.Manifold.cube([wide, 0.1, 0.2]).translate([0, side + broad + 0.05, 0.4]) ^ lid
+        arm = slit.bounding_box()[0] - side - solids.GRIP
+        strain = 3 * broad * 0.6 / (2 * arm ** 2)
+        was = 3 * solids.EDGE * 0.6 / (2 * (min(13.0, wide - side - 10.1) - solids.GRIP) ** 2)
+        assert strain < max(0.028, was * 1.35) and arm >= 3.5, (wide, strain, was)
+
+
+def test_tongues_hold_harder_without_bending_more():
+    """Broader and longer: more force than with 13 x 1.95 mm, and the box is the same."""
+    broad, long = solids.tongue(80.0, 60.0)[::-1]
+
+    def bent(broad, long):
+        """(force, strain) of a tongue bent 0.6 mm where it is caught: its real section, with the edge above the plate."""
+        z = np.linspace(0, P.LID_PLATE + 0.6, 400)
+        outer = np.maximum(0.0, z - (P.LID_PLATE - 0.5))
+        inner = np.where(z < P.LID_PLATE, broad, solids.EDGE)
+        w, at, arm = inner - outer, (inner + outer) / 2, long - solids.GRIP
+        middle = (at * w).sum() / w.sum()
+        stiff = (w ** 3 / 12 + w * (at - middle) ** 2).sum()
+        return stiff / arm ** 3, 3 * 0.6 / arm ** 2 * max(middle, broad - middle)
+    (force, strain), (was, before) = bent(broad, long), bent(1.95, 13.0)
+    assert force / was == pytest.approx(1.79, abs=0.03) and strain < before < 0.025
+    for d in (16.0, 20.0, 60.0):                            # in narrow lids the slits do not meet
+        assert len(solids._slide_lid(80.0, d, 1.6).decompose()) == 1
+
+
+def test_the_slit_behind_a_tongue_ends_round():
+    lid, side = solids._slide_lid(80.0, 60.0, 1.6), 1.6 + solids.SLIDE_PLAY
+    hole = m3d.CrossSection.square([4.0, 2.4]).translate([side + 12.0, side + 2.9]) - lid.slice(0.8)
+    x0, y0, x1, y1 = hole.bounds()
+    assert (x1 - side, y0 - side, y1 - side) == pytest.approx((15.0, 3.0, 5.0), abs=0.01)
+    ring = hole.to_polygons()[0]
+    turns = [abs(math.degrees(math.atan2((b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]), (b[0] - a[0]) * (c[0] - b[0]) + (b[1] - a[1]) * (c[1] - b[1]))))
+             for a, b, c in zip(ring, list(ring[1:]) + [ring[0]], list(ring[2:]) + list(ring[:2])) if b[0] - side > 14.2]
+    assert max(turns) < 15.0
 
 
 def test_the_script_box_has_walls_as_strong_as_in_game_insert():
