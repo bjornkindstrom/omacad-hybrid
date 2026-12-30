@@ -1,4 +1,9 @@
-# Hybrid-experiment — 0.9.9.80.349
+# Hybrid-experiment — 0.9.9.80.350
+
+## 0.9.9.80.350 - 2026-12-30
+
+### Changed
+- **Game Insert: less filament under tokens with a shape of their own.** The floor in the empty corners beside round, hexagonal and own shapes is opened too, not only the floor under the token. *Floor holes* and the choice of no holes count there as well.
 
 ## 0.9.9.80.349 - 2026-12-30
 

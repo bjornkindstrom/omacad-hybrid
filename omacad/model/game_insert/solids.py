@@ -20,6 +20,7 @@ PLATE, EDGE = 1.0, 1.95     # a sliding lid's thickness, and the width of the ed
 CUT_IN = 0.4                # depth of the text in a sliding lid: a tray stands on it
 RAIL = 1.1                  # how far the rail that holds a sliding lid reaches in from the wall
 CATCH = 5.0                 # half the length of the bump that holds the tray above
+LEDGE = 2.5                 # floor that stays beside walls, notches and other holes when the floor next to a token is opened
 RIB = 0.05                  # how much a lid's ribs press against the rim
 
 
@@ -322,6 +323,22 @@ def _floor_hole(cut, x, y, wide, deep, floor, share=100.0, within=None, spare=No
             cut.append(shape.extrude(floor + 1).translate([0, 0, -1]))
 
 
+def _spare_floor(bare, floor, held, share) -> m3d.CrossSection:
+    """Holes in the floor beside tokens in holes of their own shape, where nothing lies. `bare` is the floor between the walls,
+    `floor` what is left of it after the other holes, `held` [(compartment, its tokens' holes with the walls around them)]."""
+    grown = lambda s, by: s.offset(by, m3d.JoinType.Round, 2.0, 24)
+    free = grown(bare, -LEDGE) ^ grown(floor, -LEDGE)
+    out = m3d.CrossSection()
+    for room, taken in held:
+        for spot in grown(grown((free ^ room) - grown(taken, LEDGE), -2.0), 2.0).decompose():      # no narrow strips
+            if share < 100.0:
+                x0, y0, x1, y1 = spot.bounds()
+                x, y, k = (x0 + x1) / 2, (y0 + y1) / 2, math.sqrt(share / 100.0)
+                spot ^= spot.translate([-x, -y]).scale([k, k]).translate([x, y])
+            out += spot
+    return out.simplify(0.005)
+
+
 def _slope(one: heaps.Slope, ends, low, floor) -> m3d.Manifold:
     """A rounded or slanted edge along one side of a compartment. `ends` along the wall."""
     (a, b), r = ends, one.size
@@ -358,7 +375,7 @@ def _tray(key: str) -> m3d.Manifold:
     s, into = wall + P.step(plan) + design.SLOT, wall / 2           # plates go into inner walls, not just up to them
     to_x = lambda lo, hi: (0.0 if lo <= s else lo - into, w if hi >= w - s else hi + into)
     to_y = lambda lo, hi: (0.0 if lo <= s else lo - into, d if hi >= d - s else hi + into)
-    keep, cut = [], []
+    keep, cut, held = [], [], []
     named, _ = marks.find(plan, tray, w, d, h, got.wells)
     for a in got.walls:
         (x0, x1), (y0, y1) = ((a.x0, a.x1), to_y(a.y0, a.y1)) if a.y1 - a.y0 > a.x1 - a.x0 else (to_x(a.x0, a.x1), (a.y0, a.y1))
@@ -381,11 +398,12 @@ def _tray(key: str) -> m3d.Manifold:
         lift += rest - floor if lift else 0.0
         top = min(high, max(rest, floor + lift) + well.h)
         hole = plan["light"] if cell.get("hole") is None else cell["hole"]
+        taken = m3d.CrossSection()
         for row, room in enumerate(P.pile_places(plan, well)):
             if row:                                             # the wall between two piles
                 keep.append(_box(xs[0], room[1] - wall, low, xs[1], room[1], high))
             walls = (xs[0], ys[0] if row == 0 else room[1] - into, xs[1], ys[1] if row == well.rows - 1 else room[3] + into)
-            side, need = sides[row], P.pile_size(plan, well)
+            side, need, middle = sides[row], P.pile_size(plan, well), [(room[0] + room[2]) / 2, (room[1] + room[3]) / 2]
             across = side in ("left", "right")
             if across:                                          # as if it were taken from the front, then x and y change places
                 room, walls, need = (room[1], room[0], room[3], room[2]), (walls[1], walls[0], walls[3], walls[2]), need[::-1]
@@ -396,13 +414,17 @@ def _tray(key: str) -> m3d.Manifold:
             more, less, mark = [], [], named.get((number, row))
             form = tokens.form_of(cell)
             hold = tokens.hold(form, *P.pile_size(plan, well), P.play_of(cell)) if tokens.is_cradled(cell) else None
-            hold = hold.mirror([1, -1]) if hold is not None and across else hold
+            if hold is not None:
+                taken += hold.translate(middle).offset(wall, m3d.JoinType.Round, 2.0, 24)
+                hold = hold.mirror([1, -1]) if across else hold
             spare = mark and (mark.band.mirror([1, -1]) if across else mark.band)
             _pile(plan, more, less, room, (*walls, own), need, lift, top, low, open_y, side is not None, closed, hole,
                   floor, P.foot_top(plan, tray), hold, spare, P.play_of(cell),
                   rest + min(P.content_size(cell)[:2]) * 0.45 if P.on_edge(cell) else None)
             keep += [m.mirror([1, -1, 0]) for m in more] if across else more
             cut += [m.mirror([1, -1, 0]) for m in less] if across else less
+        if hole and not closed and not taken.is_empty():
+            held.append((m3d.CrossSection.square([well.width, well.depth]).translate([well.x, well.y]), taken))
     cut += [m.letters.extrude(marks.DEPTH + 0.05).translate([0, 0, floor - marks.DEPTH]) for m in named.values()]
     slots = []
     for p in pockets:
@@ -418,6 +440,9 @@ def _tray(key: str) -> m3d.Manifold:
                        .translate([x - wall - 0.5, d / 2, own]))
     if cut or slots:
         solid = solid - m3d.Manifold.batch_boolean(cut + slots, m3d.OpType.Add)
+    if held:
+        holes = _spare_floor(hollow.slice(floor + 0.05), solid.slice(floor / 2), held, plan.get("open", 100.0))
+        solid = solid if holes.is_empty() else solid - holes.extrude(floor + 1).translate([0, 0, -1])
     if tray.get("layout") and not closed and len(solid.slice(P.foot_top(plan, tray) + plan["wall"] + design.SLOT + 0.5).decompose()) > 1:
         return _tray(json.dumps([plan, tray, w, d, h, True, pockets], sort_keys=True))       # notches that would leave loose halves end higher
     return solid

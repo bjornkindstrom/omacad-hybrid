@@ -104,6 +104,13 @@ Kör aldrig tester på den riktiga skärmen (Björns regel, `~/.claude/CLAUDE.md
 
 # Dagbok (senaste först)
 
+## Game Insert: hål i golvet även bredvid tokens — 2026-12-30 (0.9.9.80.350, rapport 20261230-103925)
+- **Orsak**: golvhålen gjordes bara inne i tokenens form. Hörnen utanför (rund, sexkant, egen form) är tomma men hade helt golv, 1,2 mm med fot.
+- `solids._spare_floor` öppnar dem sist i `_tray`, ur snitt av den färdiga lådan. `LEDGE` 2,5 mm golv blir kvar vid väggar, fingerurtag och andra hål, och hål smalare än 4 mm utelämnas. `open`, `hole`/`light` och `closed` (smådelar i lådan under) gäller som för de andra hålen.
+- Rapportens låda: 39,5 → 37,5 cm³ (ca 2,5 g), tolv nya hål. `weight.plastic` är oförändrad: skillnaden är mindre än dess fel. Inte provutskrivet.
+- **Fälla**: att skära en kontur med en exakt kopia av sig själv kan lämna en flisa utan volym, som `decompose()` räknar som en del.
+- Test: `tests/test_game_insert_spare_floor.py`.
+
 ## Game Insert: brickor som fyller 1/2 eller 1/3 av höjden — 2026-12-30 (0.9.9.80.349, rapport 20261230-102825)
 - **Önskemål**: *Fill the box* ger full höjd, men ibland vet man att fler lådor ska ovanpå. Nya val i *Trays*: `plan["share"]` = 1, 2 eller 3 (saknas = 1, gäller inte när `compact`). Det är höjden som delas; ytan blir så liten som möjligt, som förut.
 - `P.steps_up` ger de tillåtna höjderna. `pack.rooms` provar dem nedifrån, så en bricka tar en del till bara när innehållet inte ryms (höjd eller golvyta). `pack._grown` ger lagrens höjd och används av både kostnaden och placeringen. `tokens._arranged` lägger ut facken för samma höjd.
