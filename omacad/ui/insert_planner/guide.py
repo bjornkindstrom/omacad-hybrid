@@ -1103,7 +1103,7 @@ class TokensPage(ContentsPage):
         f["play"] = self.number(form, "Play around:", "play", 0, 5, "Air between the token and its hole on every side. More when it "
                                 "is hard to take out, or the outline was drawn roughly", 2)
         self.btn_outline = QPushButton("Photo or drawing…")
-        self.btn_outline.setToolTip("Trace the token in a photo, move the points of its outline, or draw it by hand")
+        self.btn_outline.setToolTip("Trace the token in a photo, move the points of its outline, draw it by hand, or open a saved shape")
         self.btn_outline.setAutoDefault(False)
         self.btn_outline.clicked.connect(lambda _=False: self.edit_outline())
         form.addRow(self.btn_outline)
@@ -1163,7 +1163,7 @@ class TokensPage(ContentsPage):
             return False
         cell = self.entry[1]
         dlg = OutlineDialog(cell.get("outline"), cell["w"], P.play_of({**P.bare(cell), "shape": "own"}) / 2, self,
-                            handles=cell.get("handles"), name=cell["name"])
+                            handles=cell.get("handles"), name=cell["name"], shapes=self.planner.shapes)
         if not dlg.exec() or not dlg.outline():
             return False
         cell.update(shape="own", outline=[list(p) for p in dlg.outline()], handles=dlg.handles(), w=dlg.width_mm(), play=dlg.play())

@@ -104,6 +104,12 @@ Kör aldrig tester på den riktiga skärmen (Björns regel, `~/.claude/CLAUDE.md
 
 # Dagbok (senaste först)
 
+## Tokenformen: spara formen med ett namn — 2026-12-30 (0.9.9.80.361, Björn)
+- *Save shape* och *Saved shapes* i formfönstret. `recipes.Kept` är gemensam för sparade lådor (`Recipes`) och former (`Shapes`): en JSON-fil var, här i `.state/data/game_insert_shapes/`. Samma namn skriver över, och då står det *Replace*.
+- Sparat: kontur, punkter, bredd och luft. Inte fotot, måttlinjerna, höjden eller antalet. En token får en kopia, så en borttagen eller ändrad form rör inte tokens som redan har den.
+- Ångra efter *Open* ger även tillbaka bredd, luft och vridning (`OutlineDialog._before`); canvasens egen historik har bara konturen.
+- Enter i namnfältet sparar formen och stänger inte fönstret. Test: `tests/test_token_shapes.py`.
+
 ## Show 1:1: kortet och token går att flytta — 2026-12-30 (0.9.9.80.360, Björn)
 - **Orsak**: skärmens ram dolde bildens yttersta kant, så kortet i hörnet blev klippt.
 - Att dra flyttar nu (`SizeView.inward`, avståndet in från hörnet); bredden dras i det orange handtaget. Platsen sparas i mm per skärm (`screen_places`), så token hamnar där kortet låg. Dubbelklick lägger tillbaka den i hörnet. Test: `test_the_card_is_moved_out_from_under_the_frame`.

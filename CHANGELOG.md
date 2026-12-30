@@ -1,4 +1,8 @@
-# Hybrid-experiment — 0.9.9.80.360
+# Hybrid-experiment — 0.9.9.80.361
+
+## 0.9.9.80.361 - 2026-12-30
+
+- **Shape of the token: saved shapes.** An own shape is given a name and saved with its size and play, and can be opened for any other token or game. Undo brings back what was there before.
 
 ## 0.9.9.80.360 - 2026-12-30
 

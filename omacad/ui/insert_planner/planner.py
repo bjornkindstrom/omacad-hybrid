@@ -12,7 +12,7 @@ from omacad import applog
 from omacad.hybrid_paths import DATA_DIR
 from omacad.model.game_insert import boards, design, heaps, pack, rescue, solids, tokens
 from omacad.model.game_insert import plan as P
-from omacad.model.game_insert.recipes import Recipes
+from omacad.model.game_insert.recipes import Recipes, Shapes
 from omacad.ui.expr_spin import ExprDoubleSpinBox
 from omacad.ui.insert_planner import guide
 from omacad.ui.insert_planner.board import DesignBoard
@@ -34,6 +34,7 @@ class InsertPlanner(QDialog):
         self.doc, self.group_id = doc, group_id
         self.draft = None if group_id else draft           # of a game; a single tray has its own beside it. An insert in the model keeps its own plan
         self.recipes = Recipes(Path(draft or DRAFT).with_name("game_insert_trays"))
+        self.shapes = Shapes(Path(draft or DRAFT).with_name("game_insert_shapes"))
         self._designed = False
         self.advanced = bool(get_settings().get("insert_advanced", False))
         self.auto = True                                    # arranged again after every change, until a tray is moved by hand

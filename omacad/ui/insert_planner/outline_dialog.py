@@ -7,9 +7,10 @@ from typing import List, Optional
 import numpy as np
 from PySide6.QtCore import QBuffer, QByteArray, QIODevice, QPointF, QRect, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QFontMetricsF, QImage, QImageReader, QKeySequence, QPainter, QPainterPath, QPen, QPolygonF, QShortcut
-from PySide6.QtWidgets import (QApplication, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QHBoxLayout, QLabel, QPushButton,
-                               QSlider, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QApplication, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QHBoxLayout, QLabel, QLineEdit,
+                               QMessageBox, QPushButton, QSlider, QVBoxLayout, QWidget)
 
+from omacad import applog
 from omacad.model.game_insert import curves, tokens, trace
 from omacad.model.game_insert import plan as P
 from omacad.ui import theme
@@ -756,10 +757,12 @@ class HoleView(QWidget):
 class OutlineDialog(QDialog):
     WIDE = "Measure the token between the two marks in the picture above"
 
-    def __init__(self, outline=None, width: float = 25.0, play: float = 0.7, parent=None, handles=None, name: str = "Token"):
+    def __init__(self, outline=None, width: float = 25.0, play: float = 0.7, parent=None, handles=None, name: str = "Token", shapes=None):
         super().__init__(parent)
         self.setWindowTitle("Shape of the token")
         self.quarter, self.name = 0, name
+        self.shapes = shapes                                    # `recipes.Shapes`, or None: nothing is kept
+        self._before: list = []                                 # what undo brings back with the outline that a saved shape replaced
         self._lean = 0.0
         self._outline, self._fine, self._turn = None, [], 0.0
         self.canvas, self.hole = Canvas(), HoleView()
@@ -801,7 +804,7 @@ class OutlineDialog(QDialog):
         self.cmb_mirror.activated.connect(lambda _i: self.symmetry())
         self.btn_side = self._button("Use the other side", self.other_side)
         self.btn_side.setToolTip("The side that is copied to the other one")
-        self.btn_undo = self._button("Undo", self.canvas.undo)
+        self.btn_undo = self._button("Undo", self.undo)
         self.btn_turn = self._button("Turn 90°", self.turn)
         self.btn_measure = self._button("Measure", self.measure)
         self.btn_measure.setCheckable(True)
@@ -845,26 +848,132 @@ class OutlineDialog(QDialog):
         both.addLayout(right)
         lay = QVBoxLayout(self)
         lay.addLayout(both, 1)
+        lay.addWidget(self._shelf())
         last = QHBoxLayout()
         last.addWidget(self.btn_true)
         last.addWidget(self.btn_test)
         last.addWidget(self.buttons, 1)
         lay.addLayout(last)
-        QShortcut(QKeySequence(QKeySequence.StandardKey.Undo), self, self.canvas.undo)
+        QShortcut(QKeySequence(QKeySequence.StandardKey.Undo), self, self.undo)
         QShortcut(QKeySequence(QKeySequence.StandardKey.Paste), self, self.paste)
         self._straight = True
         if outline:                                             # as it is in the tray: not straightened again
-            k = 0.8 * BLANK / max(max(abs(v) for q in outline for v in q) * 2, 1e-6)
-            handles = handles or {"points": outline, "corners": [True] * len(outline)}
-            points, corners = [(BLANK / 2 + x * k, BLANK / 2 - y * k) for x, y in handles["points"]], list(handles["corners"])
-            if handles.get("mirror"):
-                mirror = curves.Mirror(handles["mirror"], BLANK / 2, BLANK / 2)
-                if got := mirror.cut(points, corners):
-                    (points, corners), self.canvas.mirror = got, mirror
-            self.canvas.points, self.canvas.corners = [QPointF(*p) for p in points], corners
+            points, self.canvas.corners, self.canvas.mirror = self._on_paper(outline, handles)
+            self.canvas.points = [QPointF(*p) for p in points]
             self._straight = False
-        self.resize(900, 640)
+        self.resize(900, 680 if shapes else 640)
+        self._show_shapes()
         self.refresh()
+
+    @staticmethod
+    def _on_paper(outline, handles) -> tuple:
+        """(points, corners, line of symmetry) of a token's outline in the middle of the blank paper."""
+        k = 0.8 * BLANK / max(max(abs(v) for q in outline for v in q) * 2, 1e-6)
+        handles = handles or {"points": outline, "corners": [True] * len(outline)}
+        points, corners = [(BLANK / 2 + x * k, BLANK / 2 - y * k) for x, y in handles["points"]], list(handles["corners"])
+        if handles.get("mirror"):
+            mirror = curves.Mirror(handles["mirror"], BLANK / 2, BLANK / 2)
+            if got := mirror.cut(points, corners):
+                return *got, mirror
+        return points, corners, None
+
+    # ---- shapes kept by name ----------------------------------------------------------------------------------------
+    def _shelf(self) -> QWidget:
+        """The row where the shape is given a name and saved, and saved ones are opened."""
+        shelf, self.saved = QWidget(), QWidget()
+        self.txt_shape = QLineEdit()
+        self.txt_shape.setAccessibleName("Name of the shape")
+        self.txt_shape.setPlaceholderText("Name of the shape")
+        self.txt_shape.textChanged.connect(lambda _t: self._name_shape())
+        self.btn_save = self._button("Save shape", self.save_shape)
+        self.btn_save.setToolTip("Keeps the outline with its size and play, to use for other tokens and in other games")
+        self.cmb_shapes = QComboBox()
+        self.cmb_shapes.setAccessibleName("Saved shapes")
+        self.cmb_shapes.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        self.cmb_shapes.setMinimumContentsLength(14)
+        self.btn_open = self._button("Open", self.open_shape)
+        self.btn_open.setToolTip("In place of the outline above. Undo brings that one back")
+        self.btn_remove = self._button("Remove…", self.remove_shape)
+        inner = QHBoxLayout(self.saved)
+        inner.addWidget(QLabel("Saved shapes:"))
+        inner.addWidget(self.cmb_shapes, 1)
+        inner.addWidget(self.btn_open)
+        inner.addWidget(self.btn_remove)
+        row = QHBoxLayout(shelf)
+        for lay in (inner, row):
+            lay.setContentsMargins(0, 0, 0, 0)
+        row.addWidget(self.txt_shape, 1)
+        row.addWidget(self.btn_save)
+        row.addWidget(self.saved, 1)
+        shelf.setVisible(self.shapes is not None)
+        return shelf
+
+    def _show_shapes(self, chosen: str = ""):
+        names = self.shapes.names() if self.shapes else []
+        self.cmb_shapes.clear()
+        self.cmb_shapes.addItems(names)
+        self.cmb_shapes.setCurrentIndex(max(0, self.cmb_shapes.findText(chosen)) if names else -1)
+        self.saved.setVisible(bool(names))
+        self._name_shape()
+
+    def _name_shape(self):
+        name = self.txt_shape.text().strip()
+        self.btn_save.setText("Replace" if name and self.shapes and self.shapes.match(name) else "Save shape")
+        self.btn_save.setEnabled(bool(name) and self._outline is not None)
+
+    def save_shape(self):
+        name = self.txt_shape.text().strip()
+        if not name or not self.outline():
+            return
+        try:
+            self.shapes.save(name, {"outline": [list(p) for p in self.outline()], "handles": self.handles(), "w": self.width_mm(), "play": self.play()})
+        except OSError as exc:
+            QMessageBox.warning(self, "Shape of the token", f"The shape could not be saved: {exc}")
+            return
+        self._show_shapes(name)
+        self.lbl.setText(f"✅ Saved as “{name}”. It is under Saved shapes here, for any token.")
+
+    def open_shape(self):
+        name = self.cmb_shapes.currentText()
+        try:
+            got = self.shapes.load(name)
+            points, corners, mirror = self._on_paper(got["outline"], got["handles"])
+            if len(points) != len(corners):
+                raise ValueError("its points do not go together")
+        except Exception as exc:                                # a file that was changed or damaged must not stop the tool
+            applog.log("ERROR", f"Shape {name} could not be opened: {exc!r}")
+            QMessageBox.warning(self, "Shape of the token", f"“{name}” could not be opened: {exc}")
+            return
+        before = self.quarter, self._straight, self.spn_width.value(), self.spn_play.value()
+        self.quarter, self._straight = 0, False
+        self.canvas.put(points, None, corners=corners, mirror=mirror, upright=None)
+        self._before.append((self.canvas.past[-1], before))
+        self._sizes(got["w"], got["play"])
+        self.txt_shape.setText(name)
+
+    def remove_shape(self):
+        name = self.cmb_shapes.currentText()
+        if QMessageBox.question(self, "Shape of the token", f"Remove the saved shape “{name}”? Tokens that have it keep it. This cannot be "
+                                "undone.") != QMessageBox.StandardButton.Yes:
+            return
+        try:
+            self.shapes.remove(name)
+        except (OSError, KeyError) as exc:
+            QMessageBox.warning(self, "Shape of the token", f"“{name}” could not be removed: {exc}")
+        self._show_shapes()
+
+    def _sizes(self, width: float, play: float):
+        self.spn_width.setValue(width)
+        self.spn_play.setValue(play)
+
+    def undo(self):
+        """Back over a saved shape that was opened, the size from before comes back too."""
+        past, sizes = self.canvas.past, None
+        if past and self._before and self._before[-1][0] is past[-1]:
+            self.quarter, self._straight, *sizes = self._before.pop()[1]
+        self.canvas.undo()
+        if sizes:
+            self._sizes(*sizes)
 
     def _slider(self, low, high, value, name) -> QSlider:
         s = QSlider(Qt.Orientation.Horizontal)
@@ -964,6 +1073,7 @@ class OutlineDialog(QDialog):
         self.btn_measure.setEnabled(self._outline is not None)
         self.btn_test.setEnabled(self._outline is not None)
         self.btn_true.setEnabled(self._outline is not None)
+        self._name_shape()
         self.cmb_mirror.setCurrentIndex(list(SYMMETRY.values()).index(canvas.mirror.mode if canvas.mirror else None))
         self.btn_side.setEnabled(canvas.mirror is not None and not canvas.drawing and bool(canvas.points))
         self.hole.shape, self.hole.wide, self.hole.play = copy.copy(self._outline), self.spn_width.value(), self.spn_play.value()
@@ -1147,6 +1257,9 @@ class OutlineDialog(QDialog):
             del past[steps:]
 
     def keyPressEvent(self, event):
+        if event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter) and self.txt_shape.hasFocus():      # not OK for the whole window
+            self.btn_save.click()
+            return
         if event.key() == Qt.Key.Key_Escape and self.canvas.cropping:       # not out of the window
             self.crop()
             return

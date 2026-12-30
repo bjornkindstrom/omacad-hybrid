@@ -1,14 +1,18 @@
-"""Trays that are kept by name, to make again or to start the next one from. One JSON file each."""
+"""Trays, and tokens' own shapes, that are kept by name to be used again. One JSON file each."""
 import json
 from pathlib import Path
 from typing import Dict, Optional
 
 from omacad import applog
 from omacad.model.game_insert import plan as P
+from omacad.model.game_insert import tokens
 from omacad.slicers import file_name
 
 
-class Recipes:
+class Kept:
+    """A folder of files {NAME: what it is called, WHAT: what is kept}."""
+    NAME = WHAT = ""
+
     def __init__(self, folder):
         self.folder = Path(folder)
 
@@ -16,19 +20,19 @@ class Recipes:
         out = {}
         for path in self.folder.glob("*.json"):
             try:
-                out[str(json.loads(path.read_text(encoding="utf-8"))["recipe"])] = path
+                out[str(json.loads(path.read_text(encoding="utf-8"))[self.NAME])] = path
             except (OSError, ValueError, KeyError, TypeError) as exc:      # one that cannot be read does not hide the others
-                applog.log("ERROR", f"Tray recipe {path.name} could not be read: {exc!r}")
+                applog.log("ERROR", f"Saved {self.NAME} {path.name} could not be read: {exc!r}")
         return out
 
     def names(self) -> list:
         return sorted(self._files(), key=str.casefold)
 
     def match(self, name: str) -> Optional[str]:
-        """The recipe with this name, whatever its capital letters."""
+        """The one with this name, whatever its capital letters."""
         return next((n for n in self._files() if n.casefold() == name.strip().casefold()), None)
 
-    def save(self, name: str, plan: dict):
+    def save(self, name: str, what: dict):
         """Writes over the one with the same name."""
         name, files = name.strip(), self._files()
         path = files.get(self.match(name) or "")
@@ -40,14 +44,35 @@ class Recipes:
                 path = self.folder / f"{stem} {n}.json"
         self.folder.mkdir(parents=True, exist_ok=True)
         new = path.with_suffix(".new")                          # never half a file
-        new.write_text(json.dumps({"recipe": name, "plan": plan}), encoding="utf-8")
+        new.write_text(json.dumps({self.NAME: name, self.WHAT: what}), encoding="utf-8")
         new.replace(path)
 
     def load(self, name: str) -> dict:
-        plan = json.loads(self._files()[name].read_text(encoding="utf-8"))["plan"]
-        plan = P.renew({**P.single_plan(), "version": 1, **plan})
-        P.checks(plan)                                          # a broken one stops here, not in the window
-        return plan
+        return json.loads(self._files()[name].read_text(encoding="utf-8"))[self.WHAT]
 
     def remove(self, name: str):
         self._files()[name].unlink()
+
+
+class Recipes(Kept):
+    NAME, WHAT = "recipe", "plan"
+
+    def load(self, name: str) -> dict:
+        plan = P.renew({**P.single_plan(), "version": 1, **super().load(name)})
+        P.checks(plan)                                          # a broken one stops here, not in the window
+        return plan
+
+
+class Shapes(Kept):
+    """Tokens' own shapes: {"outline", "handles", "w", "play"}, as in a token's cell."""
+    NAME, WHAT = "shape", "token"
+
+    def load(self, name: str) -> dict:
+        got = super().load(name)
+        outline = [[float(x), float(y)] for x, y in got["outline"]]
+        cell = {**P.new_cell("stack", shape="own", w=float(got["w"])), "outline": outline, "play": float(got["play"])}
+        w, d = (v + P.play_of(cell) for v in P.content_size(cell)[:2])
+        if min(w, d) <= 0 or tokens.hold(tokens.form_of(cell), w, d, P.play_of(cell)).is_empty():
+            raise ValueError("there is no outline in it")
+        handles = got.get("handles")
+        return {"outline": outline, "handles": handles, "w": cell["w"], "play": cell["play"]}
