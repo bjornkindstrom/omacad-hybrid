@@ -104,6 +104,14 @@ Kör aldrig tester på den riktiga skärmen (Björns regel, `~/.claude/CLAUDE.md
 
 # Dagbok (senaste först)
 
+## Tokens: sneda foton rättas efter mått, provutskrift av hålet och sparade lådor — 2026-12-30 (0.9.9.80.357, Björn)
+- **Mått på fotot**: *Measure* i formfönstret. Dra en linje mellan två punkter och skriv hur långt det är på den riktiga token. `trace.correct` räknar ut matrisen: ett mått ger skalan, två förhållandet mellan bredd och höjd, fler tar även bort kamerans lutning. Det som inte är mätt ändras så lite som möjligt. Fotot, punkterna och linjerna flyttas i ett ångrasteg (`OutlineDialog._move`, som även *Straighten* använder).
+- Linjerna ligger i `Canvas.measures`, i fotots pixlar. Finns det linjer kommer *Width* och *Height* från dem, och fälten är låsta. Annars går det att skriva *Height* direkt. Mått som inte går ihop sägs i texten; orimliga (`MOST` 0,4) ändrar ingenting. Linjerna sparas inte med token.
+- **Provutskrift** (*Test print…*): bara en låg ring med tokenens hål, inte en låda (Björns önskemål). `fit_test.ring` använder samma `tokens.hold` och spel som lådan, 2,4 mm hög med 1,6 mm vägg. De första 0,4 mm är hålet 0,3 mm vidare, för där trycks plasten ut mot plattan. Öppnas i slicern eller sparas som 3MF. Björns bricka: 2,5 g, hela lådan 157 g.
+- **Sparade lådor**: `recipes.Recipes`, en JSON-fil per låda i `.state/data/game_insert_trays/`. Sparas på sista sidan (*Just one tray*), öppnas och tas bort på första. Samma namn skriver över, och då står det *Replace* på knappen. De läses genom `P.renew` som utkasten.
+- `new_cell` tar inte `play` eller `outline`; de läggs till efteråt.
+- Inte provutskrivet. Test: `tests/test_game_insert_measured.py`.
+
 ## Tokenformen: rak bild, symmetri och mjuka kurvor — 2026-12-30 (0.9.9.80.356, Björn)
 - **Rak bild**: `trace.straighten` ger en 3 × 3-matris. Först vridning (`lean`, eller 45° därifrån om formen är lika symmetrisk där och får fler raka sidor), sedan minsta kvadrat på linjer som nästan är vågräta eller lodräta. Lutningen rättas bara när de är minst `MOSTLY` 35 % av omkretsen. `warp` flyttar fotot och låter kanten fortsätta utanför, så att nästa spårning inte ser ett hål.
 - **Begränsning**: en token som verkligen är svagt konisk (under ca 8°) rätas också upp. Ångra ger fotot som det togs, och då rörs det inte förrän man trycker *Straighten* (`Canvas.upright` = `False`).

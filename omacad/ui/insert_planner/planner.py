@@ -12,6 +12,7 @@ from omacad import applog
 from omacad.hybrid_paths import DATA_DIR
 from omacad.model.game_insert import boards, design, heaps, pack, rescue, solids, tokens
 from omacad.model.game_insert import plan as P
+from omacad.model.game_insert.recipes import Recipes
 from omacad.ui.expr_spin import ExprDoubleSpinBox
 from omacad.ui.insert_planner import guide
 from omacad.ui.insert_planner.board import DesignBoard
@@ -32,6 +33,7 @@ class InsertPlanner(QDialog):
         super().__init__(parent)
         self.doc, self.group_id = doc, group_id
         self.draft = None if group_id else draft           # of a game; a single tray has its own beside it. An insert in the model keeps its own plan
+        self.recipes = Recipes(Path(draft or DRAFT).with_name("game_insert_trays"))
         self._designed = False
         self.advanced = bool(get_settings().get("insert_advanced", False))
         self.auto = True                                    # arranged again after every change, until a tray is moved by hand
@@ -124,6 +126,9 @@ class InsertPlanner(QDialog):
         self.tools_page.new_game.connect(lambda: self.replace_plan(P.single_plan() if self.single else P.default_plan()))
         self.tools_page.single.connect(self.choose_single)
         self.tools_page.example.connect(lambda: self.replace_plan(P.el_dorado()))
+        self.tools_page.open_saved.connect(self.open_recipe)
+        self.tools_page.remove_saved.connect(self.remove_recipe)
+        self.finish.save.connect(self.save_recipe)
         self.finish.chosen.connect(self.select)
         self.finish.put.connect(self.put_in_model)
         self.finish.export.connect(self.export)
@@ -510,13 +515,51 @@ class InsertPlanner(QDialog):
         get_settings().set("build_plate", on)               # the same as View > Build Plate
         self.view.fit()
 
-    def replace_plan(self, plan):
+    def replace_plan(self, plan, auto=True):
         self.plan = plan
         self.use_printer()
-        self.set_auto(True)
+        self.set_auto(auto)
         self.map.current = -1
         self.page.load()
         self.refresh()
+
+    # ---- trays kept by name -----------------------------------------------------------------------------------------
+    def save_recipe(self, name: str):
+        self.refresh()
+        name = name.strip()
+        if not name or not self.plan["trays"]:
+            return
+        self.plan["recipe"] = name                          # saved again under the same name
+        try:
+            self.recipes.save(name, self.plan)
+        except OSError as exc:
+            QMessageBox.warning(self, "Game Insert", f"The tray could not be saved: {exc}")
+            return
+        self.refresh()
+        self.finish.name_save()
+        self.lbl_status.setText(f"✅ Saved as “{name}”. Open it again under Saved trays in the first step.")
+
+    def open_recipe(self, name: str):
+        """Ctrl+Z brings back the tray that was there."""
+        if self.timer.isActive():
+            self.refresh()
+        try:
+            plan = self.recipes.load(name)
+        except Exception as exc:                            # a file that was changed or damaged must not stop the tool
+            applog.log("ERROR", f"Tray recipe {name} could not be opened: {exc!r}")
+            QMessageBox.warning(self, "Game Insert", f"“{name}” could not be opened: {exc}")
+            return
+        self.replace_plan(plan, plan.get("auto", True))
+        self._step_by(1)
+
+    def remove_recipe(self, name: str):
+        if QMessageBox.question(self, "Game Insert", f"Remove the saved tray “{name}”? This cannot be undone.") != QMessageBox.StandardButton.Yes:
+            return
+        try:
+            self.recipes.remove(name)
+        except (OSError, KeyError) as exc:
+            QMessageBox.warning(self, "Game Insert", f"“{name}” could not be removed: {exc}")
+        self.tools_page.load()
 
     # ---- the chosen tray --------------------------------------------------------------------------------------------
     def select(self, index: int):

@@ -13,7 +13,7 @@ from omacad.model.game_insert import plan as P
 from omacad.ui import theme
 from omacad.ui.expr_spin import ExprDoubleSpinBox
 from omacad.ui.insert_planner.mark_fields import MarkFields
-from omacad.ui.insert_planner import token_pictures
+from omacad.ui.insert_planner import fit_menu, token_pictures
 from omacad.ui.insert_planner.pictures import Picture
 from omacad.ui.printer_choice import PrinterChoice, store_bed
 from omacad.ui.settings import get_settings
@@ -157,6 +157,7 @@ class Page(QWidget):
 class ToolsPage(Page):
     title = "What do you want to make?"
     new_game, example, single = Signal(), Signal(), Signal(bool)
+    open_saved, remove_saved = Signal(str), Signal(str)
     GAME = ("The guide goes through the game one thing at a time, and the box to the right fills with trays.",
             "Say what the tray should hold, and print it. No box to measure, nothing else to go through.")
 
@@ -191,6 +192,21 @@ class ToolsPage(Page):
             b.setAutoDefault(False)
             row.addWidget(b)
         self.lay.addLayout(row)
+        self.saved = QWidget()                                  # single trays kept by name
+        row = QHBoxLayout(self.saved)
+        row.setContentsMargins(0, 0, 0, 0)
+        self.cmb_saved = QComboBox()
+        self.cmb_saved.setAccessibleName("Saved trays")
+        self.btn_open, self.btn_remove = QPushButton("Open"), QPushButton("Remove…")
+        self.btn_open.setToolTip("Go on from the saved tray. The saved one stays as it is until you save again")
+        self.btn_open.clicked.connect(lambda: self.open_saved.emit(self.cmb_saved.currentText()))
+        self.btn_remove.clicked.connect(lambda: self.remove_saved.emit(self.cmb_saved.currentText()))
+        row.addWidget(QLabel("Saved trays:"))
+        row.addWidget(self.cmb_saved, 1)
+        for b in (self.btn_open, self.btn_remove):
+            b.setAutoDefault(False)
+            row.addWidget(b)
+        self.lay.addWidget(self.saved)
         self.lay.addWidget(text_label("📐 <b>Type exactly what you measure, in mm.</b> Omacad adds the air that makes things easy to take out, so do "
                                       "not add any yourself. Fields can calculate: 21/10 is fine."))
         self.lay.addWidget(text_label("Good to have at hand, beside the game and its sleeves:"))
@@ -211,6 +227,11 @@ class ToolsPage(Page):
         self.btn_game.setChecked(not one)
         self.choice.setVisible(not self.planner.group_id)       # an insert in the model stays what it is
         self.lbl_choice.setText(self.GAME[one])
+        names, was = self.planner.recipes.names() if one else [], self.cmb_saved.currentText()
+        self.cmb_saved.clear()
+        self.cmb_saved.addItems(names)
+        self.cmb_saved.setCurrentIndex(max(0, names.index(was) if was in names else 0))
+        self.saved.setVisible(bool(names) and not self.planner.group_id)
         for w in (*self.for_box, self.btn_example):
             w.setVisible(not one)
         self.btn_new.setText("Empty tray" if one else "New game")
@@ -1060,6 +1081,11 @@ class TokensPage(ContentsPage):
         self.btn_outline.setAutoDefault(False)
         self.btn_outline.clicked.connect(lambda _=False: self.edit_outline())
         form.addRow(self.btn_outline)
+        self.btn_test = QPushButton("Test print…")
+        self.btn_test.setToolTip(fit_menu.TIP)
+        self.btn_test.setAutoDefault(False)
+        self.btn_test.clicked.connect(lambda _=False: self.entry and fit_menu.offer(self.btn_test, self.entry[1]))
+        form.addRow(self.btn_test)
         self.stack_form = form
         self.extra(lambda: self.cell.get("piles"), f["piles"], form=form)
         self.extra(lambda: self.cell.get("standing") is not None, f["standing"], form=form)
@@ -1072,7 +1098,7 @@ class TokensPage(ContentsPage):
             return False
         cell = self.entry[1]
         dlg = OutlineDialog(cell.get("outline"), cell["w"], P.play_of({**cell, "shape": "own"}) / 2, self,
-                            handles=cell.get("handles"))
+                            handles=cell.get("handles"), name=cell["name"])
         if not dlg.exec() or not dlg.outline():
             return False
         cell.update(shape="own", outline=[list(p) for p in dlg.outline()], handles=dlg.handles(), w=dlg.width_mm(), play=dlg.play())
@@ -1284,7 +1310,7 @@ class FinishPage(Page):
     title = "Ready to print"
     intro = "Everything prints without supports, as it lies. Print one small tray with its lid first and try the fit."
     chosen = Signal(int)
-    put, export = Signal(str), Signal()
+    put, export, save = Signal(str), Signal(), Signal(str)
 
     def __init__(self, planner):
         super().__init__(planner)
@@ -1358,6 +1384,26 @@ class FinishPage(Page):
             b.setAutoDefault(False)
             row.addWidget(b)
         self.lay.addLayout(row)
+        self.recipe = QWidget()
+        row = QHBoxLayout(self.recipe)
+        row.setContentsMargins(0, 0, 0, 0)
+        self.txt_recipe, self.btn_save = QLineEdit(), QPushButton("Save tray")
+        self.txt_recipe.setAccessibleName("Name of the saved tray")
+        self.txt_recipe.setPlaceholderText("Name")
+        self.txt_recipe.textChanged.connect(lambda _t: self.name_save())
+        self.btn_save.setToolTip("Keeps the tray with all its sizes and shapes. It is opened again under Saved trays in the first step")
+        self.btn_save.setAutoDefault(False)
+        self.btn_save.clicked.connect(lambda: self.save.emit(self.txt_recipe.text()))
+        row.addWidget(QLabel("Save for later:"))
+        row.addWidget(self.txt_recipe, 1)
+        row.addWidget(self.btn_save)
+        self.lay.addWidget(self.recipe)
+
+    def name_save(self):
+        """The button says when a saved tray would be written over."""
+        name = self.txt_recipe.text().strip()
+        self.btn_save.setText("Replace" if name and self.planner.recipes.match(name) else "Save tray")
+        self.btn_save.setEnabled(bool(name) and any(t["cells"] for t in self.plan["trays"]))
 
     def store(self):
         for key, spin in self.spn.items():
@@ -1371,6 +1417,10 @@ class FinishPage(Page):
     def fill(self):
         for key, spin in self.spn.items():
             spin.setValue(self.plan[key])
+        self.recipe.setVisible(bool(self.plan.get("single")))
+        if self.plan.get("single"):
+            self.txt_recipe.setText(self.plan.get("recipe") or self.plan["name"])
+            self.name_save()
         self.cmb_layout.setItemText(0, "Standing, with its lid on" if self.plan.get("single") else "Standing in the box")
         self.printer.set_bed(P.bed(self.plan))
         self.chk_split.setChecked(P.splits(self.plan))

@@ -11,8 +11,10 @@ from PySide6.QtWidgets import (QApplication, QComboBox, QDialog, QDialogButtonBo
                                QSlider, QVBoxLayout, QWidget)
 
 from omacad.model.game_insert import curves, tokens, trace
+from omacad.model.game_insert import plan as P
 from omacad.ui import theme
 from omacad.ui.expr_spin import ExprDoubleSpinBox
+from omacad.ui.insert_planner import fit_menu
 
 SHOWN, TRACED = 1600, 500           # largest side of the photo on screen, and where the outline is looked for
 BLANK = 400.0                       # the empty paper to draw on
@@ -67,14 +69,43 @@ def picture(rgb: np.ndarray) -> QImage:
     return QImage(rgb.data, rgb.shape[1], rgb.shape[0], rgb.shape[1] * 3, QImage.Format.Format_RGB888).copy()
 
 
+RULED = QColor(24, 150, 120)         # measured lines
+
+
+class LengthField(ExprDoubleSpinBox):
+    """The length of a measured line, typed on the line. Enter does not close the window, Escape leaves it as it was."""
+    left = Signal()
+
+    def keyPressEvent(self, event):
+        if event.key() == Qt.Key.Key_Escape:
+            self.left.emit()
+        else:
+            super().keyPressEvent(event)
+        event.accept()
+
+
 class Canvas(QWidget):
     """The photo with the outline on it. Points are in the photo's pixels, or on a blank paper of 400 x 400."""
     changed = Signal()
     dropped = Signal(object)
     cropped = Signal()
+    measured = Signal(int, float)               # a line got a length; the number of lines for a new one
 
     def __init__(self):
         super().__init__()
+        self.measures: list = []                # (x, y, x, y, mm): measured on the token itself
+        self.measuring = False                  # the next drag is a line to measure
+        self._ruler: Optional[tuple] = None     # the line being drawn, or waiting for its length: (from, to)
+        self._asked = -1                        # which line the field is for
+        self.field = LengthField(self)
+        self.field.setRange(0.0, 999.0)
+        self.field.setDecimals(2)
+        self.field.setSuffix(" mm")
+        self.field.setKeyboardTracking(False)
+        self.field.setAccessibleName("Measured length")
+        self.field.editingFinished.connect(self._typed)
+        self.field.left.connect(self.stop_asking)
+        self.field.hide()
         self.image: Optional[QImage] = None
         self.points: List[QPointF] = []
         self.drawing = False                    # clicks add points until the first one is clicked again
@@ -138,27 +169,32 @@ class Canvas(QWidget):
 
     # ---- changes ----------------------------------------------------------------------------------------------------
     def remember(self):
-        self.past.append((self.image, [QPointF(q) for q in self.points], self.drawing, self.upright, list(self.corners), self.mirror, self.source))
+        self.past.append((self.image, [QPointF(q) for q in self.points], self.drawing, self.upright, list(self.corners), self.mirror, self.source, list(self.measures)))
         del self.past[:-100]
 
     def undo(self):
         if self.past:
             image = self.image
-            self.image, self.points, self.drawing, self.upright, self.corners, self.mirror, self.source = self.past.pop()
+            self.image, self.points, self.drawing, self.upright, self.corners, self.mirror, self.source, self.measures = self.past.pop()
+            self.stop_asking()
             self._held, self._line, self.cropping = -1, None, False
             if self.image is not image:
                 self.show_all()
             self._done()
 
-    def put(self, points, image="same", drawing=False, upright="same", corners=None, mirror=None, source=None):
+    def put(self, points, image="same", drawing=False, upright="same", corners=None, mirror=None, source=None, measures=None):
         self.remember()
+        self.stop_asking()
         if upright != "same":
             self.upright = upright
         self.cropping = False
         if not isinstance(image, str):
             if image is not self.image:
                 self.show_all()
+                self.measures = []
             self.image = image
+        if measures is not None:
+            self.measures = list(measures)
         self.points, self.drawing = [QPointF(*p) for p in points], drawing
         self.corners = list(corners or [None] * len(self.points))
         self.mirror, self.source, self._held, self._line = mirror, source, -1, None
@@ -207,8 +243,91 @@ class Canvas(QWidget):
         points = [q - corner for q in self.points]
         points = [(min(max(q.x(), 0.0), room.right()), min(max(q.y(), 0.0), room.bottom())) for q in points]
         mirror = self.mirror and replace(self.mirror, x=self.mirror.x - corner.x(), y=self.mirror.y - corner.y())
-        self.put(points, self.image.copy(part), self.drawing, corners=self.corners, mirror=mirror)
+        self.put(points, self.image.copy(part), self.drawing, corners=self.corners, mirror=mirror,
+                 measures=[(a - corner.x(), b - corner.y(), c - corner.x(), d - corner.y(), mm) for a, b, c, d, mm in self.measures])
         return True
+
+    # ---- measured lines ---------------------------------------------------------------------------------------------
+    def labels(self, lines=None) -> List[QRectF]:
+        """Where the lengths are written, on the screen: in the middle of the line, or further along when another one is there."""
+        wide, tall = QFontMetricsF(self.font()).horizontalAdvance("000.00 mm") + 10, QFontMetricsF(self.font()).height() + 6
+        out: List[QRectF] = []
+        for line in self.measures if lines is None else lines:
+            a, b = self.to_px(QPointF(*line[:2])), self.to_px(QPointF(*line[2:4]))
+            rooms = []
+            for t in (0.5, 0.35, 0.65, 0.2, 0.8):
+                at = a + (b - a) * t
+                rooms.append(QRectF(min(max(at.x() - wide / 2, 2.0), self.width() - wide - 2),
+                                    min(max(at.y() - tall / 2, 2.0), self.height() - tall - 2), wide, tall))
+            out.append(next((q for q in rooms if not any(q.intersects(o) for o in out)), rooms[0]))
+        return out
+
+    def _label_under(self, pos) -> int:
+        return next((i for i, room in enumerate(self.labels()) if room.contains(pos)), -1)
+
+    def _ruler_end(self, pos) -> QPointF:
+        """A point of the outline close by, else where the mouse is; nearly level or upright lines become so."""
+        at, copy = self._point_at(pos)
+        if at >= 0:
+            q = (self.points[at].x(), self.points[at].y())
+            return QPointF(*(self.mirror.reflect(q, copy) if self.mirror else q))
+        q = self.from_px(pos)
+        if self._ruler:
+            way = q - self._ruler[0]
+            if abs(way.y()) < 0.035 * abs(way.x()):
+                q.setY(self._ruler[0].y())
+            elif abs(way.x()) < 0.035 * abs(way.y()):
+                q.setX(self._ruler[0].x())
+        return q
+
+    def ask(self, i: int):
+        """The field for the length of line i, or of the new one that was just drawn."""
+        new = i == len(self.measures)
+        line = (self._ruler[0].x(), self._ruler[0].y(), self._ruler[1].x(), self._ruler[1].y()) if new else self.measures[i]
+        self._asked = i
+        at = self.labels(self.measures[:i] + [line])[i]
+        self.field.setValue(0.0 if new else line[4])
+        self.field.adjustSize()
+        self.field.move(int(min(at.x(), self.width() - self.field.width() - 2)), int(min(at.y(), self.height() - self.field.height() - 2)))
+        self.field.show()
+        self.field.setFocus()
+        self.field.selectAll()
+
+    def _typed(self):
+        i, value = self._asked, self.field.value()
+        if i >= 0 and value > 0 and (i == len(self.measures) or abs(value - self.measures[i][4]) > 0.004):
+            self._asked = -1
+            self.measured.emit(i, value)
+        self.stop_asking()
+
+    def stop_asking(self):
+        self._asked, self._ruler = -1, None
+        self.field.hide()
+        self.update()
+
+    def with_length(self, i: int, value: float) -> list:
+        """The measured lines when line i has this length."""
+        line = (self._ruler[0].x(), self._ruler[0].y(), self._ruler[1].x(), self._ruler[1].y()) if i == len(self.measures) else self.measures[i][:4]
+        return self.measures[:i] + [(*line, value)] + self.measures[i + 1:]
+
+    def _paint_measures(self, p):
+        lines = [(QPointF(*m[:2]), QPointF(*m[2:4])) for m in self.measures]
+        for a, b in lines + ([self._ruler] if self._ruler else []):
+            a, b = self.to_px(a), self.to_px(b)
+            way = b - a
+            long = math.hypot(way.x(), way.y()) or 1.0
+            tick = QPointF(-way.y(), way.x()) * (6 / long)
+            for pen in (QPen(QColor(255, 255, 255, 220), 4), QPen(RULED, 2)):
+                p.setPen(pen)
+                p.drawLine(a, b)
+                for end in (a, b):
+                    p.drawLine(end - tick, end + tick)
+        for m, room in zip(self.measures, self.labels()):       # above all lines
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(RULED)
+            p.drawRoundedRect(room, 4, 4)
+            p.setPen(QColor(255, 255, 255))
+            p.drawText(room, Qt.AlignmentFlag.AlignCenter, f"{m[4]:g} mm")
 
     def _done(self):
         self.update()
@@ -338,6 +457,20 @@ class Canvas(QWidget):
             if event.button() == Qt.MouseButton.LeftButton:
                 self._corner = self.from_px(pos)
             return
+        if (label := self._label_under(pos)) >= 0 and not self.drawing:
+            if event.button() == Qt.MouseButton.RightButton:
+                self.remember()
+                del self.measures[label]
+                self._done()
+            elif event.button() == Qt.MouseButton.LeftButton:
+                self.ask(label)
+            return
+        if self.measuring and event.button() == Qt.MouseButton.LeftButton:
+            self.stop_asking()
+            start = self._ruler_end(pos)
+            self._ruler, self._held, self._line = (start, start), -1, None
+            self.update()
+            return
         at, copy = self._point_at(pos)
         if event.button() == Qt.MouseButton.RightButton:
             if at >= 0 and (self.drawing or len(self.points) > (2 if self.mirror else 3)):
@@ -380,6 +513,10 @@ class Canvas(QWidget):
             self._keep_in_sight()
         elif self.cropping:
             self.setCursor(Qt.CursorShape.CrossCursor)
+        elif self.measuring:
+            self.setCursor(Qt.CursorShape.CrossCursor)
+            if self._ruler and event.buttons() & Qt.MouseButton.LeftButton and self._asked < 0:
+                self._ruler = (self._ruler[0], self._ruler_end(self._mouse))
         elif self._held >= 0 or self._line:
             if not self._moving:
                 self.remember()
@@ -403,11 +540,20 @@ class Canvas(QWidget):
             frame, self._corner = QRectF(self._corner, self.from_px(event.position())), None
             if self.crop(frame):
                 self.cropped.emit()
+        elif self._ruler and self._asked < 0:
+            end = self._ruler_end(event.position())
+            self._ruler = (self._ruler[0], end)
+            way = self.to_px(end) - self.to_px(self._ruler[0])
+            if way.manhattanLength() > 2 * NEAR:
+                self.ask(len(self.measures))
+            else:                                               # a slip of the hand
+                self._ruler = None
         self._held, self._line = -1, None
         self.update()
 
     def wheelEvent(self, event):
         self._mouse, self._over = event.position(), True
+        self.stop_asking()
         self.zoom_at(event.position(), 1.0015 ** event.angleDelta().y())
         event.accept()
 
@@ -419,7 +565,7 @@ class Canvas(QWidget):
         self._keep_in_sight()
 
     def mouseDoubleClickEvent(self, event):
-        if self.cropping or event.button() != Qt.MouseButton.LeftButton:
+        if self.cropping or self.measuring or self._label_under(event.position()) >= 0 or event.button() != Qt.MouseButton.LeftButton:
             return
         if self.drawing:                                        # the first of the two clicks has set the last point
             if self._enough():
@@ -475,12 +621,13 @@ class Canvas(QWidget):
                 p.drawPolygon(QPolygonF([q + QPointF(*d) for d in ((-8, 0), (0, -8), (8, 0), (0, 8))]))
             else:
                 p.drawEllipse(q, 6, 6)
+        self._paint_measures(p)
         if self.shows_loupe():
             self._paint_loupe(p)
         p.end()
 
     def shows_loupe(self) -> bool:
-        return self._over and (self.drawing or self._held >= 0) and self._from is None
+        return self._over and (self.drawing or self._held >= 0 or self._ruler is not None and self._asked < 0) and self._from is None
 
     def loupe_middle(self) -> QPointF:
         """Beside the mouse, on the side where there is room."""
@@ -607,10 +754,13 @@ class HoleView(QWidget):
 
 
 class OutlineDialog(QDialog):
-    def __init__(self, outline=None, width: float = 25.0, play: float = 0.7, parent=None, handles=None):
+    WIDE = "Measure the token between the two marks in the picture above"
+
+    def __init__(self, outline=None, width: float = 25.0, play: float = 0.7, parent=None, handles=None, name: str = "Token"):
         super().__init__(parent)
         self.setWindowTitle("Shape of the token")
-        self.quarter = 0
+        self.quarter, self.name = 0, name
+        self._lean = 0.0
         self._outline, self._fine, self._turn = None, [], 0.0
         self.canvas, self.hole = Canvas(), HoleView()
         self.canvas.changed.connect(self.refresh)
@@ -626,7 +776,13 @@ class OutlineDialog(QDialog):
         for s in (self.sld_more, self.sld_smooth):
             s.valueChanged.connect(lambda _v: self.trace_again())
         self.spn_width, self.spn_play = self._spin(3, 200, width, 1), self._spin(0, 5, play, 2)
-        self.spn_width.setToolTip("Measure the token between the two marks in the picture above. The height follows")
+        self.spn_width.setToolTip(self.WIDE)
+        self.spn_height = self._spin(1, 400, width, 1)
+        self.spn_height.valueChanged.disconnect()
+        self.spn_height.setKeyboardTracking(False)
+        self.spn_height.valueChanged.connect(self.height_typed)
+        self.spn_height.setToolTip("Follows the photo. Measure it and type what it is: a photo taken from the side is pulled right")
+        self.canvas.measured.connect(self.length_typed)
         self.spn_play.setToolTip("Air between the token and its hole on every side")
         self.btn_photo = self._button("Choose photo…", self.choose)
         self.btn_paste = self._button("Paste photo", self.paste)
@@ -647,6 +803,14 @@ class OutlineDialog(QDialog):
         self.btn_side.setToolTip("The side that is copied to the other one")
         self.btn_undo = self._button("Undo", self.canvas.undo)
         self.btn_turn = self._button("Turn 90°", self.turn)
+        self.btn_measure = self._button("Measure", self.measure)
+        self.btn_measure.setCheckable(True)
+        self.btn_measure.setToolTip("Drag from one point to another on the photo and type how far it is on the token itself. With three or more "
+                                    "lines in different places the slant of the camera is taken away")
+        self.btn_test = self._button("Test print…", self.test_print)
+        self.btn_test.setToolTip(fit_menu.TIP)
+        for b in (self.btn_crop, self.btn_measure):             # it shows that the mouse does something else now
+            b.setStyleSheet(f"QPushButton:checked {{ border: 2px solid {hot().name()}; }}")
         row = QHBoxLayout()
         for b in (self.btn_photo, self.btn_paste, self.btn_crop, self.btn_straight, self.btn_draw, self.btn_undo):
             row.addWidget(b)
@@ -657,6 +821,7 @@ class OutlineDialog(QDialog):
         left.addWidget(self.lbl)
         form = QFormLayout()
         form.addRow("Width:", self.spn_width)
+        form.addRow("Height:", self.spn_height)
         form.addRow("Play around:", self.spn_play)
         form.addRow("Symmetry:", self.cmb_mirror)
         form.addRow(self.btn_side)
@@ -665,7 +830,10 @@ class OutlineDialog(QDialog):
         right = QVBoxLayout()
         right.addWidget(QLabel("The hole in the tray:"))
         right.addWidget(self.hole, 1)
-        right.addWidget(self.btn_turn)
+        pair = QHBoxLayout()
+        pair.addWidget(self.btn_turn)
+        pair.addWidget(self.btn_measure)
+        right.addLayout(pair)
         right.addLayout(form)
         self.buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
         self.buttons.accepted.connect(self.accept)
@@ -675,7 +843,10 @@ class OutlineDialog(QDialog):
         both.addLayout(right)
         lay = QVBoxLayout(self)
         lay.addLayout(both, 1)
-        lay.addWidget(self.buttons)
+        last = QHBoxLayout()
+        last.addWidget(self.btn_test)
+        last.addWidget(self.buttons, 1)
+        lay.addLayout(last)
         QShortcut(QKeySequence(QKeySequence.StandardKey.Undo), self, self.canvas.undo)
         QShortcut(QKeySequence(QKeySequence.StandardKey.Paste), self, self.paste)
         self._straight = True
@@ -689,7 +860,7 @@ class OutlineDialog(QDialog):
                     (points, corners), self.canvas.mirror = got, mirror
             self.canvas.points, self.canvas.corners = [QPointF(*p) for p in points], corners
             self._straight = False
-        self.resize(860, 600)
+        self.resize(900, 640)
         self.refresh()
 
     def _slider(self, low, high, value, name) -> QSlider:
@@ -772,8 +943,23 @@ class OutlineDialog(QDialog):
             whole = trace.clean(trace.fewer(whole, FINE))
             up = [(x, -y) for x, y in whole]
             lean = canvas.mirror.angle if canvas.mirror else trace.lean(up) if self._straight and not canvas.upright else 0.0
-            self._fine, self._turn = whole, lean + 90.0 * self.quarter
+            self._fine, self._lean, self._turn = whole, lean, lean + 90.0 * self.quarter
             self._outline = trace.outline(whole, self._turn)
+        if self._outline:
+            wide, tall = trace.across(self._fine, self._turn)
+            for spin, value in ((self.spn_width, wide * trace.per_pixel(canvas.measures) if canvas.measures else self.spn_width.value()),
+                                (self.spn_height, None)):
+                spin.blockSignals(True)
+                spin.setValue(self.spn_width.value() * tall / wide if value is None else value)
+                spin.blockSignals(False)
+        for spin in (self.spn_width, self.spn_height):
+            spin.setEnabled(not canvas.measures)
+        self.spn_height.setEnabled(self._outline is not None and not canvas.measures)
+        self.spn_width.setToolTip("Comes from the lengths measured on the photo" if canvas.measures else self.WIDE)
+        canvas.measuring = canvas.measuring and self._outline is not None
+        self.btn_measure.setChecked(canvas.measuring)
+        self.btn_measure.setEnabled(self._outline is not None)
+        self.btn_test.setEnabled(self._outline is not None)
         self.cmb_mirror.setCurrentIndex(list(SYMMETRY.values()).index(canvas.mirror.mode if canvas.mirror else None))
         self.btn_side.setEnabled(canvas.mirror is not None and not canvas.drawing and bool(canvas.points))
         self.hole.shape, self.hole.wide, self.hole.play = copy.copy(self._outline), self.spn_width.value(), self.spn_play.value()
@@ -788,6 +974,8 @@ class OutlineDialog(QDialog):
             s.setEnabled(canvas.image is not None)
         view = " Scroll to zoom in at the mouse, drag with the middle button to move the picture."
         self.lbl.setText("Drag a frame around the token. Esc: keep the whole photo." if canvas.cropping else
+                         "Drag between two points and type how far apart they are on the token itself. The width, the height and a side or "
+                         "a diagonal are enough. Click a length to change it, right-click to remove it." if canvas.measuring else
                          "Draw one side, from line to line: the other side follows. Double-click to finish anywhere else. "
                          "Drag the red marks to move or turn the line." if canvas.drawing and canvas.mirror else
                          "Click to set points around the token. Click the first point, or double-click, to finish." + view if canvas.drawing else
@@ -833,21 +1021,73 @@ class OutlineDialog(QDialog):
         whole, kinds = canvas.source or canvas.all_around()
         if canvas.drawing or not (points := trace.clean(whole)):
             return
-        traced, mode, steps = self._as_found(), canvas.mirror.mode if canvas.mirror else None, len(canvas.past)
         matrix, points = trace.straighten(points)
-        old = trace.moved(matrix, whole)                        # what was made a corner or a curve by hand is still that
-        kinds = trace.kinds_of(points, old, kinds)
+        self._move(matrix, points, trace.kinds_of(points, trace.moved(matrix, whole), kinds), True)
+
+    def _move(self, matrix, points, kinds, upright, measures=None):
+        """The photo, or the paper, moved by the matrix. `points` are moved already. One step, also with symmetry."""
+        canvas = self.canvas
+        traced, mode, steps = self._as_found(), canvas.mirror.mode if canvas.mirror else None, len(canvas.past)
+        measures = canvas.measures if measures is None else measures
+        ends = trace.moved(matrix, [q for m in measures for q in (m[:2], m[2:4])]) if measures else []
+        k, dx, dy, image = 1.0, 0.0, 0.0, "same"
         if canvas.image is None:                                # on paper: back to its middle
             shape = QPolygonF([QPointF(*q) for q in points]).boundingRect()
             k = min(1.0, 0.95 * BLANK / max(shape.width(), shape.height()))
-            middle = shape.center()
-            canvas.put([((x - middle.x()) * k + BLANK / 2, (y - middle.y()) * k + BLANK / 2) for x, y in points], upright=True, corners=kinds)
+            dx, dy = BLANK / 2 - shape.center().x() * k, BLANK / 2 - shape.center().y() * k
         else:
-            rgb, (x0, y0) = trace.warp(pixels(canvas.image), matrix, points)
-            canvas.put([(x - x0, y - y0) for x, y in points], picture(rgb), upright=True, corners=kinds)
+            rgb, (x0, y0) = trace.warp(pixels(canvas.image), matrix, points + ends)
+            dx, dy, image = -x0, -y0, picture(rgb)
+        to = lambda q: (q[0] * k + dx, q[1] * k + dy)
+        canvas.put([to(q) for q in points], image, upright=upright, corners=kinds,
+                   measures=[(*to(a), *to(b), m[4]) for a, b, m in zip(ends[::2], ends[1::2], measures)])
         self._again(mode, steps)
         if traced:
             self._found, self._kinds = list(canvas.points), list(canvas.corners)
+
+    # ---- as large as the token itself -------------------------------------------------------------------------------
+    def height_typed(self, value: float):
+        """The photo is pulled until the height is right. The width stays."""
+        wide, tall = trace.across(self._fine, self._turn) if self._outline else (0.0, 0.0)
+        if not tall:
+            return
+        by = value / self.spn_width.value() * wide / tall
+        if abs(by - 1) < 1e-4:
+            return
+        if not 0.5 <= by <= 2.0:
+            self.refresh()
+            self.lbl.setText("That is far from the photo. Check the outline, the width and the height.")
+            return
+        matrix = np.diag([by, 1.0, 1.0] if self.quarter % 2 else [1.0, by, 1.0]) @ trace.turned(self._lean)
+        whole, kinds = self.canvas.source or self.canvas.all_around()
+        self._move(matrix, trace.moved(matrix, whole), kinds, True)
+
+    def length_typed(self, i: int, value: float):
+        """A line on the photo is so long on the token: the photo is corrected to agree with all of them."""
+        measures = self.canvas.with_length(i, value)
+        got = trace.correct(measures)
+        if got is None:
+            self.canvas.stop_asking()
+            self.lbl.setText("That does not go with the other lengths. Check the number, and that the line has the right ends.")
+            return
+        matrix, off = got
+        whole, kinds = self.canvas.source or self.canvas.all_around()
+        self._move(matrix, trace.moved(matrix, whole), kinds, self.canvas.upright, measures)
+        if off > max(0.3, 0.005 * value):
+            self.lbl.setText(f"The lengths do not quite agree: up to {off:.1f} mm off. Click a length to change it, right-click to remove it.")
+
+    def measure(self):
+        self.canvas.stop_asking()
+        self.canvas.measuring, self.canvas.cropping = not self.canvas.measuring, False
+        self.refresh()
+
+    def cell(self) -> dict:
+        """The token as it is now, as a tray keeps it."""
+        return {**P.new_cell("stack", name=self.name, shape="own", w=self.width_mm()), "play": self.play(),
+                "outline": [list(q) for q in self._outline]}
+
+    def test_print(self):
+        fit_menu.offer(self.btn_test, self.cell())
 
     def _as_found(self) -> bool:
         return self.canvas.points == self._found and self.canvas.corners == self._kinds
@@ -880,7 +1120,8 @@ class OutlineDialog(QDialog):
             self.lbl.setText("No token stands out from the surface. Try Find more, or click around the token yourself.")
 
     def crop(self):
-        self.canvas.cropping = not self.canvas.cropping and self.canvas.image is not None
+        self.canvas.cropping, self.canvas.measuring = not self.canvas.cropping and self.canvas.image is not None, False
+        self.canvas.stop_asking()
         self.canvas.setFocus()
         self.canvas.update()
         self.refresh()
@@ -898,6 +1139,9 @@ class OutlineDialog(QDialog):
     def keyPressEvent(self, event):
         if event.key() == Qt.Key.Key_Escape and self.canvas.cropping:       # not out of the window
             self.crop()
+            return
+        if event.key() == Qt.Key.Key_Escape and self.canvas.measuring:
+            self.measure()
             return
         super().keyPressEvent(event)
 

@@ -404,3 +404,69 @@ def fewer(points: Sequence, part: float) -> Points:
     shape = Polygon(points)
     x0, y0, x1, y1 = shape.bounds
     return list(shape.simplify(part * max(x1 - x0, y1 - y0)).exterior.coords)[:-1]
+
+
+def turned(degrees: float) -> np.ndarray:
+    """The matrix that turns a picture, y downwards, as `outline` turns points with y up."""
+    c, s = math.cos(math.radians(degrees)), math.sin(math.radians(degrees))
+    return np.array([[c, s, 0], [-s, c, 0], [0, 0, 1.0]])
+
+
+def across(points: Sequence, turn: float) -> Tuple[float, float]:
+    """Width and height of points in a picture when it is turned like that."""
+    q = _to(turned(turn), points)
+    return tuple(np.ptp(q, axis=0).tolist())
+
+
+# ---- measured on the token itself -----------------------------------------------------------------------------------------
+Measure = Tuple[float, float, float, float, float]              # from x, y to x, y in the picture: so many mm
+MOST = 0.4                                                      # a photo is not pulled further out of shape than this
+
+
+def per_pixel(measures: Sequence[Measure]) -> float:
+    """mm for a pixel, as the measurements agree on best."""
+    long = [math.dist(m[:2], m[2:4]) for m in measures]
+    return sum(m[4] * n for m, n in zip(measures, long)) / sum(n * n for n in long)
+
+
+def correct(measures: Sequence[Measure]) -> Optional[Tuple[np.ndarray, float]]:
+    """(matrix, mm): the picture moved by the matrix has the lengths that were measured, and the worst of them is `mm` off. One
+    length only gives the scale, two its proportions, more the slant of the camera. What is not measured is changed as little as
+    possible. None: no slant explains them."""
+    m = np.asarray(measures, float)
+    a, b, mm = m[:, :2], m[:, 2:4], m[:, 4]
+    ends = np.vstack([a, b])
+    middle, half = (ends.min(axis=0) + ends.max(axis=0)) / 2, np.ptp(ends, axis=0).max() / 2
+    if half <= 0 or mm.min() <= 0 or np.linalg.norm(b - a, axis=1).min() <= 0:
+        return None
+    a, b = (a - middle) / half, (b - middle) / half
+    start = math.log(per_pixel(measures))
+
+    def matrix(v):
+        return np.array([[1 + v[1], v[2], 0], [v[2], 1 - v[1], 0], [v[3], v[4], 1]])
+
+    def miss(v):
+        one = matrix(v)
+        for q in (a, b):
+            if (q @ one[2, :2] + 1).min() < 0.2:
+                return None
+        long = np.linalg.norm(_to(one, a) - _to(one, b), axis=1) * half * math.exp(start + v[0])
+        return np.concatenate([long / mm - 1, v[1:] * (0.01, 0.015, 0.02, 0.02)])
+    v = np.zeros(5)
+    now = miss(v)
+    for _ in range(40):
+        slope = np.column_stack([(miss(v + step) - now) / 1e-6 for step in np.eye(5) * 1e-6])
+        go = np.linalg.lstsq(slope, -now, rcond=None)[0]
+        for part in (1.0, 0.5, 0.25, 0.1, 0.02):
+            then = miss(v + go * part)
+            if then is not None and (then ** 2).sum() < (now ** 2).sum():
+                v, now = v + go * part, then
+                break
+        else:
+            break
+    if np.abs(v[1:]).max() > MOST:
+        return None
+    there = np.array([[1 / half, 0, -middle[0] / half], [0, 1 / half, -middle[1] / half], [0, 0, 1]])
+    whole = np.linalg.inv(there) @ matrix(v) @ there
+    off = np.abs(now[:len(mm)]) * mm
+    return whole, float(off.max())

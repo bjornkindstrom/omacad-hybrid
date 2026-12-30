@@ -1,4 +1,10 @@
-# Hybrid-experiment — 0.9.9.80.356
+# Hybrid-experiment — 0.9.9.80.357
+
+## 0.9.9.80.357 - 2026-12-30
+
+- **Shape of the token**: *Measure* draws a line on the photo, and you type how long it is on the token itself. The photo and the outline are corrected to agree: one length sets the scale, two the proportions, more take away the slant of the camera. The height can also be typed directly.
+- **Test print** of a token's hole: only a low ring, to see that the token fits before the tray is printed. It opens in the slicer or is saved as 3MF.
+- **Saved trays**: a single tray is kept by name in the last step, and opened again in the first.
 
 ## 0.9.9.80.356 - 2026-12-30
 
