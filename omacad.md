@@ -104,6 +104,14 @@ Kör aldrig tester på den riktiga skärmen (Björns regel, `~/.claude/CLAUDE.md
 
 # Dagbok (senaste först)
 
+## Låsprov för skjutlock: sex provbitar att skriva ut — 2026-12-31 (rapport 20261231-003842)
+- Nytt användarskript `~/.config/omacad/scripts/las_prov.py`, ingen appkod. Björn vill ha hårdare lås och mer gods i lådan, och välja efter att ha känt på proven. **Appens lås ändras först när han har sagt vilket nummer som är bäst.**
+- Sex små lådor (30 × 26 × 9 mm) med lock, ca 22 g ihop. Prov 1 är dagens lås (jämfört med `_slide_shell`/`_slide_lid`: samma form). `TESTS` i skriptet har måtten: grepp, branthet, tungans bredd och längd, mer gods.
+- **Brantare knöl** (62° i stället för 55°) ger ca 1,7 gånger greppet utan mer töjning. Tungor på 5,2 × 18 mm ger ca 1,8 gånger. Ihop ca 3 gånger, töjning 2,6 %.
+- **Mer gods**: väggen är 1,8 mm tjockare på insidan de första 15 mm, strax under locket, med 45° undertill. Det ryms i luften som redan finns mellan vägg och innehåll (1,85 mm vid vägg 1,6 i `sliding_lid_box.py`; inte kontrollerat i Game Insert).
+- När ett prov valts: ändra i `solids.py` (`TONGUE`, `BROAD`, `bump`, urtaget i `_slide_lid`) och i `sliding_lid_box.py`. En brantare knöl sitter i lådan, så då måste även lådorna skrivas om.
+- Krafterna är balkformler. Låga provlådor är styvare än höga lådor. Inte provutskrivet.
+
 ## Skript som guide, och omvandling av äldre skript — 2026-12-30 (0.9.9.80.369, Björn)
 - **Formatet**: `GUIDE` i skriptet är en lista med steg (`loader.parse_guide`, beskrivet i `scripting/GUIDE.md`). `scripting/guide.py` avgör vilka steg som gäller (`steps_of`, `applies`). Skript utan `GUIDE` men med `GROUPS` kan öppnas som guide från panelen (*Step by step…*).
 - **Fönstret**: `ui/script_guide.py`. Första och sista steget gör Omacad själv. Utkast och sparade inställningar ligger i `.state/data/script_setups/`. `run_user_script(mode="")` öppnar guiden om den finns, `"Easy"`/`"Advanced"` ger panelen.
