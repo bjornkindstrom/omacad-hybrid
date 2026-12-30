@@ -1,5 +1,6 @@
 """Solids of an insert's trays, lids and frames. Everything prints as it stands, without supports: walls are straight,
 feet widen at 45°, notches are open at the top."""
+import itertools
 import json
 import math
 from functools import lru_cache
@@ -260,22 +261,40 @@ def _cradle(own, room, walls, need, lift, top, low, floor, wall):
     return solid, pocket, under
 
 
-def _pile(plan, keep, cut, room, walls, need, lift, top, low, open_y, notch, closed, hole, floor, foot, hold=None, spare=None, play=P.CARD_PLAY, sill=None):
+def _steps(hold, steps, low, wall) -> List[m3d.Manifold]:
+    """What the larger tokens of a pile rest on where smaller ones lie under them: a wall around the hole for those, tied to the walls
+    outside it. Around 0, 0, from `low` up."""
+    grown = lambda s, by: s.offset(by, m3d.JoinType.Round, 2.0, 48)
+    out = []
+    for (hole, z), above in zip(steps, [h for h, _ in steps[1:]] + [hold]):
+        if (above - hole).area() < 0.01:
+            continue
+        around = grown(above, 0.05)                             # into the wall outside, not just up to it
+        empty = grown(grown(above - grown(hole, wall), -1.2), 1.2)
+        ties = m3d.CrossSection.square([wall, 1000.0], True) + m3d.CrossSection.square([1000.0, wall], True)
+        out.append((around - (empty - ties) - hole).extrude(z - low))
+    return out
+
+
+def _pile(plan, keep, cut, room, walls, need, lift, top, low, open_y, notch, closed, hole, floor, foot, hold=None, spare=None, play=P.CARD_PLAY, sill=None, wide=None, steps=()):
     """What holds one pile: fins that take up the play around it, and corner shelves when it lies higher than the floor; the
     finger notch in the wall at `open_y`, and the hole in its floor.
     Only one wall is opened: with both open the tray is two halves on a thin floor. `hold`: a hole in the token's own shape around 0, 0. `spare` is
-    floor that stays: there is text in it."""
+    floor that stays: there is text in it. `wide`: of the notch. `steps`: narrower holes below that one, [(hole, height of the step above it)]."""
     wall, share = plan["wall"], plan.get("open", 100.0)
     x0, y0, x1, y1 = room
     mid_x, mid_y = (x0 + x1) / 2, (y0 + y1) / 2
     play_x, play_y = (x1 - x0 - need[0]) / 2, (y1 - y0 - need[1]) / 2
-    half = P.opening(need[0], play) / 2                         # no lower than `sill`, for tokens on edge
+    half = (wide or P.opening(need[0], play)) / 2                         # no lower than `sill`, for tokens on edge
     beside = max(need[0] * 0.38, half + 1.0 + wall)             # clear of the notch
     along = need[1] * 0.3
     tall, within = 0.0, None
     if hold is not None:
         solid, pocket, tall = _cradle(hold, room, walls, need, lift, top, low, floor, wall)
         keep.append(solid)
+        keep += [s.translate([mid_x, mid_y, low]) for s in _steps(hold, steps, low, wall)]
+        hold = steps[0][0] if steps else hold                   # the lowest kind: how far in the finger must come
+        pocket = hold.translate([mid_x, mid_y]) if steps else pocket
         within = pocket.offset(-5.0, m3d.JoinType.Round, 2.0, 48)
     elif lift:
         under = min(SHELF, need[0] / 4, need[1] / 4, max(P.LIP + play / 2, need[0] / 2 - half))            # clear of the notch
@@ -417,15 +436,17 @@ def _tray(key: str) -> m3d.Manifold:
             if side and open_y not in (0.0, w if across else d):    # an inner wall: through it and no further
                 open_y = room[3] + wall - 0.9 if back else room[1] - wall + 0.9
             more, less, mark = [], [], named.get((number, row))
-            form = tokens.form_of(cell)
-            hold = tokens.hold(form, *P.pile_size(plan, well), P.play_of(cell)) if tokens.is_cradled(cell) else None
+            *under, hold = tokens.holes(cell, *P.pile_size(plan, well)) if tokens.is_cradled(cell) else (None,)
+            up = itertools.accumulate(n * c["t"] for n, c in zip(P.per_pile(cell, well.h - P.HEAD), P.layers(cell))) if under else ()
+            steps = [(h.mirror([1, -1]) if across else h, rest + z) for h, z in zip(under, up)]
             if hold is not None:
                 taken += hold.translate(middle).offset(wall, m3d.JoinType.Round, 2.0, 24)
                 hold = hold.mirror([1, -1]) if across else hold
             spare = mark and (mark.band.mirror([1, -1]) if across else mark.band)
             _pile(plan, more, less, room, (*walls, own), need, lift, top, low, open_y, side is not None, closed, hole,
                   floor, P.foot_top(plan, tray), hold, spare, P.play_of(cell),
-                  rest + min(P.content_size(cell)[:2]) * 0.45 if P.on_edge(cell) else None)
+                  rest + min(P.content_size(cell)[:2]) * 0.45 if P.on_edge(cell) else None,
+                  design.opening_at(plan, cell, well, side) if side and cell.get("over") else None, steps)
             keep += [m.mirror([1, -1, 0]) for m in more] if across else more
             cut += [m.mirror([1, -1, 0]) for m in less] if across else less
         if hole and not closed and not taken.is_empty():

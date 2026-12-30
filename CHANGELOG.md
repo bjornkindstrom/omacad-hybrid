@@ -1,4 +1,8 @@
-# Hybrid-experiment — 0.9.9.80.357
+# Hybrid-experiment — 0.9.9.80.358
+
+## 0.9.9.80.358 - 2026-12-30
+
+- **Game Insert: different tokens in the same pile.** *On top of* lets one kind lie on another, and *Put at the bottom* chooses which one is lowest. Each kind gets a hole of its own size: small tokens at the bottom are held, and larger ones rest on a step above them. Where small tokens would lie loosely on larger ones, the guide says so.
 
 ## 0.9.9.80.357 - 2026-12-30
 

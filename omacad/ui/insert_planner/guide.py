@@ -741,7 +741,7 @@ class ContentsPage(Page):
         self.lay.addWidget(self.marks)
         here = lambda: self.entry is not None
         self.extra(lambda: self.plan.get("marks"), self.chk_marks, when=here)
-        self.extra(lambda: self.cell.get("mark") or self.cell.get("marks"), self.marks, self.lbl_marks, when=here)
+        self.extra(lambda: self.compartment.get("mark") or self.compartment.get("marks"), self.marks, self.lbl_marks, when=here)
         self.extra(lambda: False, self.lbl_air, when=lambda: bool(self.lbl_air.text()))
         self.lbl_skip = text_label("None of these in the game? Then skip this step.")
         self.lay.insertWidget(self.lay.indexOf(self.lst), self.lbl_skip)
@@ -751,20 +751,25 @@ class ContentsPage(Page):
     def cell(self) -> dict:
         return self.entry[1] if self.entry else {}
 
+    @property
+    def compartment(self) -> dict:
+        """The one at the bottom of its pile, when several kinds lie on each other."""
+        return tokens.lowest(*self.entry) if self.entry else {}
+
     # ---- the list ---------------------------------------------------------------------------------------------------
     def entries(self) -> list:
-        return [(t, c) for t in self.plan["trays"] for c in t["cells"] if c["kind"] in self.kinds]
+        return [(t, c) for t in self.plan["trays"] for c in P.contents(t) if c["kind"] in self.kinds]
 
     def _mark_typed(self):
         if self.entry:
-            self.marks.store(self.entry[1])
+            self.marks.store(self.compartment)
             self.planner.chk_filled.setChecked(False)       # they lie under the contents
             self.changed.emit()
 
     def show_marks(self):
         """A field for each pile there is now."""
         if self.entry:
-            tray, cell = self.entry
+            tray, cell = self.entry[0], self.compartment
             self.marks.show_cell(self.plan, tray, next(i for i, c in enumerate(tray["cells"]) if c is cell))
 
     def show_air(self):
@@ -798,7 +803,9 @@ class ContentsPage(Page):
     def _line(self, tray, cell) -> str:
         many = f"{cell['count']} × " if "count" in cell else ""
         each = " for each player" if tray["per_player"] else ""
-        return f"{many}{cell['name']}{each}"
+        pile = tokens.pile_of(tray, cell)
+        under = next((a["name"] for a, b in zip(pile, pile[1:]) if b is cell), "")
+        return f"{many}{cell['name']}{each}{f', on top of {under}' if under else ''}"
 
     def _chosen(self, _row):
         was, self.loading = self.loading, True
@@ -834,7 +841,7 @@ class ContentsPage(Page):
         self.cmb_tray.addItem("A tray of its own", tray["id"] if alone else None)
         for t in self.plan["trays"]:
             if not t["spacer"] and not (alone and t is tray):
-                self.cmb_tray.addItem(f"With {', '.join(c['name'] for c in t['cells'] if c is not cell)}", t["id"])
+                self.cmb_tray.addItem(f"With {', '.join(P.title(c) for c in t['cells'] if c is not self.compartment)}", t["id"])
         self.cmb_tray.setCurrentIndex(max(0, self.cmb_tray.findData(tray["id"])))
 
     def picture_of(self, cell) -> str:
@@ -856,7 +863,7 @@ class ContentsPage(Page):
 
     def add(self, kind):
         cell = self.new_cell(kind)
-        taken = {c["name"] for t in self.plan["trays"] for c in t["cells"]}
+        taken = {c["name"] for t in self.plan["trays"] for c in P.contents(t)}
         base, n = cell["name"], 2
         while cell["name"] in taken:
             cell["name"], n = f"{base} {n}", n + 1
@@ -870,7 +877,11 @@ class ContentsPage(Page):
 
     def remove(self):
         if self.entry:
-            self._take_out(*self.entry)
+            tray, cell = self.entry
+            if len(tokens.pile_of(tray, cell)) > 1:         # those under and over it stay
+                tokens.take_off(tray, cell)
+            else:
+                self._take_out(tray, cell)
             self.load()
             self.changed.emit()
 
@@ -883,7 +894,7 @@ class ContentsPage(Page):
     def move_to_tray(self):
         if self.loading or not self.entry:
             return
-        tray, cell = self.entry
+        (tray, chosen), cell = self.entry, self.compartment         # all of its pile goes with it
         to = self.cmb_tray.currentData()
         if to == tray["id"]:
             return
@@ -895,7 +906,7 @@ class ContentsPage(Page):
             other["cells"].append(cell)
             other["lid"] = other["lid"] or cell["kind"] != "cards"
         self.load()
-        self.lst.setCurrentRow(next(i for i, (_t, c) in enumerate(self.entries()) if c is cell))
+        self.lst.setCurrentRow(next(i for i, (_t, c) in enumerate(self.entries()) if c is chosen))
         self.changed.emit()
 
     def store(self):
@@ -1065,6 +1076,21 @@ class TokensPage(ContentsPage):
         f["t"] = self.number(form, "Height of one:", "t", 0.2, 60, "How thick one token is. Measure 10 in a pile and type for "
                              "example 21/10", 2)
         f["count"] = self.whole(form, "Number:", "count", 1, 2000)
+        f["under"] = QComboBox()
+        f["under"].setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)       # with long names in it
+        f["under"].setMinimumContentsLength(14)
+        f["under"].setAccessibleName("On top of")
+        f["under"].setToolTip("Lets these tokens lie in the same pile as another kind, on top of it. A small token under a larger one gets a "
+                              "hole of its own size; on top of a larger one it lies more loosely")
+        f["under"].activated.connect(self._under_chosen)
+        form.addRow("On top of:", f["under"])
+        self.btn_lowest = QPushButton("Put at the bottom")
+        self.btn_lowest.setToolTip("These tokens get lowest in the pile, and the others lie on them")
+        self.btn_lowest.setAutoDefault(False)
+        self.btn_lowest.clicked.connect(lambda _=False: self._restack(lambda tray, cell: tokens.put_lowest(tray, cell)))
+        form.addRow(self.btn_lowest)
+        self.extra(lambda: True, f["under"], form=form, when=lambda: bool(self._others()))
+        self.extra(lambda: True, self.btn_lowest, form=form, when=lambda: self.compartment is not self.cell)
         f["piles"] = self.whole(form, "Piles:", "piles", 0, 40, "How many piles side by side", "as few as fit")
         f["standing"] = QComboBox()
         for text, value in (("Omacad chooses", None), ("Flat, in piles", False), ("On edge, in a row", True)):
@@ -1087,9 +1113,34 @@ class TokensPage(ContentsPage):
         self.btn_test.clicked.connect(lambda _=False: self.entry and fit_menu.offer(self.btn_test, self.entry[1]))
         form.addRow(self.btn_test)
         self.stack_form = form
-        self.extra(lambda: self.cell.get("piles"), f["piles"], form=form)
-        self.extra(lambda: self.cell.get("standing") is not None, f["standing"], form=form)
+        self.extra(lambda: self.cell.get("piles"), f["piles"], form=form, when=lambda: self.compartment is self.cell)
+        self.extra(lambda: self.cell.get("standing") is not None, f["standing"], form=form,
+                   when=lambda: self.entry is None or len(tokens.pile_of(*self.entry)) == 1)
         self.extra(lambda: "play" in self.cell and self.cell.get("shape") != "own", f["play"], form=form)
+
+    def _others(self) -> list:
+        """The other flat tokens, which these can lie on: counted for all or for each player as these are."""
+        if not self.entry or self.cell["kind"] != "stack":
+            return []
+        return [c for t in self.plan["trays"] if t["per_player"] == self.entry[0]["per_player"] and not t["spacer"]
+                for c in P.contents(t) if c["kind"] == "stack" and c is not self.cell]
+
+    def _restack(self, change):
+        """`change`(tray, cell) moves the chosen tokens in or between piles; they stay chosen."""
+        if self.loading or not self.entry:
+            return
+        tray, cell = self.entry
+        change(tray, cell)
+        self.load()
+        self.lst.setCurrentRow(next(i for i, (_t, c) in enumerate(self.entries()) if c is cell))
+        self.changed.emit()
+
+    def _under_chosen(self, index: int):
+        if index:
+            under = self._others()[index - 1]
+            self._restack(lambda _tray, cell: tokens.put_on(self.plan, cell, under))
+        elif self.compartment is not self.cell:
+            self._restack(lambda tray, cell: tokens.put_down(self.plan, tray, cell))
 
     def edit_outline(self) -> bool:
         """The window where the outline is traced or drawn. True when there is a new one."""
@@ -1097,7 +1148,7 @@ class TokensPage(ContentsPage):
         if not self.entry:
             return False
         cell = self.entry[1]
-        dlg = OutlineDialog(cell.get("outline"), cell["w"], P.play_of({**cell, "shape": "own"}) / 2, self,
+        dlg = OutlineDialog(cell.get("outline"), cell["w"], P.play_of({**P.bare(cell), "shape": "own"}) / 2, self,
                             handles=cell.get("handles"), name=cell["name"])
         if not dlg.exec() or not dlg.outline():
             return False
@@ -1133,11 +1184,16 @@ class TokensPage(ContentsPage):
         f["shape"].button(list(tokens.SHAPES).index(shape)).setChecked(True)
         self._label_sizes(shape)
         self._sizes[0](self, cell, f)
-        f["play"].setValue(P.play_of(cell) / 2)
+        f["play"].setValue(P.play_of(P.bare(cell)) / 2)
+        others, pile = self._others(), tokens.pile_of(*self.entry)
+        f["under"].clear()
+        f["under"].addItems(["Nothing", *(c["name"] for c in others)])
+        under = next((a for a, b in zip(pile, pile[1:]) if b is cell), None)
+        f["under"].setCurrentIndex(next((i for i, c in enumerate(others, 1) if c is under), 0))
         f["standing"].setCurrentIndex(f["standing"].findData(cell.get("standing")))
 
     def store_stack(self, cell, f):
-        was = P.play_of(cell) / 2
+        was = P.play_of(P.bare(cell)) / 2
         cell["shape"] = list(tokens.SHAPES)[f["shape"].checkedId()]
         self._sizes[1](self, cell, f)
         cell.pop("standing", None)

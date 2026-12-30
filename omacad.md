@@ -104,6 +104,14 @@ Kör aldrig tester på den riktiga skärmen (Björns regel, `~/.claude/CLAUDE.md
 
 # Dagbok (senaste först)
 
+## Game Insert: olika sorters tokens i samma hög — 2026-12-30 (0.9.9.80.358, rapport 20261230-135210)
+- **Önskemål**: kunna lägga en sort ovanpå en annan och välja vilken som ligger underst. *On top of* och *Put at the bottom* på tokensidan.
+- **Data**: den understa sorten är cellen i `tray["cells"]`, de övriga ligger i dess `cell["over"]`, nedifrån och upp. Packning, delningsträd och nest ser därför ett enda fack. Allt som gäller facket (`tokens.COMPARTMENT`: id, piles, reach, mark …) följer med när en annan sort hamnar underst. Ändra ordningen bara genom `put_on`, `put_lowest`, `put_down` och `take_off`.
+- **Fälla**: `tray["cells"]` är inte längre alla sorter. `P.contents(tray)` ger alla, `P.layers(cell)` en högs sorter och `P.bare(cell)` en sort utan dem ovanpå. `content_size` och `play_of` gäller hela högen.
+- **Hålet**: `tokens.holes` ger ett hål per sort, och varje hål rymmer även dem under, för de ska upp samma väg. `solids._steps` bygger en vägg runt det smalare hålet som de större vilar på. Små ovanpå stora kan alltså glida; `P.slack` säger det från 3 mm.
+- Fingerurtaget följer den smalaste sorten. Högar med flera sorter står aldrig på högkant och lyfts inte upp på hyllor.
+- Rapportens låda: 122 × 123 × 27 → 64 × 122 × 31 mm, ca 94 → 70 g. Inte provutskrivet. Test: `tests/test_game_insert_on_top.py`.
+
 ## Tokens: sneda foton rättas efter mått, provutskrift av hålet och sparade lådor — 2026-12-30 (0.9.9.80.357, Björn)
 - **Mått på fotot**: *Measure* i formfönstret. Dra en linje mellan två punkter och skriv hur långt det är på den riktiga token. `trace.correct` räknar ut matrisen: ett mått ger skalan, två förhållandet mellan bredd och höjd, fler tar även bort kamerans lutning. Det som inte är mätt ändras så lite som möjligt. Fotot, punkterna och linjerna flyttas i ett ångrasteg (`OutlineDialog._move`, som även *Straighten* använder).
 - Linjerna ligger i `Canvas.measures`, i fotots pixlar. Finns det linjer kommer *Width* och *Height* från dem, och fälten är låsta. Annars går det att skriva *Height* direkt. Mått som inte går ihop sägs i texten; orimliga (`MOST` 0,4) ändrar ingenting. Linjerna sparas inte med token.

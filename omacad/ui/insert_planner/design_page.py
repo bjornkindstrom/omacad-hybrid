@@ -138,7 +138,7 @@ class DesignPage(Page):
         self.box_tray.setEnabled(tray is not None)
         self.box_cell.setEnabled(cell is not None)
         self.box_tray.setTitle(f"Tray: {tray['name']}" if tray else "Tray: click one on the board")
-        self.box_cell.setTitle(f"Compartment: {cell['name']}" if cell else "Compartment: click one on the board")
+        self.box_cell.setTitle(f"Compartment: {P.title(cell)}" if cell else "Compartment: click one on the board")
         if tray:
             for field, text in ((self.txt_name, tray["name"]), (self.txt_label, tray.get("label", "")), (self.txt_tag, tray.get("tag", ""))):
                 if field.text() != text:
@@ -164,7 +164,7 @@ class DesignPage(Page):
                 value = cell.get(key, "auto" if key == "reach" else None)
                 combo.setCurrentIndex(next(i for i in range(combo.count()) if combo.itemData(i) == value))
             self.cmb_reach.setEnabled(cell["kind"] == "loose" or pile and not cell.get("standing"))
-            self.cmb_raised.setEnabled(pile)
+            self.cmb_raised.setEnabled(pile and not cell.get("over"))
             self.cmb_hole.setEnabled(pile)
             self.cmb_turn.setEnabled(cell["kind"] != "loose")
             self.btn_split.setEnabled(cell.get("count", 2) > 1)

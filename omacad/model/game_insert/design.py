@@ -189,7 +189,7 @@ class _Sizes:
         by_hand = cell.get("reach") in SIDES or not self.tray.get("made")          # then through inner walls too, as was asked for
 
         def room(turned, alone):
-            wide = [v >= P.FINGER + 2 * P.LIP for v in P.content_size(cell)[:2]]
+            wide = [v >= P.FINGER + 2 * P.LIP for v in P.grip(cell)]
             if P.on_edge(cell):                             # from the row's long side
                 wide = [True, False]
             front, end = wide[::-1] if turned else wide
@@ -427,7 +427,7 @@ def outer_sides(plan, well: P.Well, w: float, d: float) -> List[str]:
 
 def opening_at(plan, cell, well: P.Well, side: str) -> float:
     """Width of the finger notch for a pile that is taken from this side."""
-    return P.opening(P.pile_size(plan, well)[side in ("left", "right")], P.play_of(cell))
+    return min(P.opening((w, d)[side in ("left", "right")], P.play_of(one)) for one, w, d in P.layers_in(cell, *P.pile_size(plan, well)))
 
 
 def reach(plan, tray, well: P.Well, w: float, d: float) -> List[Optional[str]]:
@@ -499,7 +499,8 @@ def _scale(cell, by: float) -> None:
     if cell["kind"] == "loose":
         cell["dl"], cell["heap"] = round(P.heap_volume(cell) / P.AIR / 1e5 * by, 4), [0.0, 0.0, 0.0]
     else:
-        cell["count"] = max(1, math.ceil(cell["count"] * by - 1e-9))
+        for one in (cell, *cell.get("over", ())):
+            one["count"] = max(1, math.ceil(one["count"] * by - 1e-9))
         if cell.get("piles") and by != 1:
             cell["piles"] = 0
 
@@ -568,7 +569,7 @@ def dock(plan, src: dict, key: str, dst: Optional[dict], target: Optional[str] =
 
 
 def _free_name(plan, base: str) -> str:
-    taken, n, name = {c["name"] for t in plan["trays"] for c in t["cells"]}, 2, base
+    taken, n, name = {c["name"] for t in plan["trays"] for c in P.contents(t)}, 2, base
     while name in taken:
         name, n = f"{base} {n}", n + 1
     return name
@@ -596,6 +597,11 @@ def split(plan, tray, key: str, side: str = "right") -> Optional[str]:
     if "count" in cell:
         new["count"] = cell["count"] // 2
         cell["count"] -= new["count"]
+        for one, half in zip(cell.get("over", ()), new.get("over", ())):
+            half.update(name=_free_name(plan, one["name"]), count=one["count"] // 2)
+            one["count"] -= half["count"]
+        if new.get("over"):
+            new["over"] = [c for c in new["over"] if c["count"]]
         cell["piles"] = new["piles"] = 0
         if cell["kind"] == "pieces":
             cell.pop("piles"), new.pop("piles")

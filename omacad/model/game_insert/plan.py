@@ -274,8 +274,84 @@ def _tall(cell) -> float:
     return max(ys) - min(ys) if ys else 1.0
 
 
+def contents(tray) -> List[dict]:
+    """Everything in the tray, also the tokens that lie on top of others."""
+    return [c for base in tray["cells"] for c in (base, *base.get("over", ()))]
+
+
+def bare(cell) -> dict:
+    """The tokens by themselves, without the kinds that lie on top of them."""
+    return {k: v for k, v in cell.items() if k != "over"} if cell.get("over") else cell
+
+
+def layers(cell) -> List[dict]:
+    """The kinds in a pile from the bottom up. cell["over"] has those that lie on top of the first; the compartment is the first one's."""
+    return [bare(cell), *cell.get("over", ())]
+
+
+def title(cell) -> str:
+    return " + ".join(c["name"] for c in layers(cell))
+
+
+def layer_rooms(cell) -> List[Tuple[float, float]]:
+    """(width, length) of the room each kind in a pile needs, its play included, with their long sides the same way."""
+    out, wide, long = [], 0.0, 0.0
+    for one in layers(cell):
+        a, b = (v + play_of(one) for v in content_size(one)[:2])
+        if (a - b) * (wide - long) < 0:
+            a, b = b, a
+        wide, long = max(wide, a), max(long, b)
+        out.append((a, b))
+    return out
+
+
+def layers_in(cell, w: float, d: float) -> List[Tuple[dict, float, float]]:
+    """[(kind, width, depth of its room)] from the bottom up, for a pile whose room is w x d."""
+    if not cell.get("over"):
+        return [(cell, w, d)]
+    rooms = layer_rooms(cell)
+    a, b = (max(v) for v in zip(*rooms))
+    if abs(w - b) + abs(d - a) < abs(w - a) + abs(d - b):
+        rooms = [(y, x) for x, y in rooms]
+    return [(one, *room) for one, room in zip(layers(cell), rooms)]
+
+
+def pile_height(cell, piles: int) -> float:
+    """Height of the highest one when everything is shared between so many piles."""
+    return sum(math.ceil(max(1, int(c["count"])) / piles) * content_size(c)[2] for c in layers(cell))
+
+
+def per_pile(cell, high: float) -> List[int]:
+    """How many of each kind, from the bottom up, lie in one pile where piles are at most `high`."""
+    most = max(max(1, int(c["count"])) for c in layers(cell))
+    piles = next((n for n in range(1, most) if pile_height(cell, n) <= high + 1e-6), most)
+    return [math.ceil(max(1, int(c["count"])) / piles) for c in layers(cell)]
+
+
+def slack(cell, least: float = 3.0) -> List[Tuple[str, str, float]]:
+    """[(name, name of what is under it, mm)] of the kinds with much more room than they need: all under them pass through their hole."""
+    out, wide, long, under = [], 0.0, 0.0, ""
+    for one, (a, b) in zip(layers(cell), layer_rooms(cell) if cell.get("over") else ()):
+        if max(wide - a, long - b) > least:
+            out.append((one["name"], under, max(wide - a, long - b)))
+        if a > wide or b > long:
+            wide, long, under = max(wide, a), max(long, b), one["name"]
+    return out
+
+
+def grip(cell) -> Tuple[float, float]:
+    """(width, length) that a finger has to get at the narrowest kind in a pile."""
+    if not cell.get("over"):
+        return content_size(cell)[:2]
+    return tuple(min(room[i] - play_of(c) for c, room in zip(layers(cell), layer_rooms(cell))) for i in (0, 1))
+
+
 def content_size(cell) -> Tuple[float, float, float]:
-    """(width, length, thickness) of one card in its sleeve, one token or one piece."""
+    """(width, length, thickness) of one card in its sleeve, one token or one piece. For a pile of several kinds the width and length
+    that all of them need, and the thickness of the lowest."""
+    if cell.get("over"):
+        wide, long = (max(v) for v in zip(*layer_rooms(cell)))
+        return wide - play_of(cell), long - play_of(cell), cell["t"]
     if cell["kind"] == "cards":
         _, dw, dh = SLEEVES[cell["sleeve"]]
         return cell["w"] + dw, cell["h"] + dh, card_thickness(cell)
@@ -292,6 +368,8 @@ def play_of(cell) -> float:
     """How much wider and longer than the card or token its room is, both sides together. A traced outline is less exact."""
     if cell["kind"] != "stack":
         return CARD_PLAY
+    if cell.get("over"):
+        return max(map(play_of, layers(cell)))
     return 2 * cell["play"] if cell.get("play") is not None else OWN_PLAY if cell.get("shape") == "own" else CARD_PLAY
 
 
@@ -302,7 +380,7 @@ def opening(across: float, play: float = CARD_PLAY) -> float:
 
 def on_edge(cell) -> bool:
     """Tokens that stand on edge in a row, to be taken from its long side. By itself for those too small for a finger notch."""
-    if cell["kind"] != "stack":
+    if cell["kind"] != "stack" or cell.get("over"):
         return False
     wish = cell.get("standing")
     return bool(wish) if wish is not None else max(content_size(cell)[:2]) < FINGER + 2 * LIP
@@ -314,7 +392,7 @@ def _facing(cell, turned: bool) -> bool:
         return turned
     if cell.get("turn") is not None:
         return bool(cell["turn"])
-    a, b = (v >= FINGER + 2 * LIP for v in content_size(cell)[:2])
+    a, b = (v >= FINGER + 2 * LIP for v in grip(cell))
     if a == b:
         return turned
     return a == (cell.get("reach") in ("left", "right"))
@@ -323,7 +401,7 @@ def _facing(cell, turned: bool) -> bool:
 def _from_the_end(cell, turned: bool) -> bool:
     """True for one pile of tokens that a finger gets at from the end of the tray, where it lies outermost."""
     return (cell["kind"] == "stack" and not on_edge(cell) and cell.get("turn") is None
-            and cell.get("reach", "auto") in ("auto", "left", "right") and content_size(cell)[not turned] >= FINGER + 2 * LIP)
+            and cell.get("reach", "auto") in ("auto", "left", "right") and grip(cell)[not turned] >= FINGER + 2 * LIP)
 
 
 def heap_volume(cell) -> float:
@@ -400,9 +478,8 @@ def full_heights(tray) -> List[float]:
         if on_edge(cell):
             out.add(math.ceil(min(content_size(cell)[:2]) + HEAD))
         elif cell["kind"] in ("cards", "stack") and not cell.get("standing"):
-            t, count = content_size(cell)[2], max(1, int(cell["count"]))
             piles = [int(cell["piles"])] if cell["piles"] else range(1, 7)
-            out |= {math.ceil(math.ceil(count / n) * t + HEAD) for n in piles}
+            out |= {math.ceil(pile_height(cell, n) + HEAD) for n in piles}
         elif cell["kind"] == "pieces":
             out |= {math.ceil(n * (one + figures.OVER) + HEAD) for one in (cell["w"], cell["h"], cell["l"]) for n in (1, 2, 3)}
     return sorted(float(h) for h in out if h >= 8)
@@ -429,17 +506,17 @@ def _piles(cell, inside: float, turned: bool, rows: int, depth: Optional[float],
             return None
         piles = max(1, int(cell["piles"]))
         return [(math.ceil(count / piles) * t * 1.08 + 3.0, long + CARD_PLAY, short + HEAD, False, 1)] * piles
-    most = int((inside - HEAD + 1e-6) / t) if t > 0 else 0
-    if most < 1:
+    room, kinds = inside - HEAD + 1e-6, [(max(1, int(c["count"])), content_size(c)[2]) for c in layers(cell)]
+    if any(t <= 0 or t > room for _, t in kinds):
         return None
-    piles = int(cell["piles"]) or math.ceil(count / most)
-    each = math.ceil(count / piles)
-    if each > most:
+    fewest = max(math.ceil(many / int(room / t)) for many, t in kinds)
+    piles = int(cell["piles"]) or next((n for n in range(fewest, max(many for many, _ in kinds) + 1) if pile_height(cell, n) <= room), 0)
+    if not piles or pile_height(cell, piles) > room:
         return None
     if depth is not None:
         rows = 2 if 2 * (b + play) + wall <= depth + 1e-6 else 1
     rows = min(rows, piles)
-    return [(a + play, rows * (b + play) + (rows - 1) * wall, each * t + HEAD, True, rows)] * math.ceil(piles / rows)
+    return [(a + play, rows * (b + play) + (rows - 1) * wall, pile_height(cell, piles) + HEAD, True, rows)] * math.ceil(piles / rows)
 
 
 def _needs(plan, tray, inside: float, depth: Optional[float], turned: bool, rows: int = 1) -> Optional[Tuple[List[Well], float]]:
@@ -525,7 +602,7 @@ def lift(plan, tray, h: float, well: Well) -> float:
     stands on its side."""
     air = headroom(plan, tray, h) - 0.2 - well.h
     wish = tray["cells"][well.cell].get("raised")           # None: as it is best
-    if not well.fixed or tray["cells"][well.cell].get("shape") == "own" or wish is False or wish is None and plan.get("compact"):
+    if not well.fixed or tray["cells"][well.cell].get("shape") == "own" or tray["cells"][well.cell].get("over") or wish is False or wish is None and plan.get("compact"):
         return 0.0
     if wish is None and well.width:
         w, d = pile_size(plan, well)
@@ -743,7 +820,7 @@ def bags_height(plan) -> float:
     """How high the parts kept in bags lie, spread out flat on top of the trays."""
     volume = thick = 0.0
     for tray in plan["trays"]:
-        for cell in tray["cells"] if tray.get("bag") else ():
+        for cell in map(bare, contents(tray)) if tray.get("bag") else ():
             a, b, t = content_size(cell)
             many = max(1, int(plan["players"])) if tray["per_player"] else 1
             volume += many * (heap_volume(cell) if cell["kind"] in ("loose", "pieces") else a * b * t * cell["count"] * 1.4)
@@ -826,10 +903,15 @@ def checks(plan, placed: Optional[List[Placed]] = None) -> List[Check]:
                 for side in design.reach(plan, a.tray, x, w, d) if x.fixed and x.notch else ():
                     if side and design.opening_at(plan, cell, x, side) < FINGER - 0.01:
                         tight[x.cell] = design.opening_at(plan, cell, x, side)
-            out += [Check("warning", f"The finger notch for {a.tray['cells'][i]['name']} in {a.label} is only {mm:.0f} mm wide, and a finger needs "
-                          f"{FINGER:.0f}: take them from a longer side, or let them stand on edge.", me, True) for i, mm in sorted(tight.items())]
-            out += [Check("warning", f"{a.tray['cells'][i]['name']} in {a.label} lies in the middle, with no side to take it "
+            out += [Check("warning", f"The finger notch for {title(a.tray['cells'][i])} in {a.label} is only {mm:.0f} mm wide, and a finger needs "
+                          f"{FINGER:.0f}: take them from a longer side, or " + ("give the narrow ones a compartment of their own."
+                          if a.tray["cells"][i].get("over") else "let them stand on edge."), me, True) for i, mm in sorted(tight.items())]
+            out += [Check("warning", f"{title(a.tray['cells'][i])} in {a.label} lies in the middle, with no side to take it "
                           "from: move it, or choose a side.", me, True) for i in sorted(shut)]
+            for cell in a.tray["cells"]:
+                for one, under, more in slack(cell):
+                    out.append(Check("note", f"{one} can slide {more:.0f} mm on top of {under}, which are larger. At the bottom they get a hole "
+                                     "of their own size.", me))
         if ws and a.place["copy"] == 0 and not a.tray["spacer"]:
             from omacad.model.game_insert import marks, solids
             out += [Check("note", f"No room for the name \"{text}\" in the bottom of its compartment in {a.label}: write a shorter one "

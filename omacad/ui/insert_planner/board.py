@@ -289,7 +289,7 @@ class DesignBoard(QWidget):
                 p.drawRoundedRect(self._drop[3], 4, 4)
             tray = design.tray_of(self.plan, self._drag[1])
             index = design.index_of(tray, self._drag[2])
-            text = tray["cells"][index]["name"] + ("  ⇄" if self._drop and self._drop[2] == "swap" else "")
+            text = P.title(tray["cells"][index]) + ("  ⇄" if self._drop and self._drop[2] == "swap" else "")
             r = QFontMetricsF(p.font()).boundingRect(text).adjusted(-8, -5, 8, 5)
             r.moveCenter(self._pos + QPointF(0, -18))
             p.setPen(QPen(accent, 1.5))
@@ -332,7 +332,7 @@ class DesignBoard(QWidget):
                 p.setBrush(Qt.BrushStyle.NoBrush)
                 p.drawRoundedRect(r.adjusted(1, 1, -1, -1), 3, 3)
             if key not in named:                            # else its piles say what they are
-                fit_text.draw(p, r, cell["name"], f"{cell['count']} pcs" if "count" in cell else "", ink, backing(color))
+                fit_text.draw(p, r, P.title(cell), f"{sum(c['count'] for c in P.layers(cell))} pcs" if "count" in cell else "", ink, backing(color))
 
     def _paint_marks(self, p, s, ink) -> set:
         """The text under each pile where they differ, and their numbers in the chosen compartment. Returns the compartments."""
@@ -376,9 +376,9 @@ class DesignBoard(QWidget):
                 p.setPen(QPen(QColor(140, 130, 110), 1))
                 p.setBrush(QColor(244, 238, 220) if cell["kind"] == "cards" else QColor(214, 196, 156))
                 box = self.to_px(s, cx - w / 2, cy - d / 2, cx + w / 2, cy + d / 2)
-                form = tokens.form_of(cell)
                 if tokens.is_cradled(cell):
-                    p.drawPolygon(QPolygonF([box.center() + QPointF(x, -y) for x, y in tokens.outline(form, box.width(), box.height())]))
+                    for face in tokens.faces(cell, *P.pile_size(self.plan, well)):
+                        p.drawPolygon(QPolygonF([box.center() + QPointF(x, -y) * self.scale for x, y in face]))
                 else:
                     p.drawRoundedRect(box, 3, 3)
             elif cell["kind"] == "pieces":

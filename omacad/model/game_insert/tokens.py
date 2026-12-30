@@ -1,7 +1,9 @@
 """Tokens in piles: their shapes, and one tray for all of them or one for each kind.
 
 plan["tokens"] is "one", "each" or "own" (left as the trays were put together by hand). A tray whose compartments Omacad has
-laid out in rows has the same tree in "made" as in "layout"; once it is changed by hand they differ, and it is left alone."""
+laid out in rows has the same tree in "made" as in "layout"; once it is changed by hand they differ, and it is left alone.
+
+Several kinds can lie in the same pile: the lowest has the compartment, and the others are in its cell["over"], from the bottom up."""
 import json
 import math
 from functools import lru_cache
@@ -35,6 +37,9 @@ def is_held(form: Form) -> bool:
 
 def is_cradled(cell) -> bool:
     """True for piles that lie in a hole of the token's own shape; a row on edge stands between straight walls."""
+    if cell.get("over"):                                        # also when each kind needs a hole of another size
+        return any(is_held(form_of(c)) for c in P.layers(cell)) or any(
+            abs(a - b) > 0.01 for size in zip(*P.layer_rooms(cell)) for a, b in zip(size, size[1:]))
     return is_held(form_of(cell)) and not P.on_edge(cell)
 
 
@@ -68,6 +73,21 @@ def hold(form: Form, w: float, d: float, play: float) -> m3d.CrossSection:
     return (own.offset(1.5, turn, 2.0, 48).offset(-1.5, turn, 2.0, 48) + own) ^ m3d.CrossSection.square([w, d], True)
 
 
+def holes(cell, w: float, d: float) -> List[m3d.CrossSection]:
+    """The hole for each kind in a pile, from the bottom up, around 0, 0 in its room of w x d. All below have to pass through it."""
+    out = []
+    for one, a, b in P.layers_in(cell, w, d):
+        hole = hold(form_of(one), a, b, P.play_of(one))
+        out.append(out[-1] + hole if out else hole)
+    return out
+
+
+def faces(cell, w: float, d: float) -> List[List[Tuple[float, float]]]:
+    """Outline of each kind in a pile, from the bottom up, around 0, 0 in its room of w x d."""
+    return [outline("rect" if P.on_edge(one) and not cell.get("over") else form_of(one), a - P.play_of(one), b - P.play_of(one))
+            for one, a, b in P.layers_in(cell, w, d)]
+
+
 def dent(hole: m3d.CrossSection, w: float, d: float, half: float, back: bool) -> float:
     """How far in from the front (or back) of w x d the hole begins where a finger comes: `half` to each side of the middle."""
     there = hole ^ m3d.CrossSection.square([2 * half, 2 * d], True)
@@ -82,9 +102,77 @@ def outlines(plan, tray, wells) -> Iterator[List[Tuple[float, float]]]:
     for well in wells:
         cell = tray["cells"][well.cell]
         if cell["kind"] == "stack":
-            w, d = (v - P.play_of(cell) for v in P.pile_size(plan, well))
             for x0, y0, x1, y1 in P.pile_places(plan, well):
-                yield [((x0 + x1) / 2 + x, (y0 + y1) / 2 + y) for x, y in outline("rect" if P.on_edge(cell) else form_of(cell), w, d)]
+                for face in faces(cell, *P.pile_size(plan, well)):
+                    yield [((x0 + x1) / 2 + x, (y0 + y1) / 2 + y) for x, y in face]
+
+
+# ---- several kinds in one pile --------------------------------------------------------------------------------------
+COMPARTMENT = ("id", "piles", "reach", "raised", "turn", "hole", "tag", "tag_side", "mark", "marks")       # stays when another kind gets lowest
+
+
+def _index(tray, cell) -> int:
+    return next(i for i, c in enumerate(tray["cells"]) if any(one is cell for one in (c, *c.get("over", ()))))
+
+
+def lowest(tray, cell) -> dict:
+    """The kind at the bottom of the pile that this one lies in: its compartment."""
+    return tray["cells"][_index(tray, cell)]
+
+
+def pile_of(tray, cell) -> List[dict]:
+    """The kinds in its pile, from the bottom up."""
+    base = lowest(tray, cell)
+    return [base, *base.get("over", ())]
+
+
+def _set_pile(tray, index: int, pile: List[dict]) -> None:
+    base = tray["cells"][index]
+    own = {k: base.pop(k) for k in COMPARTMENT if k in base}
+    for c in (base, *base.pop("over", ()), *pile):
+        for k in (*COMPARTMENT, "standing"):
+            c.pop(k, None)
+        c["piles"] = 0
+    pile[0].update(own)
+    if len(pile) > 1:
+        pile[0]["over"] = pile[1:]
+    tray["cells"][index] = pile[0]
+
+
+def take_off(tray, cell) -> None:
+    """Takes one kind out of the tray. What lay under and over it stays in the compartment."""
+    index, pile = _index(tray, cell), pile_of(tray, cell)
+    if len(pile) == 1:
+        del tray["cells"][index]
+    else:
+        _set_pile(tray, index, [c for c in pile if c is not cell])
+
+
+def put_on(plan, cell, under) -> None:
+    """Lets one kind lie on top of another, in its pile. What lay on that one then lies on this."""
+    tray_of = lambda what: next(t for t in plan["trays"] if any(c is what for c in P.contents(t)))
+    src, dst = tray_of(cell), tray_of(under)
+    take_off(src, cell)
+    pile = pile_of(dst, under)
+    pile.insert(next(i for i, c in enumerate(pile) if c is under) + 1, cell)
+    _set_pile(dst, _index(dst, under), pile)
+    dst["lid"] = dst["lid"] or src["lid"]
+    if not src["cells"]:
+        plan["trays"] = [t for t in plan["trays"] if t is not src]
+        plan["places"] = [p for p in plan["places"] if p["tray"] != src["id"]]
+
+
+def put_lowest(tray, cell) -> None:
+    _set_pile(tray, _index(tray, cell), [cell, *(c for c in pile_of(tray, cell) if c is not cell)])
+
+
+def put_down(plan, tray, cell) -> None:
+    """Out of its pile, to a compartment of its own."""
+    take_off(tray, cell)
+    if plan.get("tokens") == "each":
+        P.new_tray(plan, cell["name"], [cell], lid=tray["lid"], per_player=tray["per_player"])
+    else:
+        tray["cells"].append(cell)
 
 
 # ---- which tray -----------------------------------------------------------------------------------------------------
@@ -163,8 +251,7 @@ def _width(cell) -> float:
     """About how wide its compartment gets, to share the kinds between rows."""
     if cell["kind"] == "loose":
         return max(P.FINGERS, P.heap_volume(cell) / (25.0 * 40.0))
-    w, _, t = P.content_size(cell)
-    return math.ceil(cell["count"] * t / 25.0) * w
+    return math.ceil(P.pile_height(cell, 1) / 25.0) * P.content_size(cell)[0]
 
 
 def _splits(cells) -> Iterator[List[list]]:

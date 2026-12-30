@@ -13,6 +13,7 @@ FOOT, FREE = 0.4, 0.3       # the first layers are pressed out on the plate: the
 
 def ring(cell) -> m3d.Manifold:
     """The same hole as in the tray, its play included, with a thin wall around it."""
+    cell = P.bare(cell)
     play = P.play_of(cell)
     w, d = (v + play for v in P.content_size(cell)[:2])
     hole = tokens.hold(tokens.form_of(cell), w, d, play)

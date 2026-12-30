@@ -121,7 +121,7 @@ def _areas(plan, tray, well, w, d, h):
         middle = [(room[0] + room[2]) / 2, (room[1] + room[3]) / 2]
         size, held = [room[2] - room[0], room[3] - room[1]], None
         if well.fixed:
-            size = list(P.pile_size(plan, well))
+            cell, *size = P.layers_in(cell, *P.pile_size(plan, well))[0]        # the lowest kind's hole goes down to the floor
             form, hole = tokens.form_of(cell), None
             if tokens.is_cradled(cell):
                 held = (form, *size, P.play_of(cell))

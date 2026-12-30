@@ -126,7 +126,7 @@ def bulk(plan) -> float:
     """How much of the room under the boards the bare contents take, without any trays: 1.0 fills it."""
     total = 0.0
     for tray in plan["trays"]:
-        for cell in tray["cells"]:
+        for cell in map(P.bare, P.contents(tray)):
             a, b, t = P.content_size(cell)
             one = a * b * t * cell["count"] if cell["kind"] in ("cards", "stack") else P.heap_volume(cell) / P.AIR
             total += one * (plan["players"] if tray["per_player"] else 1)

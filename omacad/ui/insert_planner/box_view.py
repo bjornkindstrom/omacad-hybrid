@@ -29,6 +29,29 @@ def token_pile(shape: tokens.Form, w: float, d: float, t: float, count: int) -> 
     return core + m3d.Manifold.compose([one.translate([0, 0, i * t]) for i in range(count)])
 
 
+class Pile:
+    """Piles of several kinds, one after the other: the last has what is left."""
+
+    def __init__(self, cell, first: int):
+        self.cell, self.first = cell, first                 # number of the lowest kind among all in the tray, for its colour
+        self.left = [int(c["count"]) for c in P.layers(cell)]
+
+    def next(self, w: float, d: float, high: float) -> list:
+        """[(solid, colour)] around 0, 0 from z = 0. A larger kind rests on the step above the hole of those below it."""
+        out, at, step, below = [], 0.0, 0.0, 0.0
+        for i, ((one, a, b), hole, many) in enumerate(zip(P.layers_in(self.cell, w, d), tokens.holes(self.cell, w, d), P.per_pile(self.cell, high))):
+            if i and hole.area() > below + 1.0:
+                at = step
+            below, step = hole.area(), step + many * one["t"]
+            many = min(many, self.left[i])
+            self.left[i] -= many
+            if many:
+                size = (round(v - P.play_of(one), 3) for v in (a, b))
+                out.append((token_pile(tokens.form_of(one), *size, one["t"], many).translate([0, 0, at]), TOKENS[(self.first + i) % len(TOKENS)]))
+                at += many * one["t"]
+        return out
+
+
 def contents(plan, placed) -> list:
     """[(solid, colour, place index)]: cards as blocks lying in their wells, tokens as piles of their own shape,
     heaps as mixed tokens, figures as meeples in the players' colours."""
@@ -38,6 +61,7 @@ def contents(plan, placed) -> list:
             continue
         w, d, h = a.place["w"], a.place["d"], a.place["h"]
         left = {i: int(c["count"]) for i, c in enumerate(a.tray["cells"]) if c["kind"] == "stack"}
+        piles = {i: Pile(c, sum(len(P.layers(b)) for b in a.tray["cells"][:i])) for i, c in enumerate(a.tray["cells"]) if c.get("over")}
         wells = P.wells(plan, a.tray, w, d, h) or []
         for well in wells:
             kind = a.tray["cells"][well.cell]["kind"]
@@ -45,7 +69,7 @@ def contents(plan, placed) -> list:
                 pw, pd = P.pile_size(plan, well)
                 play = P.play_of(a.tray["cells"][well.cell])
                 size = (pw - play, pd - play, well.h - P.HEAD)
-                color = (0.95, 0.92, 0.84) if kind == "cards" else TOKENS[well.cell % len(TOKENS)]
+                color = (0.95, 0.92, 0.84) if kind == "cards" else TOKENS[sum(len(P.layers(c)) for c in a.tray["cells"][:well.cell]) % len(TOKENS)]
                 rooms = P.pile_places(plan, well)
             else:
                 cell = a.tray["cells"][well.cell]
@@ -61,6 +85,8 @@ def contents(plan, placed) -> list:
                 blocks = None
                 if kind == "stack":                         # the last pile has what is left
                     cell = a.tray["cells"][well.cell]
+                    if cell.get("over"):
+                        blocks = piles[well.cell].next(pw, pd, well.h - P.HEAD)
                     if P.on_edge(cell):
                         rolls = sum(x.cell == well.cell for x in wells)
                         many = min(left[well.cell], -(-int(cell["count"]) // rolls))
