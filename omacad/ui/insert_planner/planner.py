@@ -10,7 +10,7 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QFileDialog, QHBox
 
 from omacad import applog
 from omacad.hybrid_paths import DATA_DIR
-from omacad.model.game_insert import boards, design, pack, rescue, solids, tokens
+from omacad.model.game_insert import boards, design, heaps, pack, rescue, solids, tokens
 from omacad.model.game_insert import plan as P
 from omacad.ui.expr_spin import ExprDoubleSpinBox
 from omacad.ui.insert_planner import guide
@@ -46,6 +46,7 @@ class InsertPlanner(QDialog):
         split.setStretchFactor(0, 0)
         split.setStretchFactor(1, 1)
         split.setSizes([440, 800])
+        self.show_edge = False                              # turn the view at the next drawing
         self._before_close_up = None                        # how the view was shown before the page with tokens
         self.timer = QTimer(self)
         self.timer.setSingleShot(True)
@@ -94,6 +95,8 @@ class InsertPlanner(QDialog):
             area.setWidget(page)
             self.stack.addWidget(area)
             page.changed.connect(self.design_changed if page is self.designer else self.changed)
+            if isinstance(page, guide.TokensPage):
+                page.edge_chosen.connect(self._edge_chosen)
             if isinstance(page, guide.ContentsPage):
                 page.entry_chosen.connect(self.show_tray)
         self.cmb_step.activated.connect(self.go)
@@ -234,11 +237,11 @@ class InsertPlanner(QDialog):
     def _close_up(self) -> bool:
         """While tokens are measured, their tray is shown alone and open; after that the view is as it was. True: draw it."""
         entry = self.page.entry if isinstance(self.page, guide.TokensPage) else None
-        boxes = (self.chk_only, self.chk_lids)
+        boxes = (self.chk_only, self.chk_lids, self.chk_filled)
         if (entry is not None) == (self._before_close_up is not None):
             wish = None
         elif entry is not None:
-            self._before_close_up, wish = tuple(c.isChecked() for c in boxes), (True, False)
+            self._before_close_up, wish = tuple(c.isChecked() for c in boxes), (True, False, self.chk_filled.isChecked())
         else:
             wish, self._before_close_up = self._before_close_up, None
         for c, on in zip(boxes, wish or ()):
@@ -390,6 +393,30 @@ class InsertPlanner(QDialog):
         self._close_up()
         self._show_tray_fields()
         self.draw()
+        if self.show_edge:
+            self.show_edge = False
+            self._turn_to_edge()
+
+    def _edge_chosen(self):
+        """What lies in the tray would hide the edge."""
+        self.show_edge = True
+        self.chk_filled.blockSignals(True)
+        self.chk_filled.setChecked(False)
+        self.chk_filled.blockSignals(False)
+
+    def _turn_to_edge(self):
+        """The view from the other side of the tray, over the wall there: the edge in the bottom of the heap that is chosen is seen."""
+        entry = getattr(self.page, "entry", None)
+        a = next((a for a in self.placed if entry and a.tray is entry[0]), None)
+        part = next((p for p in self.parts if a and p.place == a.index and not p.is_lid), None)
+        if part is None:
+            return
+        size = tuple(a.place[k] for k in "wdh")
+        well = next((x for x in P.wells(self.plan, a.tray, *size) or () if a.tray["cells"][x.cell] is entry[1]), None)
+        found = heaps.slopes(self.plan, a.tray, well, *size) if well else []
+        if found:
+            x, y = {"front": (0, -1), "back": (0, 1), "left": (-1, 0), "right": (1, 0)}[found[0].side]
+            self.view.turn_to((y, -x) if part.turned else (-x, -y))        # a turned tray stands a quarter turn on
 
     def draw(self):
         self.view.show_insert(self.plan, self.placed, self.parts, self.sld_lift.value() / 100.0, self.chk_lids.isChecked(),

@@ -226,6 +226,41 @@ def draw_card(d: Pen):
     d.tag(QPointF(62, 64), "without sleeve")
 
 
+def draw_edge(d: Pen):
+    """The tray cut through, with the edge between floor and wall where it is made."""
+    shape, slides, side = d.values.get("bottom") or "round", d.values.get("slides"), d.values.get("reach", "auto")
+    x0, x1, top, floor, wall = 60.0, 320.0, 66.0, 160.0, 7.0
+    ends = side in ("auto", "left", "right") if slides else side in ("left", "right")       # cut along the lid's way, or across it
+    at_left = side in ("left", "front") or side == "auto" and not slides
+    low = top + 16 if slides and ends else top              # the end where the lid slides out
+    size = 0.0 if shape == "plain" else max(14.0, min(74.0, d.values.get("slope", 8.0) * 2.6))
+    d.poly([QPointF(x0, top), QPointF(x0 + wall, top), QPointF(x0 + wall, floor), QPointF(x1 - wall, floor), QPointF(x1 - wall, low),
+            QPointF(x1, low), QPointF(x1, floor + wall), QPointF(x0, floor + wall)], d.blue)
+    if size:
+        for left in (True, False) if d.values.get("around") else (at_left,):
+            corner, way = (x0 + wall, 1) if left else (x1 - wall, -1)
+            path = QPainterPath(QPointF(corner, floor))
+            path.lineTo(corner, floor - size)
+            if shape == "round":
+                path.quadTo(corner + way * size * 0.18, floor - size * 0.18, corner + way * size, floor)
+            else:
+                path.lineTo(corner + way * size, floor)
+            path.closeSubpath()
+            d.p.setPen(QPen(d.hot, 1.6))
+            d.p.setBrush(shade(d.blue, 1.15))
+            d.p.drawPath(path)
+    if slides and ends:
+        d.poly([QPointF(x0 + 70, top + 5), QPointF(x1 + 40, top + 5), QPointF(x1 + 40, top + 11), QPointF(x0 + 70, top + 11)], d.wood)
+        d.tag(QPointF(x1 - 70, top - 22), "The lid slides out here \u2192")
+    elif slides:                                            # the rails, seen from the end
+        for x, way in ((x0 + wall, 1), (x1 - wall, -1)):
+            d.poly([QPointF(x, top), QPointF(x + way * 12, top), QPointF(x, top + 11)], d.wood)
+        d.tag(QPointF(190, top - 22), "The rails of the lid")
+    text = {"round": "Rounded", "chamfer": "Chamfer", "plain": "Straight"}[shape]
+    d.tag(QPointF(190, 112), text + (", on all sides" if size and d.values.get("around") else ""), d.hot, True)
+    d.tag(QPointF(190, 193), "Cut through the tray")
+
+
 def draw_loose(d: Pen):
     if d.active in ("heap0", "heap1", "heap2"):
         at = dict(at=(190, 58))
@@ -245,6 +280,8 @@ def draw_loose(d: Pen):
         d.size(q(120, 0, 0) + QPointF(14, 0), q(120, 0, 34) + QPointF(14, 0), "heap2", "Depth", (40, 0))
         d.tag(QPointF(72, 20), "In any square box")
         return
+    if d.active == "slope":
+        return draw_edge(d)
     d.jug(130, 188, 104, 160, 0.62)
     d.size(QPointF(118, 188), QPointF(118, 89), "dl", "Read here", (-52, 0))
     d.tag(QPointF(310, 40), "Pour them in,")

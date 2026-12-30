@@ -540,3 +540,27 @@ def test_how_tokens_lie_is_chosen_in_the_guide(planner):
     box.setCurrentIndex(0)
     box.activated.emit(0)
     assert "standing" not in cell
+
+
+def test_choosing_the_bottom_shows_where_the_edge_is(planner):
+    page = page_of(planner, guide.TokensPage)
+    page.add("loose")
+    fields = page.fields["loose"]
+    fields["dl"].setValue(3.0)
+    planner.refresh()
+    assert planner.chk_filled.isChecked()
+    for shape in ("round", "chamfer"):
+        planner.view.azimuth = -60.0
+        fields["bottom"].setCurrentIndex(fields["bottom"].findData(shape))
+        fields["bottom"].activated.emit(fields["bottom"].currentIndex())
+        assert page.picture.active == "slope" and page.picture.values["bottom"] == shape and page.picture.values["slides"]
+        assert not planner.chk_filled.isChecked()
+        planner.refresh()
+        a = next(a for a in planner.placed if a.tray is page.entry[0])
+        turned = next(p for p in planner.parts if p.place == a.index).turned
+        off = (planner.view.azimuth - (0.0 if turned else -90.0) + 180.0) % 360.0 - 180.0        # over the wall across from the edge
+        assert abs(off) <= 30.0
+        page.picture.grab()
+    page_of(planner, guide.BoxPage)
+    planner.refresh()
+    assert planner.chk_filled.isChecked()                           # as it was before

@@ -587,6 +587,7 @@ class ContentsPage(Page):
     kinds = ()
     add_labels = {}
     entry_chosen = Signal(str)          # the id of the tray it lies in
+    edge_chosen = Signal()              # for the bottom of a heap
 
     def __init__(self, planner):
         super().__init__(planner)
@@ -1044,15 +1045,31 @@ class TokensPage(ContentsPage):
         for text, value in (("Omacad chooses", None), ("Rounded", "round"), ("Chamfer", "chamfer"), ("Straight", "plain")):
             f["bottom"].addItem(text, value)
         f["bottom"].setToolTip("The edge between floor and walls in this heap's compartment: small parts slide up it to the finger. "
-                               "Omacad rounds the side one reaches in from. The slope above a tray's foot is always there")
+                               "It lies at the end where a sliding lid opens, clear of the lid's rails; Reach in from, when you design a tray, moves it. "
+                               "The slope above a tray's foot is always there")
         f["bottom"].setAccessibleName("Bottom edge")
-        f["bottom"].activated.connect(lambda _i: self._store())
+        f["bottom"].activated.connect(lambda _i: self._edge_chosen())
         form.addRow("Bottom edge:", f["bottom"])
         f["slope"] = self.number(form, "Edge size:", "slope", 1, 40, "How far in over the floor, and up the wall. It gets smaller "
                                  "where there is no room. Large edges take more plastic")
         f["around"] = QCheckBox("On all sides")
-        f["around"].toggled.connect(lambda _on: self._store())
+        f["around"].toggled.connect(lambda _on: self._edge_chosen())
         form.addRow("", f["around"])
+
+    def _edge_chosen(self):
+        """What was chosen, and a picture of it."""
+        if not self.loading:
+            self.edge_chosen.emit()
+            self._store()
+            self.show_picture("slope")
+
+    def values(self) -> dict:
+        got = super().values()
+        if self.entry and self.entry[1]["kind"] == "loose":
+            cell = self.entry[1]
+            got.update(bottom=cell.get("bottom"), around=bool(cell.get("around")), slope=cell.get("slope", 8.0),
+                       reach=cell.get("reach", "auto"), slides=P.slides(self.plan, self.entry[0]))
+        return got
 
     def _unit_chosen(self):
         if self.entry:

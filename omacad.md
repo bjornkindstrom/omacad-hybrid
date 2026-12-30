@@ -104,6 +104,12 @@ Kör aldrig tester på den riktiga skärmen (Björns regel, `~/.claude/CLAUDE.md
 
 # Dagbok (senaste först)
 
+## Game Insert: bottenkanten där locket öppnas, och bild av valet — 2026-12-30 (0.9.9.80.348, Björn)
+- **Orsak**: `design.reach` valde alltid framsidan för en lös hög. Där hänger lockets kanal över kanten. Med skjutlock provas nu högra gaveln (där locket dras ut), sedan vänstra, och framsidan bara när facket inte når någon gavel. Presslock är som förut. `reach` valt för hand gäller alltid.
+- **Bilden**: `pictures.draw_edge` ritar lådan i genomskärning när en kant väljs (`edge_chosen`). `InsertPlanner._turn_to_edge` vrider vyn, och *Contents* stängs av, för högen täcker kanten. Rutan får tillbaka sitt läge när man lämnar tokensidan.
+- **CI**: bygget av .346 föll för att `dialogs.base.SIDE_HOST` pekade på ett raderat huvudfönster från en tidigare testfil. `conftest.close_windows_of_the_file` nollställer den nu.
+- Test: `test_the_edge_is_where_no_rail_of_the_lid_hangs_over_it`, `test_choosing_the_bottom_shows_where_the_edge_is`.
+
 ## Game Insert: lös hög som blandade tokens, snabbare förhandsvisning — 2026-12-30 (0.9.9.80.347, Björn)
 - `ui/insert_planner/heap_picture.py`: två lager tokens ovanpå en enkel kärna, fast frö, minns svaret per storlek. Högst ca `MANY` 120 per hög; en stor hög får större tokens i stället för fler. Bara bild, tokens i högen har ingen koppling till de verkliga måtten.
 - **Orsak till långsam omritning**: varje kropp gick genom `set_body_color` (ett ångrasteg med yt- och kantanalys), och alla nät räknades om vid varje ändring. `BoxView` sätter nu färgen direkt, och `_reuse_mesh` återanvänder nätet när trianglarna är desamma.

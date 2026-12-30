@@ -1,4 +1,12 @@
-# Hybrid-experiment — 0.9.9.80.347
+# Hybrid-experiment — 0.9.9.80.348
+
+## 0.9.9.80.348 - 2026-12-30
+
+### Added
+- **Game Insert: see what the bottom edge looks like.** Choosing one shows the tray cut through in the guide, and the preview turns to the edge with the contents hidden.
+
+### Fixed
+- **Game Insert: the edge at the bottom of a loose heap is at the end where the sliding lid opens**, not under one of the lid's rails. *Reach in from*, when you design a tray, still moves it.
 
 ## 0.9.9.80.347 - 2026-12-30
 

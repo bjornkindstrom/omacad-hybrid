@@ -39,7 +39,7 @@ def test_the_edge_runs_into_the_wall_without_a_ledge(values, cell):
     plan, tray, size, well, solid = heap_tray(cell, **values)
     floor = P.slab(plan, tray)
     found = heaps.slopes(plan, tray, well, *size)
-    assert [s.side for s in found] == (list(heaps.SIDES) if cell.get("around") else ["front"])
+    assert [s.side for s in found] == (list(heaps.SIDES) if cell.get("around") else ["front" if values.get("lids") == "press" else "right"])
     top = floor + max(s.size for s in found) + 1.0
     for along in "xy":
         for p, q in inside_edges(solid, well, along):               # nothing level to stand on above the floor
@@ -50,12 +50,22 @@ def test_the_edge_runs_into_the_wall_without_a_ledge(values, cell):
 def test_a_chamfer_has_the_size_that_was_chosen():
     plan, tray, size, well, solid = heap_tray({"bottom": "chamfer", "slope": 12.0})
     one, = heaps.slopes(plan, tray, well, *size)
-    assert (one.side, one.shape, one.size, one.face) == ("front", "chamfer", 12.0, plan["wall"])
-    floor, middle = P.slab(plan, tray), well.x + well.width / 2
+    assert (one.side, one.shape, one.size, one.face) == ("right", "chamfer", 12.0, size[0] - plan["wall"])
+    floor, middle = P.slab(plan, tray), well.y + well.depth / 2
     for up in (5.0, 8.0, 11.5):
         cut = solid.slice(floor + up)
-        ys = np.concatenate([r for r in (cut ^ type(cut).square([0.2, 30]).translate([middle, 0])).to_polygons()])[:, 1]
-        assert ys.max() == pytest.approx(plan["wall"] + 12.0 - up, abs=0.01)
+        xs = np.concatenate([r for r in (cut ^ type(cut).square([30, 0.2]).translate([size[0] - 30, middle])).to_polygons()])[:, 0]
+        assert xs.min() == pytest.approx(size[0] - plan["wall"] - 12.0 + up, abs=0.01)
+
+
+def test_the_edge_is_where_no_rail_of_the_lid_hangs_over_it():
+    side = lambda cell={}, others=(), **values: [s.side for s in heaps.slopes(*(lambda p, t, size, w, _s: (p, t, w, *size))(
+        *heap_tray(cell, others, **values)))]
+    for cell in ({}, {"bottom": "round"}, {"bottom": "chamfer"}):
+        assert side(cell) == ["right"] and side(cell, lids="press") == ["front"]
+        assert side({**cell, "reach": "back"}) == ["back"]                     # as was asked for
+    piles = [P.new_cell("stack", name=f"Kind {i}", shape="round", w=25.0, count=20) for i in range(2)]
+    assert side({}, piles)[0] in ("left", "right")
 
 
 @pytest.mark.parametrize("values", STYLES)
@@ -76,11 +86,11 @@ def test_a_large_edge_is_hollow_behind_its_skin():
     plan, tray, size, well, solid = heap_tray({"bottom": "chamfer", "slope": 16.0})
     hollow, = [p for p in solid.decompose() if p.volume() < 0]
     side = 16.0 - P.SKIN * math.sqrt(2)
-    whole = side ** 2 / 2 * well.width
+    whole = side ** 2 / 2 * well.depth
     assert 0.8 * whole < -hollow.volume() <= whole + 0.01              # the slope above the foot takes a little of it
     x0, y0, z0, x1, y1, z1 = hollow.bounding_box()
-    assert y0 >= plan["wall"] - 1e-6 and z0 >= P.slab(plan, tray) - 1e-6      # neither the wall nor the floor gets thinner
-    assert y1 <= plan["wall"] + side + 1e-6 and x0 >= well.x - 1e-6 and x1 <= well.x + well.width + 1e-6
+    assert x1 <= size[0] - plan["wall"] + 1e-6 and z0 >= P.slab(plan, tray) - 1e-6      # neither the wall nor the floor gets thinner
+    assert x0 >= size[0] - plan["wall"] - side - 1e-6 and y0 >= well.y - 1e-6 and y1 <= well.y + well.depth + 1e-6
     small = heap_tray({"bottom": "chamfer", "slope": 4.0})[-1]
     assert all(p.volume() > 0 for p in small.decompose())
 

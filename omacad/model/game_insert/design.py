@@ -437,7 +437,11 @@ def reach(plan, tray, well: P.Well, w: float, d: float) -> List[Optional[str]]:
         return [None] * well.rows
     taken = tagged_sides(tray, key_of(tray, well.cell))
     if not well.fixed:
-        return [next((s for s in SIDES if s not in taken), None) if wish == "auto" else None if wish in taken else wish]
+        order = SIDES
+        if P.slides(plan, tray):                            # no rail for the lid hangs over an end; it slides out at the right one
+            ends = outer_sides(plan, well, w, d)
+            order = [s for s in ("right", "left") if s in ends] + list(SIDES)
+        return [next((s for s in order if s not in taken), None) if wish == "auto" else None if wish in taken else wish]
     outer = [s for s in outer_sides(plan, well, w, d) if s not in taken]
     outer.sort(key=lambda s: opening_at(plan, tray["cells"][well.cell], well, s) < P.FINGER - 0.01)      # where a finger has room first
     if wish in taken:
