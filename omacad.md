@@ -104,6 +104,14 @@ Kör aldrig tester på den riktiga skärmen (Björns regel, `~/.claude/CLAUDE.md
 
 # Dagbok (senaste först)
 
+## Tokenformen: rak bild, symmetri och mjuka kurvor — 2026-12-30 (0.9.9.80.356, Björn)
+- **Rak bild**: `trace.straighten` ger en 3 × 3-matris. Först vridning (`lean`, eller 45° därifrån om formen är lika symmetrisk där och får fler raka sidor), sedan minsta kvadrat på linjer som nästan är vågräta eller lodräta. Lutningen rättas bara när de är minst `MOSTLY` 35 % av omkretsen. `warp` flyttar fotot och låter kanten fortsätta utanför, så att nästa spårning inte ser ett hål.
+- **Begränsning**: en token som verkligen är svagt konisk (under ca 8°) rätas också upp. Ångra ger fotot som det togs, och då rörs det inte förrän man trycker *Straighten* (`Canvas.upright` = `False`).
+- **Kurvor**: `curves.bend` drar en Bézier mellan punkterna. `corners[i]` = `True` hörn, `False` mjuk, `None` avgörs av formen. `trace._fitted` tar bort punkter så länge kurvan håller sig nära kanten, som `_finer` lägger mellan pixlarna. En båge svänger dubbelt så mycket på dubbla sträckan, ett hörn lika mycket; så skiljs de åt.
+- **Symmetri**: `curves.Mirror`. `Canvas.points` är då bara den ritade delen, från linje till linje; `spots()` ger allt runt om och `source` är hela formen som delen skars ur, så att linjen kan flyttas fram och tillbaka.
+- Lådan läser fortfarande bara `cell["outline"]`. `cell["handles"]` är punkterna att fortsätta med; saknas de blir alla punkter hörn, så gamla former ser ut som förut.
+- Provat på Björns foto (två brickor, beskuret till den ena). Inte provutskrivet. Test: `tests/test_game_insert_outline.py`.
+
 ## Skjutlock: tjockare lock och hårdare snäpp, även mot foten — 2026-12-30 (0.9.9.80.355, rapport 20261230-125145)
 - **Orsak**: locket var 1,0 mm. Tungans raka sida var bara 0,5 mm hög, så knölen tog i en smal remsa. I lockets ändar var greppet om foten 0,25 mm, ungefär lika mycket som utskriftens fel.
 - **Locket**: `P.LID_PLATE` 1,6 och `SLIDE_NEST` 1,6; `SEAT` är summan. Rälsen, knölen och tungan räknas från plattans ovansida (`over`), så de följer med om tjockleken ändras.

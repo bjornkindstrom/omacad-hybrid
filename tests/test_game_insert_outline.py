@@ -1,4 +1,5 @@
 """Tokens with an outline of their own: traced in a photo, moved by hand, and the hole they get."""
+import json
 import math
 
 import manifold3d as m3d
@@ -12,7 +13,7 @@ from shapely import affinity
 from shapely.geometry import Polygon
 
 from omacad.model.document import Document
-from omacad.model.game_insert import design, pack, solids, tokens, trace
+from omacad.model.game_insert import curves, design, pack, solids, tokens, trace
 from omacad.model.game_insert import plan as P
 from omacad.ui.insert_planner import InsertPlanner, box_view, guide
 from omacad.ui.insert_planner.outline_dialog import OutlineDialog, pixels, read_photo
@@ -241,4 +242,196 @@ def test_the_photo_is_cropped_and_that_is_one_step():
     drag(canvas, (90, 40), (310, 260))
     shift = {(round(a.x() - b.x()), round(a.y() - b.y())) for a, b in zip(mine, canvas.points)}
     assert len(mine) == len(canvas.points) and len(shift) == 1
+    dlg.deleteLater()
+
+
+PETALS = [(-200, -200), (-80, -200), (-40, -185), (0, -150), (40, -185), (80, -200), (200, -200), (200, -80), (185, -40), (150, 0),
+          (185, 40), (200, 80), (200, 200), (80, 200), (40, 185), (0, 150), (-40, 185), (-80, 200), (-200, 200), (-200, 80), (-185, 40),
+          (-150, 0), (-185, -40), (-200, -80)]
+
+
+def slanted(points, turn, p, r):
+    """As a camera sees it that is turned and not held level."""
+    c, s = math.cos(math.radians(turn)), math.sin(math.radians(turn))
+    out = []
+    for x, y in points:
+        x, y = c * x - s * y, s * x + c * y
+        deep = 1 + (p * x + r * y) / 200
+        out.append((x / deep, y / deep))
+    return out
+
+
+def slopes(points, least):
+    """Degrees from level or upright of each long line that is nearly so."""
+    found = []
+    for (x0, y0), (x1, y1) in zip(points, points[1:] + points[:1]):
+        a = abs((math.degrees(math.atan2(y1 - y0, x1 - x0)) + 45) % 90 - 45)
+        if math.hypot(x1 - x0, y1 - y0) > least and a < 12:
+            found.append(a)
+    return found
+
+
+@pytest.mark.parametrize("turn, p, r", ((0, 0, 0), (1.5, 0.02, -0.03), (-12, 0.04, 0.03), (30, -0.03, 0.04)))
+def test_a_slanted_photo_is_straightened(turn, p, r):
+    matrix, got = trace.straighten(slanted(PETALS, turn, p, r))
+    assert len(slopes(got, 80)) == 8 and max(slopes(got, 80)) < 1e-6
+    out = trace.outline(got)
+    assert alike(out, [(x / 400, y / 400) for x, y in PETALS]) > 0.985
+    assert Polygon(got).area == pytest.approx(Polygon(slanted(PETALS, turn, p, r)).area, rel=0.02)
+
+
+def test_a_free_shape_is_only_turned():
+    round_ = [(100 * math.cos(a / 20 * math.pi), 80 * math.sin(a / 20 * math.pi)) for a in range(40)]
+    for shape in (round_, HEART):
+        matrix, got = trace.straighten(shape)
+        assert np.allclose(matrix[2], (0, 0, 1)) and np.linalg.det(matrix) == pytest.approx(1)
+        assert Polygon(got).area == pytest.approx(Polygon(shape).area)
+
+
+def test_the_window_straightens_the_photo_too():
+    rgb = np.ascontiguousarray(photo(slanted([(1.3 * x, 1.3 * y) for x, y in PETALS], 9, 0.03, -0.03)))
+    dlg = OutlineDialog(None, 30.0)
+    dlg.show()
+    dlg.take(QImage(rgb.data, 400, 300, 1200, QImage.Format.Format_RGB888).copy())
+    canvas = dlg.canvas
+    points = trace.fewer(canvas.curve(), 0.001)
+    assert canvas.upright and len(slopes(points, 26)) >= 5 and max(slopes(points, 26)) < 0.5
+    again = trace.trace(pixels(canvas.image))                   # the photo went along with the points
+    assert alike(again, points) > 0.96
+    straight = dlg.outline()
+    assert alike(straight, [(x / 400, y / 400) for x, y in PETALS]) > 0.95
+    dlg.sld_smooth.setValue(35)                                 # looked for again: still straight, the photo is left alone
+    assert canvas.upright and max(slopes(trace.fewer(canvas.curve(), 0.001), 26)) < 0.5
+    canvas.undo()
+    canvas.undo()                                               # as it was taken
+    assert canvas.upright is False and alike(trace.outline(canvas.curve()), straight) < 0.95
+    dlg.sld_smooth.setValue(30)
+    assert canvas.upright is False
+    dlg.btn_straight.click()
+    assert canvas.upright and alike(dlg.outline(), straight) > 0.97
+    assert all(b.width() >= b.sizeHint().width() for b in (dlg.btn_photo, dlg.btn_straight, dlg.btn_undo))
+    dlg.deleteLater()
+
+
+def test_a_drawing_on_paper_is_straightened():
+    dlg = OutlineDialog([(-0.5, -0.24), (0.5, -0.26), (0.5, 0.25), (-0.49, 0.25)], 30.0)
+    dlg.btn_straight.click()
+    assert len(dlg.outline()) == 4 and max(slopes(dlg.outline(), 0.1)) < 1e-3
+    dlg.canvas.undo()
+    assert dlg.outline()[0][1] != dlg.outline()[1][1]
+    dlg.deleteLater()
+
+
+def test_curves_are_round_and_corners_sharp():
+    ring = [(100 * math.cos(a * math.pi / 5), 100 * math.sin(a * math.pi / 5)) for a in range(10)]
+    assert Polygon(curves.smooth(ring)).area == pytest.approx(math.pi * 100 ** 2, rel=0.004)
+    square = [(0, 0), (10, 0), (10, 10), (0, 10)]
+    assert curves.smooth(square) == square and curves.sharp(square) == [True] * 4
+    assert Polygon(curves.smooth(square, [False] * 4)).area > 130         # made soft by hand
+    assert Polygon(curves.smooth(ring, [True] * 10)).area == pytest.approx(Polygon(ring).area)
+
+
+def test_a_round_token_in_a_photo_is_round_with_few_points():
+    ring = [(200 * math.cos(a * math.pi / 60), 200 * math.sin(a * math.pi / 60)) for a in range(120)]
+    points, corners = trace.find(photo(ring))
+    assert len(points) < 24 and not any(corners)
+    assert alike(trace.outline(curves.smooth(points, corners)), [(x / 400, y / 400) for x, y in ring]) > 0.985
+
+
+@pytest.mark.parametrize("mode, count", (("x", 2), ("y", 2), ("xy", 4)))
+@pytest.mark.parametrize("angle", (0.0, 20.0))
+def test_a_mirror_cuts_and_gives_the_whole_again(mode, count, angle):
+    turned = list(affinity.rotate(Polygon(PETALS), angle, origin=(0, 0)).exterior.coords)[:-1]
+    mirror = curves.Mirror(mode, 0.0, 0.0, angle)
+    for _ in range(count):
+        points, corners = mirror.cut(turned, [True] * len(turned))
+        assert len(points) < len(turned) / count + 3 and min(mirror.off(i, p) for i in range(len(mode)) for p in points) > -1e-6
+        assert alike([p for p, _, _ in mirror.whole(points)], turned) > 0.999
+        mirror = mirror.other()
+    assert mirror == curves.Mirror(mode, 0.0, 0.0, angle)
+    assert curves.Mirror(mode, 900.0, 900.0).cut(turned) is None
+    fits = curves.best(mode, [(x + 7, y - 4) for x, y in turned], angle)
+    assert ("x" not in mode or abs(fits.x - 7) < 4) and ("y" not in mode or abs(fits.y + 4) < 4)
+
+
+def click(canvas, *points):
+    for q in points:
+        QTest.mouseClick(canvas, Qt.MouseButton.LeftButton, pos=canvas.to_px(QPointF(*q)).toPoint())
+
+
+def choose(dlg, name):
+    dlg.cmb_mirror.setCurrentText(name)
+    dlg.cmb_mirror.activated.emit(dlg.cmb_mirror.currentIndex())
+
+
+def test_only_one_side_is_drawn():
+    dlg = OutlineDialog()
+    dlg.show()
+    choose(dlg, "Left and right")
+    dlg.draw()
+    canvas = dlg.canvas
+    click(canvas, (200, 100), (300, 100), (300, 250), (201, 250))         # the last one is set on the line and ends it
+    assert not canvas.drawing and len(canvas.points) == 4 and canvas.points[-1].x() == pytest.approx(200)
+    assert alike(dlg.outline(), [(-0.5, -0.375), (0.5, -0.375), (0.5, 0.375), (-0.5, 0.375)]) > 0.97
+    drag(canvas, (100, 100), (80, 90))                                    # the image of a point moves the point itself
+    assert canvas.points[1].x() == pytest.approx(320, abs=2) and canvas.points[1].y() == pytest.approx(90, abs=2)
+    canvas.undo()
+    assert canvas.points[1].x() == pytest.approx(300, abs=2)
+    drag(canvas, (200, 200), (220, 200))                                  # the line itself
+    assert canvas.mirror.x == pytest.approx(220, abs=2) and dlg.outline()
+    assert max(x for x, _ in canvas.curve()) - min(x for x, _ in canvas.curve()) == pytest.approx(160, abs=4)
+    canvas.undo()
+    choose(dlg, "None")                                                   # what is seen stays
+    assert canvas.mirror is None and max(q.x() for q in canvas.points) - min(q.x() for q in canvas.points) == pytest.approx(200, abs=3)
+    dlg.deleteLater()
+
+
+def test_a_quarter_is_drawn():
+    dlg = OutlineDialog()
+    dlg.show()
+    choose(dlg, "Both ways")
+    dlg.draw()
+    click(dlg.canvas, (200, 100), (280, 120), (300, 200))
+    assert not dlg.canvas.drawing and len(dlg.canvas.spots()) == 8
+    x, y = np.array(dlg.outline()).T
+    assert (x.max(), y.max()) == pytest.approx((0.5, 0.5), abs=0.02) and (x.min(), y.min()) == pytest.approx((-0.5, -0.5), abs=0.02)
+    dlg.deleteLater()
+
+
+def test_symmetry_on_a_photo_and_when_opened_again():
+    dlg = with_photo()
+    canvas = dlg.canvas
+    choose(dlg, "Left and right")
+    assert canvas.mirror and alike(dlg.outline(), [(-x, y) for x, y in dlg.outline()]) > 0.999
+    one = dlg.outline()
+    dlg.btn_side.click()
+    assert dlg.outline() != one and alike(dlg.outline(), one) > 0.93
+    steps = len(canvas.past)
+    dlg.sld_smooth.setValue(45)                                           # one step, and still symmetrical
+    assert canvas.mirror and len(canvas.past) == steps + 1
+    turn = [at for kind, _, at in canvas.handles() if kind == "turn"][0]
+    QTest.mousePress(canvas, Qt.MouseButton.LeftButton, pos=turn.toPoint())
+    QTest.mouseMove(canvas, (turn + QPointF(25, 0)).toPoint())
+    QTest.mouseRelease(canvas, Qt.MouseButton.LeftButton, pos=(turn + QPointF(25, 0)).toPoint())
+    assert 3 < abs(canvas.mirror.angle) < 45
+    assert alike(dlg.outline(), [(-x, y) for x, y in dlg.outline()]) > 0.995       # the line stands upright in the tray
+    for quarter in range(2):
+        kept, shape = dlg.handles(), dlg.outline()
+        again = OutlineDialog(shape, 30.0, handles=json.loads(json.dumps(kept)))
+        assert again.canvas.mirror.mode == "xy"[quarter] and len(again.canvas.points) < 30
+        assert alike(again.outline(), shape) > 0.985
+        again.deleteLater()
+        dlg.turn()
+    dlg.deleteLater()
+
+
+def test_a_double_click_makes_a_corner_of_a_curve():
+    dlg = OutlineDialog([(-0.5, 0.5), (-0.5, -0.5), (0.5, -0.5), (0.5, 0.5)], 30.0)
+    dlg.show()
+    canvas = dlg.canvas
+    pos = canvas.to_px(canvas.points[0]).toPoint()
+    QTest.mouseDClick(canvas, Qt.MouseButton.LeftButton, pos=pos)
+    assert canvas.corners[0] is False and len(canvas.curve()) > 4
+    QTest.mouseDClick(canvas, Qt.MouseButton.LeftButton, pos=pos)
+    assert canvas.corners[0] is True and len(canvas.curve()) == 4
     dlg.deleteLater()

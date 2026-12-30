@@ -1,4 +1,15 @@
-# Hybrid-experiment — 0.9.9.80.355
+# Hybrid-experiment — 0.9.9.80.356
+
+## 0.9.9.80.356 - 2026-12-30
+
+### Added
+- **Shape of the token: the photo is straightened by itself.** It is turned, and the slant of a camera that was not held level is taken away, so that the token's sides are level and upright. Undo shows the photo as it was taken, *Straighten* does it again.
+- **Symmetry**: left and right, top and bottom, or both ways. Only one side (or quarter) is drawn or changed and the rest follows. The line can be moved and turned, and *Use the other side* chooses which side is copied.
+- **Soft curves**: the outline runs as a curve through the points. Double-click a point to make it a corner or a curve.
+
+### Changed
+- An outline found in a photo follows the edge more closely, with real corners and round curves and with fewer points.
+- An outline opened again keeps its points, corners and symmetry.
 
 ## 0.9.9.80.355 - 2026-12-30
 

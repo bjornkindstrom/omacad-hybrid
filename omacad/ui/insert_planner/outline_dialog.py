@@ -1,22 +1,26 @@
 """A token's own outline: traced in a photo, or drawn as points, with the hole it gets shown beside it."""
 import copy
+import math
+from dataclasses import replace
 from typing import List, Optional
 
 import numpy as np
 from PySide6.QtCore import QBuffer, QByteArray, QIODevice, QPointF, QRect, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QFontMetricsF, QImage, QImageReader, QKeySequence, QPainter, QPainterPath, QPen, QPolygonF, QShortcut
-from PySide6.QtWidgets import (QApplication, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QHBoxLayout, QLabel, QPushButton,
+from PySide6.QtWidgets import (QApplication, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QHBoxLayout, QLabel, QPushButton,
                                QSlider, QVBoxLayout, QWidget)
 
-from omacad.model.game_insert import tokens, trace
+from omacad.model.game_insert import curves, tokens, trace
 from omacad.ui import theme
 from omacad.ui.expr_spin import ExprDoubleSpinBox
 
-SHOWN, TRACED = 1000, 360           # largest side of the photo on screen, and where the outline is looked for
+SHOWN, TRACED = 1600, 500           # largest side of the photo on screen, and where the outline is looked for
 BLANK = 400.0                       # the empty paper to draw on
 NEAR = 9.0                          # pixels from a point or a line that take hold of it
 LOUPE, LARGER = 62.0, 3.0          # radius of the loupe beside the mouse, and how much it enlarges
 SMALLEST = 20                       # pixels, a smaller frame is a slip of the hand
+FINE = 0.0008                       # part of the size: a curve is kept with as few points as this allows
+SYMMETRY = {"None": None, "Left and right": "x", "Top and bottom": "y", "Both ways": "xy"}
 CLOSEST = 12.0                      # how far one can zoom in
 KINDS = ("*.png", "*.jpg", "*.jpeg", "*.webp", "*.bmp")
 
@@ -58,6 +62,11 @@ def pixels(image: QImage) -> np.ndarray:
     return rows[:, :flat.width() * 3].reshape(flat.height(), flat.width(), 3).copy()
 
 
+def picture(rgb: np.ndarray) -> QImage:
+    rgb = np.ascontiguousarray(rgb)
+    return QImage(rgb.data, rgb.shape[1], rgb.shape[0], rgb.shape[1] * 3, QImage.Format.Format_RGB888).copy()
+
+
 class Canvas(QWidget):
     """The photo with the outline on it. Points are in the photo's pixels, or on a blank paper of 400 x 400."""
     changed = Signal()
@@ -69,10 +78,15 @@ class Canvas(QWidget):
         self.image: Optional[QImage] = None
         self.points: List[QPointF] = []
         self.drawing = False                    # clicks add points until the first one is clicked again
+        self.corners: List[Optional[bool]] = [] # for each point: a corner, a soft turn, or None: goes by the shape
+        self.mirror: Optional[curves.Mirror] = None     # then `points` is only the drawn side, from line to line
+        self.source = None                      # the whole outline that the drawn side was cut from: (points, corners)
         self.past: list = []
+        self.upright: Optional[bool] = None     # the photo is straightened; False: found but as it was taken; None: neither
         self.cropping = False                   # the next drag is a frame around what to keep
         self.zoom, self.moved = 1.0, QPointF()  # 1 shows all of it; how far it is moved from the middle
-        self._held = -1
+        self._held, self._copy, self._moving = -1, (), False    # the point in hand, its image, and whether it has moved
+        self._line: Optional[tuple] = None      # the line in hand: ("move", 0) or ("turn", way), and the outline it cuts
         self._mouse, self._over = QPointF(), False
         self._from: Optional[QPointF] = None    # where the middle button took hold
         self._corner: Optional[QPointF] = None  # first corner of the frame, in the photo's pixels
@@ -124,27 +138,65 @@ class Canvas(QWidget):
 
     # ---- changes ----------------------------------------------------------------------------------------------------
     def remember(self):
-        self.past.append((self.image, [QPointF(q) for q in self.points], self.drawing))
+        self.past.append((self.image, [QPointF(q) for q in self.points], self.drawing, self.upright, list(self.corners), self.mirror, self.source))
         del self.past[:-100]
 
     def undo(self):
         if self.past:
             image = self.image
-            self.image, self.points, self.drawing = self.past.pop()
-            self._held, self.cropping = -1, False
+            self.image, self.points, self.drawing, self.upright, self.corners, self.mirror, self.source = self.past.pop()
+            self._held, self._line, self.cropping = -1, None, False
             if self.image is not image:
                 self.show_all()
             self._done()
 
-    def put(self, points, image="same", drawing=False):
+    def put(self, points, image="same", drawing=False, upright="same", corners=None, mirror=None, source=None):
         self.remember()
+        if upright != "same":
+            self.upright = upright
         self.cropping = False
         if not isinstance(image, str):
             if image is not self.image:
                 self.show_all()
             self.image = image
         self.points, self.drawing = [QPointF(*p) for p in points], drawing
+        self.corners = list(corners or [None] * len(self.points))
+        self.mirror, self.source, self._held, self._line = mirror, source, -1, None
         self._done()
+
+    def spots(self) -> list:
+        """The points all around as (x, y), each with the drawn point it is, and the lines it is reflected in."""
+        mine = [(q.x(), q.y()) for q in self.points]
+        return self.mirror.whole(mine) if self.mirror and not self.drawing else [(p, i, ()) for i, p in enumerate(mine)]
+
+    def all_around(self):
+        """The whole outline as points to move, and which of them are corners."""
+        got = self.spots()
+        return [p for p, _, _ in got], [self.corners[i] for _, i, _ in got]
+
+    def curve(self) -> list:
+        """The whole outline, with its curves."""
+        return curves.smooth(*self.all_around())
+
+    def reflected(self, mirror: Optional[curves.Mirror]):
+        """The outline with other lines, or without any. One step. False: the lines do not go through it."""
+        if self.drawing or not self.points:
+            points = [(q.x(), q.y()) for q in self.points]
+            if mirror and points:
+                mirror = mirror.facing(points[0])
+                points = [mirror.fold(p) for p in points]
+            self.put(points, drawing=self.drawing, corners=self.corners, mirror=mirror)
+            return True
+        whole = self.source or self.all_around()
+        if mirror is None:                                      # what is seen stays, and can be moved one point at a time
+            points, corners = self.all_around()
+            self.put(points, corners=corners)
+            return True
+        got = mirror.cut(*whole)
+        if got is None:
+            return False
+        self.put(got[0], corners=got[1], mirror=mirror, source=whole)
+        return True
 
     def crop(self, frame: QRectF) -> bool:
         """Only this part of the photo is left. The points follow; False when it is too small to be meant."""
@@ -154,7 +206,8 @@ class Canvas(QWidget):
         room, corner = QRectF(0, 0, part.width(), part.height()), QPointF(part.topLeft())
         points = [q - corner for q in self.points]
         points = [(min(max(q.x(), 0.0), room.right()), min(max(q.y(), 0.0), room.bottom())) for q in points]
-        self.put(points, self.image.copy(part), self.drawing)
+        mirror = self.mirror and replace(self.mirror, x=self.mirror.x - corner.x(), y=self.mirror.y - corner.y())
+        self.put(points, self.image.copy(part), self.drawing, corners=self.corners, mirror=mirror)
         return True
 
     def _done(self):
@@ -162,26 +215,122 @@ class Canvas(QWidget):
         self.changed.emit()
 
     # ---- the mouse --------------------------------------------------------------------------------------------------
-    def _point_at(self, pos) -> int:
-        far = [((self.to_px(q) - pos).manhattanLength(), i) for i, q in enumerate(self.points)]
-        near = min(far, default=(1e9, -1))
-        return near[1] if near[0] <= NEAR * 1.4 else -1
+    def _point_at(self, pos):
+        """The point under the mouse and the image of it that was hit; -1 for none."""
+        far = [((self.to_px(QPointF(*q)) - pos).manhattanLength(), i, copy) for q, i, copy in self.spots()]
+        near = min(far, default=(1e9, -1, ()))
+        return near[1:] if near[0] <= NEAR * 1.4 else (-1, ())
 
-    def _line_at(self, pos) -> int:
-        """The line under the mouse, as the index of the point after it; -1 for none."""
-        best = (NEAR, -1)
-        for i, b in enumerate(self.points):
-            a, b = self.to_px(self.points[i - 1]), self.to_px(b)
-            way = b - a
-            long = QPointF.dotProduct(way, way)
-            t = min(1.0, max(0.0, QPointF.dotProduct(pos - a, way) / long)) if long else 0.0
-            off = pos - (a + way * t)
-            best = min(best, (QPointF.dotProduct(off, off) ** 0.5, i))
-        return best[1]
+    def _line_at(self, pos):
+        """The outline under the mouse, as the place a new point gets among the drawn ones, and the image that was hit; -1 for none."""
+        spots, best = self.spots(), (NEAR, -1)
+        pieces = curves.bend(*self.all_around())
+        for i, piece in enumerate(pieces):
+            way = [self.to_px(QPointF(*q)) for q in piece + [spots[(i + 1) % len(spots)][0]]]
+            best = min([best] + [(_far(pos, a, b), i) for a, b in zip(way, way[1:])])
+        if best[1] < 0:
+            return -1, ()
+        (_, a, copy), (_, b, other) = spots[best[1]], spots[(best[1] + 1) % len(spots)]
+        last = len(self.points) - 1
+        if self.mirror is None:
+            return a + 1, ()
+        if a != b:                                              # a point on a line belongs to both of its sides
+            return max(a, b), copy if a not in (0, last) else other if b not in (0, last) else max(copy, other, key=len)
+        return (last + 1 if a == last else 0), copy             # straight across a line
+
+    def handles(self) -> list:
+        """Where the lines of symmetry are taken hold of, on the screen: the middle moves them, the ends turn them."""
+        if not self.mirror:
+            return []
+        m, k = self.mirror, self._view()[0]
+        middle, spots = QPointF(m.x, m.y), [QPointF(*p) for p, _, _ in self.spots()]
+        out = [("move", 0, self.to_px(middle))]
+        for i, n in enumerate(m.across):
+            along = QPointF(-n[1], n[0])
+            for way in (-1, 1):
+                far = max([QPointF.dotProduct(q - middle, along) * way * k for q in spots] or [0.0]) if not self.drawing else 0.0
+                far = far + 28 if far > 0 else 0.4 * min(self.width(), self.height())
+                at = self.to_px(middle) + along * way * far
+                out.append(("turn", (i, way), QPointF(min(max(at.x(), 10.0), self.width() - 10.0), min(max(at.y(), 10.0), self.height() - 10.0))))
+        return out
+
+    def _handle_at(self, pos):
+        return next(((kind, way) for kind, way, at in self.handles() if (at - pos).manhattanLength() <= NEAR * 1.4), None)
+
+    def _move_line(self, pos):
+        (kind, way), whole, was = self._line
+        q = self.from_px(pos)
+        if kind == "move":
+            new = replace(self.mirror, x=q.x(), y=q.y())
+        else:
+            n = replace(self.mirror, angle=0.0).across[way[0]]
+            dx, dy = (q.x() - self.mirror.x) * way[1], (q.y() - self.mirror.y) * way[1]
+            if math.hypot(dx, dy) < 1e-6:
+                return
+            angle = math.degrees(math.atan2(dy, dx) - math.atan2(n[0], -n[1]))
+            angle = (angle + 180.0) % 360.0 - 180.0
+            if abs(angle) > 45.0:
+                return                                          # the other way of symmetry is chosen in the list
+            new = replace(self.mirror, angle=0.0 if abs(angle) < 1.0 else angle)
+        if self.drawing:
+            self.points = [QPointF(*self._ends_on(new, i, new.keep(p))) for i, p in enumerate(was)]
+        elif whole[0]:
+            got = new.cut(*whole)
+            if got is None:
+                return
+            self.points, self.corners = [QPointF(*p) for p in got[0]], got[1]
+            self.source = whole
+        self.mirror = new
+
+    def _ends_on(self, new, i, p):
+        """The first point stays on the line it was set on."""
+        old, q = self.mirror, self.points[i]
+        for line in range(len(old.mode)):
+            if i == 0 and abs(old.off(line, (q.x(), q.y()))) < 1e-6:
+                p = new.onto(p, line)
+        return p
+
+    def _drag(self, i, q):
+        """Point i to q, on its own side. An end that is on a line slides along it."""
+        old, p = self.points[i], (q.x(), q.y())
+        m = self.mirror
+        if m:
+            p = m.keep(m.reflect(p, self._copy))
+            if i in (0, len(self.points) - 1):
+                for line in range(len(m.mode)):
+                    if abs(m.off(line, (old.x(), old.y()))) < 1e-6:
+                        p = m.onto(p, line)
+        self.points[i] = QPointF(*p)
+
+    def _draw_to(self, pos):
+        """One more point. With symmetry only one side is drawn: a point close to a line is set on it, and the second one there ends it."""
+        q, m = self.from_px(pos), self.mirror
+        if not m:
+            self.points.append(q)
+            self.corners.append(None)
+            return
+        for i, line in enumerate(m.mode):                       # the first point beside a line says which side is drawn
+            if all(abs(m.off(i, (old.x(), old.y()))) < 1e-6 for old in self.points) and m.off(i, (q.x(), q.y())) * self._view()[0] < -NEAR:
+                m = replace(m, sides=tuple(-v if "xy"[n] == line else v for n, v in enumerate(m.sides)))
+        self.mirror = m
+        p, k = m.fold((q.x(), q.y())), self._view()[0]
+        on = [i for i in range(len(m.mode)) if m.off(i, p) * k <= NEAR]
+        for i in on:
+            p = m.onto(p, i)
+        first = self.points[0] if self.points else None
+        self.points.append(QPointF(*p))
+        self.corners.append(None)
+        if first is not None and on and len(self.points) >= 3 - (len(m.mode) - 1):
+            begun = [i for i in range(len(m.mode)) if abs(m.off(i, (first.x(), first.y()))) < 1e-6]
+            if len(m.mode) == 1 or [i for i in on if i not in begun]:
+                self.drawing = False
+
+    def _enough(self) -> bool:
+        return len(self.points) >= (2 if self.mirror else 3)
 
     def mousePressEvent(self, event):
         pos = self._mouse = event.position()
-        self._over = True
+        self._over, self._moving = True, False
         if event.button() == Qt.MouseButton.MiddleButton:
             self._from = pos
             return
@@ -189,32 +338,40 @@ class Canvas(QWidget):
             if event.button() == Qt.MouseButton.LeftButton:
                 self._corner = self.from_px(pos)
             return
-        at = self._point_at(pos)
+        at, copy = self._point_at(pos)
         if event.button() == Qt.MouseButton.RightButton:
-            if at >= 0 and (self.drawing or len(self.points) > 3):
+            if at >= 0 and (self.drawing or len(self.points) > (2 if self.mirror else 3)):
                 self.remember()
-                del self.points[at]
+                self.source = None
+                del self.points[at], self.corners[at]
                 self._done()
             return
         if event.button() != Qt.MouseButton.LeftButton:
             return
+        if at < 0 and (line := self._handle_at(pos)):
+            self._line = (line, self.source or self.all_around(), [(q.x(), q.y()) for q in self.points])
+            return
         if self.drawing:
-            if at == 0 and len(self.points) >= 3:
+            if at == 0 and self._enough():
                 self.remember()
                 self.drawing = False
             elif at < 0:
                 self.remember()
-                self.points.append(self.from_px(pos))
+                self._draw_to(pos)
             self._done()
             return
-        if at < 0 and (line := self._line_at(pos)) >= 0:
+        if at >= 0:
+            self._held, self._copy = at, copy
+            return
+        line, copy = self._line_at(pos)
+        if line >= 0:
             self.remember()
-            self.points.insert(line, self.from_px(pos))
-            self._held = line
+            self.source, q = None, self.from_px(pos)
+            q = (q.x(), q.y())
+            self.points.insert(line, QPointF(*(self.mirror.keep(self.mirror.reflect(q, copy)) if self.mirror else q)))
+            self.corners.insert(line, None)
+            self._held, self._copy, self._moving = line, copy, True
             self._done()
-        elif at >= 0:
-            self.remember()
-            self._held = at
 
     def mouseMoveEvent(self, event):
         before, self._mouse, self._over = self._mouse, event.position(), True
@@ -223,11 +380,18 @@ class Canvas(QWidget):
             self._keep_in_sight()
         elif self.cropping:
             self.setCursor(Qt.CursorShape.CrossCursor)
-        elif self._held >= 0:
-            self.points[self._held] = self.from_px(self._mouse)
+        elif self._held >= 0 or self._line:
+            if not self._moving:
+                self.remember()
+                self._moving = True
+            if self._line:
+                self._move_line(self._mouse)
+            else:
+                self.source = None
+                self._drag(self._held, self.from_px(self._mouse))
             self.changed.emit()
         else:
-            over = self._point_at(self._mouse) >= 0 or not self.drawing and self._line_at(self._mouse) >= 0
+            over = self._point_at(self._mouse)[0] >= 0 or self._handle_at(self._mouse) or not self.drawing and self._line_at(self._mouse)[0] >= 0
             self.setCursor(Qt.CursorShape.PointingHandCursor if over else Qt.CursorShape.CrossCursor if self.drawing
                            else Qt.CursorShape.ArrowCursor)
         self.update()
@@ -239,7 +403,7 @@ class Canvas(QWidget):
             frame, self._corner = QRectF(self._corner, self.from_px(event.position())), None
             if self.crop(frame):
                 self.cropped.emit()
-        self._held = -1
+        self._held, self._line = -1, None
         self.update()
 
     def wheelEvent(self, event):
@@ -255,10 +419,26 @@ class Canvas(QWidget):
         self._keep_in_sight()
 
     def mouseDoubleClickEvent(self, event):
-        if self.drawing and not self.cropping and event.button() == Qt.MouseButton.LeftButton and len(self.points) >= 3:     # the first of the two clicks has set the last point
+        if self.cropping or event.button() != Qt.MouseButton.LeftButton:
+            return
+        if self.drawing:                                        # the first of the two clicks has set the last point
+            if self._enough():
+                self.remember()
+                self.drawing = False
+                self._done()
+            return
+        at, copy = self._point_at(event.position())
+        if at >= 0:                                             # corner or curve
             self.remember()
-            self.drawing = False
+            sharp = self.corners[at] if self.corners[at] is not None else self.is_corner(at)
+            self.corners[at], self.source = not sharp, None
             self._done()
+
+    def is_corner(self, i) -> bool:
+        spots = self.spots()
+        points, corners = self.all_around()
+        k = next(k for k, spot in enumerate(spots) if spot[1] == i)
+        return curves.sharp(points, corners)[k]
 
     # ---- a photo from outside ---------------------------------------------------------------------------------------
     def dragEnterEvent(self, event):
@@ -288,6 +468,13 @@ class Canvas(QWidget):
             p.setPen(QPen(hot(), 2))
             p.setBrush(Qt.BrushStyle.NoBrush)
             p.drawRect(keep)
+        for kind, _, q in self.handles():
+            p.setPen(QPen(QColor(255, 255, 255), 1.5))
+            p.setBrush(QColor(214, 64, 110))
+            if kind == "move":
+                p.drawPolygon(QPolygonF([q + QPointF(*d) for d in ((-8, 0), (0, -8), (8, 0), (0, 8))]))
+            else:
+                p.drawEllipse(q, 6, 6)
         if self.shows_loupe():
             self._paint_loupe(p)
         p.end()
@@ -330,7 +517,10 @@ class Canvas(QWidget):
                 x, y = room.left() + room.width() * i / 20, room.top() + room.height() * i / 20
                 p.drawLine(QPointF(x, room.top()), QPointF(x, room.bottom()))
                 p.drawLine(QPointF(room.left(), y), QPointF(room.right(), y))
-        shape = QPolygonF([q * k + at for q in self.points])
+        spots = self.spots()
+        shape = QPolygonF([QPointF(*q) * k + at for q in ([q for q, _, _ in spots] if self.drawing else self.curve())])
+        if self.mirror:
+            self._paint_lines(p, k, at, room)
         for pen in (QPen(QColor(255, 255, 255, 220), 4), QPen(hot(), 2)):          # seen on any photo
             p.setPen(pen)
             p.setBrush(Qt.BrushStyle.NoBrush if self.drawing else hot(40))
@@ -338,11 +528,45 @@ class Canvas(QWidget):
                 p.drawPolyline(shape + QPolygonF([self.from_px(self._mouse) * k + at]) if self.points and self._over else shape)
             else:
                 p.drawPolygon(shape)
-        for i, q in enumerate(shape):
+        sharp = [] if self.drawing else curves.sharp(*self.all_around())
+        for n, (q, i, copy) in enumerate(spots):
+            q = QPointF(*q) * k + at
             p.setPen(QPen(QColor(255, 255, 255), 1.5))
-            p.setBrush(hot())
+            p.setBrush(hot(110 if copy else 255))               # the side that follows by itself is paler
             r = 6.0 if self.drawing and i == 0 else 4.0
-            p.drawEllipse(q, r, r)
+            if sharp and sharp[n]:
+                p.drawRect(QRectF(q.x() - r + 0.5, q.y() - r + 0.5, 2 * r - 1, 2 * r - 1))
+            else:
+                p.drawEllipse(q, r, r)
+
+    def _paint_lines(self, p, k, at, room):
+        """The lines of symmetry, and while one side is drawn, what the other side becomes."""
+        m, middle, far = self.mirror, QPointF(self.mirror.x, self.mirror.y) * k + at, room.width() + room.height()
+        p.save()
+        p.setClipRect(room, Qt.ClipOperation.IntersectClip)
+        for n in m.across:
+            along = QPointF(-n[1], n[0]) * far
+            for pen in (QPen(QColor(255, 255, 255, 200), 3), QPen(QColor(214, 64, 110), 1.5, Qt.PenStyle.DashLine)):
+                p.setPen(pen)
+                p.drawLine(middle - along, middle + along)
+        p.restore()
+        if self.drawing and self.points:
+            mine = [(q.x(), q.y()) for q in self.points]
+            if self._over:
+                q = self.from_px(self._mouse)
+                mine.append(m.fold((q.x(), q.y())))
+            p.setPen(QPen(hot(150), 2))
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            for copy in ((0,),) if len(m.mode) == 1 else ((0,), (1,), (0, 1)):
+                p.drawPolyline(QPolygonF([QPointF(*m.reflect(q, copy)) * k + at for q in mine]))
+
+
+def _far(pos, a, b) -> float:
+    way = b - a
+    long = QPointF.dotProduct(way, way)
+    t = min(1.0, max(0.0, QPointF.dotProduct(pos - a, way) / long)) if long else 0.0
+    off = pos - (a + way * t)
+    return QPointF.dotProduct(off, off) ** 0.5
 
 
 class HoleView(QWidget):
@@ -383,15 +607,16 @@ class HoleView(QWidget):
 
 
 class OutlineDialog(QDialog):
-    def __init__(self, outline=None, width: float = 25.0, play: float = 0.7, parent=None):
+    def __init__(self, outline=None, width: float = 25.0, play: float = 0.7, parent=None, handles=None):
         super().__init__(parent)
         self.setWindowTitle("Shape of the token")
         self.quarter = 0
-        self._outline = None
+        self._outline, self._fine, self._turn = None, [], 0.0
         self.canvas, self.hole = Canvas(), HoleView()
         self.canvas.changed.connect(self.refresh)
         self.canvas.dropped.connect(self.take)
         self.canvas.cropped.connect(self.after_crop)
+        self._kinds: list = []
         self._found: list = []                                  # as it was traced: points moved by hand are not thrown away
         self.lbl = QLabel("")
         self.lbl.setWordWrap(True)
@@ -409,10 +634,21 @@ class OutlineDialog(QDialog):
         self.btn_crop = self._button("Crop", self.crop)
         self.btn_crop.setCheckable(True)
         self.btn_crop.setToolTip("Drag a frame around the token to leave out the rest of the photo")
+        self.btn_straight = self._button("Straighten", self.straighten)
+        self.btn_straight.setToolTip("Turn the photo and take away the slant of the camera, so that the token's sides are level and upright. "
+                                     "Done by itself with a new photo; Undo shows it as it was taken")
+        self.cmb_mirror = QComboBox()
+        self.cmb_mirror.addItems(list(SYMMETRY))
+        self.cmb_mirror.setAccessibleName("Symmetry")
+        self.cmb_mirror.setToolTip("Only one side is drawn or changed, the other follows. Drag the red square to move the line, "
+                                   "its ends to turn it")
+        self.cmb_mirror.activated.connect(lambda _i: self.symmetry())
+        self.btn_side = self._button("Use the other side", self.other_side)
+        self.btn_side.setToolTip("The side that is copied to the other one")
         self.btn_undo = self._button("Undo", self.canvas.undo)
         self.btn_turn = self._button("Turn 90°", self.turn)
         row = QHBoxLayout()
-        for b in (self.btn_photo, self.btn_paste, self.btn_crop, self.btn_draw, self.btn_undo):
+        for b in (self.btn_photo, self.btn_paste, self.btn_crop, self.btn_straight, self.btn_draw, self.btn_undo):
             row.addWidget(b)
         row.addStretch(1)
         left = QVBoxLayout()
@@ -422,6 +658,8 @@ class OutlineDialog(QDialog):
         form = QFormLayout()
         form.addRow("Width:", self.spn_width)
         form.addRow("Play around:", self.spn_play)
+        form.addRow("Symmetry:", self.cmb_mirror)
+        form.addRow(self.btn_side)
         form.addRow("Find more:", self.sld_more)
         form.addRow("Smoother:", self.sld_smooth)
         right = QVBoxLayout()
@@ -443,7 +681,13 @@ class OutlineDialog(QDialog):
         self._straight = True
         if outline:                                             # as it is in the tray: not straightened again
             k = 0.8 * BLANK / max(max(abs(v) for q in outline for v in q) * 2, 1e-6)
-            self.canvas.points = [QPointF(BLANK / 2 + x * k, BLANK / 2 - y * k) for x, y in outline]
+            handles = handles or {"points": outline, "corners": [True] * len(outline)}
+            points, corners = [(BLANK / 2 + x * k, BLANK / 2 - y * k) for x, y in handles["points"]], list(handles["corners"])
+            if handles.get("mirror"):
+                mirror = curves.Mirror(handles["mirror"], BLANK / 2, BLANK / 2)
+                if got := mirror.cut(points, corners):
+                    (points, corners), self.canvas.mirror = got, mirror
+            self.canvas.points, self.canvas.corners = [QPointF(*p) for p in points], corners
             self._straight = False
         self.resize(860, 600)
         self.refresh()
@@ -475,6 +719,46 @@ class OutlineDialog(QDialog):
     def outline(self) -> Optional[list]:
         return self._outline
 
+    def handles(self) -> Optional[dict]:
+        """The points to go on with the next time, in the measure of `outline`."""
+        if not self._outline:
+            return None
+        points, corners = self.canvas.all_around()
+        mode = self.canvas.mirror.mode if self.canvas.mirror else None
+        if self.quarter % 2 and mode in ("x", "y"):
+            mode = "y" if mode == "x" else "x"
+        return {"points": [list(p) for p in trace.placed(self._fine, points, self._turn)], "corners": corners, "mirror": mode}
+
+    def symmetry(self):
+        """As chosen in the list: the line is put where the outline is most alike on both sides."""
+        mode, canvas = SYMMETRY[self.cmb_mirror.currentText()], self.canvas
+        if (canvas.mirror.mode if canvas.mirror else None) == mode:
+            return
+        done = canvas.reflected(self._line_for(mode))
+        self.refresh()
+        if not done:
+            self.lbl.setText("The outline could not be divided there.")
+
+    def _line_for(self, mode) -> Optional[curves.Mirror]:
+        canvas = self.canvas
+        if not mode:
+            return None
+        if canvas.drawing or len(canvas.points) < 2:
+            if canvas.mirror:                                   # where it was put before
+                return replace(canvas.mirror, mode=mode)
+            middle = canvas.room().center()
+            return curves.Mirror(mode, middle.x(), middle.y())
+        return self._best(mode, *(canvas.source or canvas.all_around()))
+
+    def _best(self, mode, points, corners=None) -> curves.Mirror:
+        shape = curves.smooth(points, corners)
+        crooked = self._straight and not self.canvas.upright
+        return curves.best(mode, shape, trace.lean([(x, -y) for x, y in shape]) if crooked else 0.0, crooked)
+
+    def other_side(self):
+        if self.canvas.mirror:
+            self.canvas.reflected(self.canvas.mirror.other())
+
     def width_mm(self) -> float:
         return round(self.spn_width.value(), 2)
 
@@ -482,11 +766,16 @@ class OutlineDialog(QDialog):
         return round(self.spn_play.value(), 2)
 
     def refresh(self):
-        points, canvas = [(q.x(), q.y()) for q in self.canvas.points], self.canvas
+        canvas = self.canvas
         self._outline = None
-        if not canvas.drawing and len(points) >= 3 and (whole := trace.clean([(x, -y) for x, y in points])):
-            lean = trace.lean(whole) if self._straight else 0.0
-            self._outline = trace.outline(whole, lean + 90.0 * self.quarter, down=False)
+        if not canvas.drawing and len(canvas.points) >= 2 and (whole := trace.clean(canvas.curve())):
+            whole = trace.clean(trace.fewer(whole, FINE))
+            up = [(x, -y) for x, y in whole]
+            lean = canvas.mirror.angle if canvas.mirror else trace.lean(up) if self._straight and not canvas.upright else 0.0
+            self._fine, self._turn = whole, lean + 90.0 * self.quarter
+            self._outline = trace.outline(whole, self._turn)
+        self.cmb_mirror.setCurrentIndex(list(SYMMETRY.values()).index(canvas.mirror.mode if canvas.mirror else None))
+        self.btn_side.setEnabled(canvas.mirror is not None and not canvas.drawing and bool(canvas.points))
         self.hole.shape, self.hole.wide, self.hole.play = copy.copy(self._outline), self.spn_width.value(), self.spn_play.value()
         self.hole.update()
         self.buttons.button(QDialogButtonBox.StandardButton.Ok).setEnabled(self._outline is not None)
@@ -494,12 +783,16 @@ class OutlineDialog(QDialog):
         self.btn_crop.setEnabled(canvas.image is not None)
         self.btn_crop.setChecked(canvas.cropping)
         self.btn_turn.setEnabled(self._outline is not None)
+        self.btn_straight.setEnabled(self._outline is not None and not canvas.cropping)
         for s in (self.sld_more, self.sld_smooth):
             s.setEnabled(canvas.image is not None)
         view = " Scroll to zoom in at the mouse, drag with the middle button to move the picture."
         self.lbl.setText("Drag a frame around the token. Esc: keep the whole photo." if canvas.cropping else
+                         "Draw one side, from line to line: the other side follows. Double-click to finish anywhere else. "
+                         "Drag the red marks to move or turn the line." if canvas.drawing and canvas.mirror else
                          "Click to set points around the token. Click the first point, or double-click, to finish." + view if canvas.drawing else
-                         "Drag points to move them. Click on the line for a new point, right-click a point to remove it." + view if points else "")
+                         "Drag points to move them. Click on the line for a new point, right-click a point to remove it. "
+                         "Double-click a point: corner (square) or curve (round)." + view if canvas.points else "")
 
     def turn(self):
         self.quarter = (self.quarter + 1) % 4
@@ -528,18 +821,61 @@ class OutlineDialog(QDialog):
         if max(image.width(), image.height()) > SHOWN:
             image = image.scaled(SHOWN, SHOWN, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation)
         self._straight, self.quarter = True, 0
-        self._find(image)
+        self._find(image, new=True)
 
     def trace_again(self):
         if self.canvas.image is not None:
             self._find(self.canvas.image)
 
-    def _find(self, image):
+    def straighten(self):
+        """Photo and points, as one step. What was moved by hand is still that."""
+        canvas = self.canvas
+        whole, kinds = canvas.source or canvas.all_around()
+        if canvas.drawing or not (points := trace.clean(whole)):
+            return
+        traced, mode, steps = self._as_found(), canvas.mirror.mode if canvas.mirror else None, len(canvas.past)
+        matrix, points = trace.straighten(points)
+        old = trace.moved(matrix, whole)                        # what was made a corner or a curve by hand is still that
+        kinds = trace.kinds_of(points, old, kinds)
+        if canvas.image is None:                                # on paper: back to its middle
+            shape = QPolygonF([QPointF(*q) for q in points]).boundingRect()
+            k = min(1.0, 0.95 * BLANK / max(shape.width(), shape.height()))
+            middle = shape.center()
+            canvas.put([((x - middle.x()) * k + BLANK / 2, (y - middle.y()) * k + BLANK / 2) for x, y in points], upright=True, corners=kinds)
+        else:
+            rgb, (x0, y0) = trace.warp(pixels(canvas.image), matrix, points)
+            canvas.put([(x - x0, y - y0) for x, y in points], picture(rgb), upright=True, corners=kinds)
+        self._again(mode, steps)
+        if traced:
+            self._found, self._kinds = list(canvas.points), list(canvas.corners)
+
+    def _as_found(self) -> bool:
+        return self.canvas.points == self._found and self.canvas.corners == self._kinds
+
+    def _again(self, mode, steps, line=None):
+        """The symmetry that was chosen, for a new whole outline: part of the same step."""
+        canvas = self.canvas
+        if mode and canvas.points and not canvas.drawing:
+            if not (line and canvas.reflected(line)):
+                canvas.reflected(self._best(mode, *canvas.all_around()))
+        del canvas.past[steps + 1:]
+
+    def _find(self, image, new=False):
+        """A photo is straightened the first time a token is found in it. After that it is not touched, also when that was undone."""
         small = image.scaled(TRACED, TRACED, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation)
         k = image.width() / small.width()
-        got = trace.trace(pixels(small), self.sld_more.value() / 100.0, self.sld_smooth.value() / 100.0)
-        self.canvas.put([(x * k, y * k) for x, y in got or ()], image, drawing=not got)
-        self._found = list(self.canvas.points)
+        got, kinds = trace.find(pixels(small), self.sld_more.value() / 100.0, self.sld_smooth.value() / 100.0) or (None, None)
+        before, line = None if new else self.canvas.upright, self.canvas.mirror
+        same, steps = image is self.canvas.image, len(self.canvas.past)
+        if got and before:
+            kinds = trace.kinds_of(flat := trace.even(got), got, kinds)
+            got = flat
+        self.canvas.put([(x * k, y * k) for x, y in got or ()], image, drawing=not got, upright=False if got and before is None else before, corners=kinds,
+                        mirror=None if got or not line else replace(line, x=image.width() / 2, y=image.height() / 2, angle=0.0))
+        self._again(line.mode if line else None, steps, line if same and before is not None else None)
+        self._found, self._kinds = list(self.canvas.points), list(self.canvas.corners)
+        if got and before is None:
+            self.straighten()
         if not got:
             self.lbl.setText("No token stands out from the surface. Try Find more, or click around the token yourself.")
 
@@ -552,9 +888,12 @@ class OutlineDialog(QDialog):
     def after_crop(self):
         """The outline is looked for again in what is left, unless it was drawn or changed by hand. One step to undo."""
         past = self.canvas.past
-        if past[-1][1] == self._found:
+        if past[-1][1] == self._found and past[-1][4] == self._kinds:
+            steps = len(past)
+            if self.canvas.upright:                             # it may be another token that is left, which the camera saw from another side
+                self.canvas.upright = None
             self._find(self.canvas.image)
-            del past[-1]
+            del past[steps:]
 
     def keyPressEvent(self, event):
         if event.key() == Qt.Key.Key_Escape and self.canvas.cropping:       # not out of the window
@@ -565,4 +904,4 @@ class OutlineDialog(QDialog):
     def draw(self):
         """By hand, on the photo if there is one."""
         self._straight, self.quarter = True, 0
-        self.canvas.put([], drawing=True)
+        self.canvas.put([], drawing=True, mirror=self.canvas.mirror)

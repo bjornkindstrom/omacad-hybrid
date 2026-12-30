@@ -1071,10 +1071,11 @@ class TokensPage(ContentsPage):
         if not self.entry:
             return False
         cell = self.entry[1]
-        dlg = OutlineDialog(cell.get("outline"), cell["w"], P.play_of({**cell, "shape": "own"}) / 2, self)
+        dlg = OutlineDialog(cell.get("outline"), cell["w"], P.play_of({**cell, "shape": "own"}) / 2, self,
+                            handles=cell.get("handles"))
         if not dlg.exec() or not dlg.outline():
             return False
-        cell.update(shape="own", outline=[list(p) for p in dlg.outline()], w=dlg.width_mm(), play=dlg.play())
+        cell.update(shape="own", outline=[list(p) for p in dlg.outline()], handles=dlg.handles(), w=dlg.width_mm(), play=dlg.play())
         self.load()
         self.show_picture("w")
         self.changed.emit()
