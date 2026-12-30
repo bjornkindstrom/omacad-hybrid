@@ -104,6 +104,13 @@ Kör aldrig tester på den riktiga skärmen (Björns regel, `~/.claude/CLAUDE.md
 
 # Dagbok (senaste först)
 
+## Show 1:1: token i verklig storlek på skärmen — 2026-12-30 (0.9.9.80.359, Björn)
+- *Show 1:1…* bredvid *Test print…*, på tokensidan och i formfönstret (`ui/insert_planner/true_size.py`). Helskärm med token i skärmens nedre hörn, så att den vilar mot ramen på två sidor och hela felet syns på de andra två.
+- **Skalan**: skärmen anger sin storlek i hela cm (här 340 × 190 mm). Därför mäts den en gång med ett bankkort (85,60 mm). `screen_diagonals` sparar diagonalen i mm per skärm; den tål vridning och ändrad skalning i Hyprland, vilket pixlar per mm inte gör.
+- Den gröna ytan ritas utan kantlinje, annars blir den för stor. Linjen runt om är hålet, från samma `tokens.hold` som lådan.
+- Kommer bredden från mått på fotot (`Canvas.measures`) visas storleken bara (`fixed`).
+- Helskärm är bara provad offscreen och i Xvfb, inte i Hyprland. Fyller fönstret inte skärmen säger texten det. Test: `tests/test_true_size.py`.
+
 ## Game Insert: olika sorters tokens i samma hög — 2026-12-30 (0.9.9.80.358, rapport 20261230-135210)
 - **Önskemål**: kunna lägga en sort ovanpå en annan och välja vilken som ligger underst. *On top of* och *Put at the bottom* på tokensidan.
 - **Data**: den understa sorten är cellen i `tray["cells"]`, de övriga ligger i dess `cell["over"]`, nedifrån och upp. Packning, delningsträd och nest ser därför ett enda fack. Allt som gäller facket (`tokens.COMPARTMENT`: id, piles, reach, mark …) följer med när en annan sort hamnar underst. Ändra ordningen bara genom `put_on`, `put_lowest`, `put_down` och `take_off`.

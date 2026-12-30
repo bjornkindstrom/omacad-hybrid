@@ -13,7 +13,7 @@ from omacad.model.game_insert import plan as P
 from omacad.ui import theme
 from omacad.ui.expr_spin import ExprDoubleSpinBox
 from omacad.ui.insert_planner.mark_fields import MarkFields
-from omacad.ui.insert_planner import fit_menu, token_pictures
+from omacad.ui.insert_planner import fit_menu, token_pictures, true_size
 from omacad.ui.insert_planner.pictures import Picture
 from omacad.ui.printer_choice import PrinterChoice, store_bed
 from omacad.ui.settings import get_settings
@@ -1111,7 +1111,14 @@ class TokensPage(ContentsPage):
         self.btn_test.setToolTip(fit_menu.TIP)
         self.btn_test.setAutoDefault(False)
         self.btn_test.clicked.connect(lambda _=False: self.entry and fit_menu.offer(self.btn_test, self.entry[1]))
-        form.addRow(self.btn_test)
+        self.btn_true = QPushButton("Show 1:1…")
+        self.btn_true.setToolTip(true_size.TIP)
+        self.btn_true.setAutoDefault(False)
+        self.btn_true.clicked.connect(lambda _=False: self.show_true_size())
+        both = QHBoxLayout()
+        both.addWidget(self.btn_true)
+        both.addWidget(self.btn_test)
+        form.addRow(both)
         self.stack_form = form
         self.extra(lambda: self.cell.get("piles"), f["piles"], form=form, when=lambda: self.compartment is self.cell)
         self.extra(lambda: self.cell.get("standing") is not None, f["standing"], form=form,
@@ -1141,6 +1148,13 @@ class TokensPage(ContentsPage):
             self._restack(lambda _tray, cell: tokens.put_on(self.plan, cell, under))
         elif self.compartment is not self.cell:
             self._restack(lambda tray, cell: tokens.put_down(self.plan, tray, cell))
+
+    def show_true_size(self):
+        """The token in its real size on the screen; what is changed there is typed into the fields."""
+        got = true_size.show(self, self.cell) if self.entry else None
+        for key, value in (got or {}).items():
+            if abs(value - self.cell[key]) > 0.004:
+                self.fields["stack"][key].setValue(value)
 
     def edit_outline(self) -> bool:
         """The window where the outline is traced or drawn. True when there is a new one."""

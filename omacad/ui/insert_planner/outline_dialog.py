@@ -14,7 +14,7 @@ from omacad.model.game_insert import curves, tokens, trace
 from omacad.model.game_insert import plan as P
 from omacad.ui import theme
 from omacad.ui.expr_spin import ExprDoubleSpinBox
-from omacad.ui.insert_planner import fit_menu
+from omacad.ui.insert_planner import fit_menu, true_size
 
 SHOWN, TRACED = 1600, 500           # largest side of the photo on screen, and where the outline is looked for
 BLANK = 400.0                       # the empty paper to draw on
@@ -809,6 +809,8 @@ class OutlineDialog(QDialog):
                                     "lines in different places the slant of the camera is taken away")
         self.btn_test = self._button("Test print…", self.test_print)
         self.btn_test.setToolTip(fit_menu.TIP)
+        self.btn_true = self._button("Show 1:1…", self.show_true_size)
+        self.btn_true.setToolTip(true_size.TIP)
         for b in (self.btn_crop, self.btn_measure):             # it shows that the mouse does something else now
             b.setStyleSheet(f"QPushButton:checked {{ border: 2px solid {hot().name()}; }}")
         row = QHBoxLayout()
@@ -844,6 +846,7 @@ class OutlineDialog(QDialog):
         lay = QVBoxLayout(self)
         lay.addLayout(both, 1)
         last = QHBoxLayout()
+        last.addWidget(self.btn_true)
         last.addWidget(self.btn_test)
         last.addWidget(self.buttons, 1)
         lay.addLayout(last)
@@ -960,6 +963,7 @@ class OutlineDialog(QDialog):
         self.btn_measure.setChecked(canvas.measuring)
         self.btn_measure.setEnabled(self._outline is not None)
         self.btn_test.setEnabled(self._outline is not None)
+        self.btn_true.setEnabled(self._outline is not None)
         self.cmb_mirror.setCurrentIndex(list(SYMMETRY.values()).index(canvas.mirror.mode if canvas.mirror else None))
         self.btn_side.setEnabled(canvas.mirror is not None and not canvas.drawing and bool(canvas.points))
         self.hole.shape, self.hole.wide, self.hole.play = copy.copy(self._outline), self.spn_width.value(), self.spn_play.value()
@@ -1088,6 +1092,12 @@ class OutlineDialog(QDialog):
 
     def test_print(self):
         fit_menu.offer(self.btn_test, self.cell())
+
+    def show_true_size(self):
+        """In its real size on the screen. A width that comes from lengths on the photo is not changed there."""
+        got = true_size.show(self, self.cell(), fixed=bool(self.canvas.measures))
+        if got and abs(got["w"] - self.width_mm()) > 0.004:
+            self.spn_width.setValue(got["w"])
 
     def _as_found(self) -> bool:
         return self.canvas.points == self._found and self.canvas.corners == self._kinds

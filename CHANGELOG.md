@@ -1,4 +1,8 @@
-# Hybrid-experiment — 0.9.9.80.358
+# Hybrid-experiment — 0.9.9.80.359
+
+## 0.9.9.80.359 - 2026-12-30
+
+- **Game Insert: Show 1:1.** A token in its real size in the bottom corner of the screen, with the hole it gets around it. Put the real token there, against the frame, to see that shape and size are right; the arrow keys change the size by 0.1 mm. The screen is measured once with a bank card.
 
 ## 0.9.9.80.358 - 2026-12-30
 
