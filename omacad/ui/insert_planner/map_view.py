@@ -8,6 +8,7 @@ from PySide6.QtWidgets import QWidget
 from omacad.model.game_insert import design, tokens
 from omacad.model.game_insert import plan as P
 from omacad.ui import theme
+from omacad.ui.insert_planner import fit_text
 
 EDGE = 7.0                  # pixels from a side that pull it
 SNAP = 9.0                  # pixels
@@ -242,11 +243,6 @@ class MapView(QWidget):
         lum = 0.3 * fill.redF() + 0.59 * fill.greenF() + 0.11 * fill.blueF()
         p.setPen(fg if a.tray["spacer"] else QColor("black") if lum > 0.42 else QColor("white"))
         w, d = P.footprint(a.place)
-        text = f"{a.label}\n{w:.0f} × {d:.0f} × {a.place['h']:.0f}"
-        p.save()
-        if r.height() > r.width() * 1.4:                        # along a narrow tray
-            p.translate(r.center())
-            p.rotate(-90)
-            r = QRectF(-r.height() / 2, -r.width() / 2, r.height(), r.width())
-        p.drawText(r.adjusted(3, 2, -3, -2), Qt.AlignmentFlag.AlignCenter | Qt.TextFlag.TextWordWrap, text)
-        p.restore()
+        back = QColor(fill)
+        back.setAlpha(215)                                      # over the outlines of what lies there
+        fit_text.draw(p, r, a.label, f"{w:.0f} × {d:.0f} × {a.place['h']:.0f}", p.pen().color(), None if a.tray["spacer"] else back)

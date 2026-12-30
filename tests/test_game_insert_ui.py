@@ -613,8 +613,8 @@ def test_advanced_settings_are_hidden_until_asked_for_or_changed(planner, tmp_pa
 def test_trays_are_designed_with_the_advanced_settings(planner):
     planner.replace_plan(P.el_dorado())
     n = planner.pages.index(planner.designer)
-    assert n not in planner.steps() and planner.cmb_step.count() == len(planner.pages) - 1
-    planner.go(n - 1)
+    assert n not in planner.steps() and planner.cmb_step.count() == len(planner.pages) - 2      # nor the page for a single tray
+    planner.go(planner.pages.index(page_of(planner, guide.PiecesPage)))
     planner.next()
     assert isinstance(planner.page, guide.FinishPage) and not planner.btn_next.isEnabled()
     planner.back()

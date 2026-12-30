@@ -104,6 +104,14 @@ Kör aldrig tester på den riktiga skärmen (Björns regel, `~/.claude/CLAUDE.md
 
 # Dagbok (senaste först)
 
+## Game Insert: bara en låda, exakta mått och läsbar text — 2026-12-30 (0.9.9.80.354, Björn)
+- **Bara en låda**: första sidan frågar *A whole game* eller *Just one tray*. `P.single_plan()` har `plan["single"]`: `box` är då största tillåtna mått, inte en spellåda. `pack._by_itself` tar formen med minst plast plus `AREA` för bottenytan (annars blev 50 kort två låga högar), utan ramar. `checks` hoppar över det som handlar om lådan runt om.
+- `guide.SinglePage` ärver korten, tokens och figurerna, så ett nytt fält där syns även här. Allt nytt läggs i samma låda (`settle`).
+- Eget utkast bredvid spelets: `game_insert_draft_tray.json` (`_draft_of`). Det tas bort när lådan lagts i modellen, för där ändras den.
+- **Exakta mått**: luften läggs redan till av appen (0,5 mm per sida för kort och tokens, 1 mm över, 1 mm runt figurer, 15 % för lösa högar, 1 mm mot spellådan). `Page.air` säger det på varje sida, med värdena ur `P`.
+- **Text**: `fit_text.draw` vrider, krymper (minst 9 px) eller kortar namnet och lägger en platta bakom. Används på kartan och i *Design the trays*. Mätbildernas etiketter blir minst 12 px även när bilden krymper.
+- Test: `tests/test_game_insert_single.py`. Inte provutskrivet.
+
 ## Game Insert: enklare guide, avancerat bakom en knapp — 2026-12-30 (0.9.9.80.353, Björn)
 - `InsertPlanner.advanced` (inställningen `insert_advanced`, av från början) styr hela fönstret. En ny avancerad inställning registreras med `Page.extra(changed, widgetar, form=, when=)`: den visas i avancerat läge, och alltid när `changed()` säger att den är ändrad. Annars skulle ett dolt värde påverka lådorna utan att synas.
 - `Page.tune()` visar och döljer. Medan man skriver (`_store`) döljs inget, annars försvinner fältet under markören.

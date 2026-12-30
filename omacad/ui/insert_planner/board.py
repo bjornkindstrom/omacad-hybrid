@@ -9,6 +9,7 @@ from PySide6.QtWidgets import QWidget
 from omacad.model.game_insert import design, marks, meeples, solids, tokens
 from omacad.model.game_insert import plan as P
 from omacad.ui import theme
+from omacad.ui.insert_planner import fit_text
 
 TITLE = 20.0                # pixels above each tray
 SPACE = 16.0
@@ -23,6 +24,13 @@ class Sheet(NamedTuple):
     size: tuple             # w, d, h in mm
     rooms: Optional[design.Rooms]
     rect: QRectF
+
+
+def backing(color) -> QColor:
+    """Behind a name, over the outlines of what lies there."""
+    back = QColor(color)
+    back.setAlpha(215)
+    return back
 
 
 class DesignBoard(QWidget):
@@ -323,19 +331,8 @@ class DesignBoard(QWidget):
                 p.setPen(QPen(QColor(255, 176, 46), 3))
                 p.setBrush(Qt.BrushStyle.NoBrush)
                 p.drawRoundedRect(r.adjusted(1, 1, -1, -1), 3, 3)
-            p.save()
-            if r.height() > r.width() * 1.4:                # along a narrow compartment
-                p.translate(r.center())
-                p.rotate(-90)
-                r = QRectF(-r.height() / 2, -r.width() / 2, r.height(), r.width())
-            p.setPen(ink)
-            name = QFontMetricsF(p.font()).elidedText(cell["name"], Qt.TextElideMode.ElideRight, r.width() - 6)
-            if key in named:                                # its piles say what they are
-                p.restore()
-                continue
-            count = f"\n{cell['count']} pcs" if "count" in cell and r.height() > 34 else ""
-            p.drawText(r, Qt.AlignmentFlag.AlignCenter, name + count)
-            p.restore()
+            if key not in named:                            # else its piles say what they are
+                fit_text.draw(p, r, cell["name"], f"{cell['count']} pcs" if "count" in cell else "", ink, backing(color))
 
     def _paint_marks(self, p, s, ink) -> set:
         """The text under each pile where they differ, and their numbers in the chosen compartment. Returns the compartments."""
@@ -350,8 +347,7 @@ class DesignBoard(QWidget):
                 well = s.rooms.wells[at]
                 r = self.to_px(s, *P.pile_places(self.plan, well)[row]).adjusted(2, 2, -2, -2)
                 text = P.mark_of(self.plan, cell, n) or cell["name"]
-                p.setPen(ink)
-                p.drawText(r, Qt.AlignmentFlag.AlignCenter | Qt.TextFlag.TextWordWrap, f"{n + 1}: {text}" if chosen else text)
+                fit_text.draw(p, r, f"{n + 1}: {text}" if chosen else text, "", ink, backing(QColor.fromRgbF(*s.tray["color"][:3])))
         return out
 
     def _paint_tags(self, p, s):

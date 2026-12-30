@@ -1,4 +1,13 @@
-# Hybrid-experiment — 0.9.9.80.353
+# Hybrid-experiment — 0.9.9.80.354
+
+## 0.9.9.80.354 - 2026-12-30
+
+### Added
+- **Game Insert: just one tray.** The first page asks whether you make a whole game or one tray. For a tray you only say what it should hold, all on one page, and print it. The game you were measuring is kept.
+- The guide says that sizes are typed exactly as measured, and on each page how much air Omacad adds.
+
+### Fixed
+- Game Insert: names on the trays seen from above no longer stick out or run into the outlines under them, and the labels in the measuring pictures stay readable when the picture is small.
 
 ## 0.9.9.80.353 - 2026-12-30
 

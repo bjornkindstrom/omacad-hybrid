@@ -31,7 +31,7 @@ class InsertPlanner(QDialog):
     def __init__(self, doc, parent=None, group_id=None, draft=DRAFT):
         super().__init__(parent)
         self.doc, self.group_id = doc, group_id
-        self.draft = None if group_id else draft           # an insert in the model keeps its own plan
+        self.draft = None if group_id else draft           # of a game; a single tray has its own beside it. An insert in the model keeps its own plan
         self._designed = False
         self.advanced = bool(get_settings().get("insert_advanced", False))
         self.auto = True                                    # arranged again after every change, until a tray is moved by hand
@@ -62,18 +62,35 @@ class InsertPlanner(QDialog):
         self.go(0 if not self.group_id else len(self.pages) - 1)
         self.refresh()
 
-    def _first_plan(self) -> dict:
+    def _first_plan(self, single=False) -> dict:
         if self.group_id:
             return P.renew(self.doc.game_insert_plan(self.group_id))
         try:
-            if self.draft and Path(self.draft).is_file():
-                plan = {**P.default_plan(), "tokens": "own", "version": 1, **json.loads(Path(self.draft).read_text(encoding="utf-8"))}
+            draft = self._draft_of(single)
+            if draft and draft.is_file():
+                plan = {**P.default_plan(), "tokens": "own", "version": 1, **json.loads(draft.read_text(encoding="utf-8"))}
                 P.renew(plan)
                 P.checks(plan)
                 return plan
         except Exception as exc:                            # an unreadable draft must not stop the tool
             applog.log("ERROR", f"Game insert draft could not be read: {exc}")
-        return P.default_plan()
+        return P.single_plan() if single else P.default_plan()
+
+    def _draft_of(self, single):
+        """The file for a game or for a single tray: neither writes over the other."""
+        return self.draft and (Path(self.draft).with_name(f"{Path(self.draft).stem}_tray.json") if single else Path(self.draft))
+
+    @property
+    def single(self) -> bool:
+        return bool(self.plan.get("single"))
+
+    def choose_single(self, single: bool):
+        """The first question: a whole game or just a tray. Each goes on where it was left."""
+        if single != self.single:
+            if self.timer.isActive():
+                self.refresh()                              # what was typed last is kept too
+            self.replace_plan(self._first_plan(single))
+        self._step_by(1)
 
     def use_printer(self):
         """The plan is for the printer in the settings, also one made for another."""
@@ -82,8 +99,9 @@ class InsertPlanner(QDialog):
     # ---- the window -------------------------------------------------------------------------------------------------
     def _build_guide(self) -> QWidget:
         self.tools_page, self.finish, self.designer = guide.ToolsPage(self), guide.FinishPage(self), DesignPage(self)
+        self.single_page = guide.SinglePage(self)
         self.pages = [self.tools_page, guide.BoxPage(self), guide.BoardsPage(self), guide.PlayersPage(self),
-                      guide.CardsPage(self), guide.TokensPage(self), guide.PiecesPage(self), self.designer, self.finish]
+                      guide.CardsPage(self), guide.TokensPage(self), guide.PiecesPage(self), self.single_page, self.designer, self.finish]
         side = QWidget()
         lay = QVBoxLayout(side)
         lay.setContentsMargins(0, 0, 0, 0)
@@ -103,7 +121,8 @@ class InsertPlanner(QDialog):
             if isinstance(page, guide.ContentsPage):
                 page.entry_chosen.connect(self.show_tray)
         self.cmb_step.activated.connect(lambda i: self.go(self.cmb_step.itemData(i)))
-        self.tools_page.new_game.connect(lambda: self.replace_plan(P.default_plan()))
+        self.tools_page.new_game.connect(lambda: self.replace_plan(P.single_plan() if self.single else P.default_plan()))
+        self.tools_page.single.connect(self.choose_single)
         self.tools_page.example.connect(lambda: self.replace_plan(P.el_dorado()))
         self.finish.chosen.connect(self.select)
         self.finish.put.connect(self.put_in_model)
@@ -122,7 +141,7 @@ class InsertPlanner(QDialog):
         lay.addWidget(self.cmb_step)
         lay.addWidget(self.stack, 1)
         lay.addLayout(row)
-        side.setMinimumWidth(410)
+        side.setMinimumWidth(435)
         return side
 
     def _build_box(self) -> QWidget:
@@ -159,7 +178,7 @@ class InsertPlanner(QDialog):
         lay.addWidget(self.view, 1)
         lay.addLayout(self._line(QLabel("Lift apart:"), self.sld_lift, self.chk_lids, self.chk_filled, self.chk_boards, self.chk_only, self.chk_plate))
         lay.addWidget(self.lbl_status)
-        self.cmb_size = QComboBox()
+        self.lbl_size, self.cmb_size = QLabel("Trays:"), QComboBox()
         for text, share in SIZES:
             self.cmb_size.addItem(text, share)
         self.cmb_size.setAccessibleName("Size of the trays")
@@ -167,7 +186,7 @@ class InsertPlanner(QDialog):
                                  "when it stands on its side, with low piles on shelves up under the lid. Trays of 1/2 or 1/3 of the height leave room for more "
                                  "trays on top; one whose contents are too high takes two parts or more")
         self.cmb_size.activated.connect(lambda _i: self.size_chosen())
-        lay.addLayout(self._line(self.btn_ways, None, QLabel("Trays:"), self.cmb_size))
+        lay.addLayout(self._line(self.btn_ways, None, self.lbl_size, self.cmb_size))
 
         self.cmb_level = QComboBox()
         self.cmb_level.activated.connect(self.map.set_level)
@@ -227,7 +246,8 @@ class InsertPlanner(QDialog):
     # ---- steps ------------------------------------------------------------------------------------------------------
     def steps(self) -> list:
         """The pages to go through: designing the trays only with the advanced settings, or when that was done."""
-        return [i for i, p in enumerate(self.pages) if p is not self.designer or self.advanced or p is self.page or p.is_changed()]
+        mine = [self.tools_page, self.single_page, self.designer, self.finish] if self.single else [p for p in self.pages if p is not self.single_page]
+        return [i for i, p in enumerate(self.pages) if p is self.page or p in mine and (p is not self.designer or self.advanced or p.is_changed())]
 
     def _list_steps(self):
         steps = self.steps()
@@ -252,7 +272,11 @@ class InsertPlanner(QDialog):
         """What is shown around the box: with the advanced settings all of it, otherwise what is needed or was changed."""
         more = self.advanced
         self.btn_advanced.setText("Hide advanced settings" if more else "Show advanced settings")
-        self.chk_boards.setVisible(more or not self.chk_boards.isChecked())
+        one = self.single                                   # no box around it: nothing to arrange, and no layers
+        self.below.setVisible(not one or self.page is self.designer)
+        for w in (self.lbl_size, self.cmb_size):
+            w.setVisible(not one)
+        self.chk_boards.setVisible(not one and (more or not self.chk_boards.isChecked()))
         self.chk_only.setVisible(more or self.chk_only.isChecked() and self._before_close_up is None)
         self.chk_plate.setVisible(more or self.chk_plate.isChecked())
         self.chk_auto.setVisible(more or not self.auto)
@@ -386,6 +410,8 @@ class InsertPlanner(QDialog):
                 design.fit_places(self.plan)
         else:
             self.plan["trays"], self.plan["places"] = [], []
+        if self.single and self.plan["trays"]:
+            self.plan["name"] = self.plan["trays"][0]["name"]
         self._designed = False
         self.plan["auto"] = self.auto
         now = json.dumps(self.plan)
@@ -397,11 +423,12 @@ class InsertPlanner(QDialog):
         self._show()
 
     def _save_draft(self, text):
-        if self.draft is None:
+        draft = self._draft_of(self.single)
+        if draft is None:
             return
         try:
-            Path(self.draft).parent.mkdir(parents=True, exist_ok=True)
-            Path(self.draft).write_text(text, encoding="utf-8")
+            draft.parent.mkdir(parents=True, exist_ok=True)
+            draft.write_text(text, encoding="utf-8")
         except OSError as exc:
             applog.log("ERROR", f"Game insert draft could not be saved: {exc}")
 
@@ -424,11 +451,15 @@ class InsertPlanner(QDialog):
         room = f"  Free: {w:.0f} × {d:.0f} × {h:.0f} mm." if self.parts and min(w, d) > 15 else ""
         wrong = [c for c in self.found if c.level != "note"]
         worst = wrong[0] if wrong else None
+        if self.single:
+            a = self.placed[0] if self.placed else None
+            room = f"  {a.place['w']:.0f} × {a.place['d']:.0f} × {a.place['h']:.0f} mm outside." if a and len(self.placed) == 1 else ""
         flat = any(c.level == "note" and "flat" in c.text for c in self.found)                 # low trays, with air above them
         more = f"  (+{len(wrong) - 1} more in the last step)" if len(wrong) > 1 else ""
         self.lbl_status.setText((("⛔ " if worst.level == "error" else "⚠ ") + worst.text + more + room) if worst else
+                                f"✅ Ready to print. About {weight:.0f} g.{room}" if self.parts and self.single else
                                 f"✅ Everything fits{'. Store the box lying flat' if flat else ' and lies still'}. About {weight:.0f} g.{room}" if self.parts else
-                                "The trays show here as soon as you add contents.")
+                                f"The tray{'s show' if not self.single else ' shows'} here as soon as you add contents.")
         self.btn_ways.setVisible(bool(self.problem))
         self._name_next()
         if isinstance(self.page, guide.BoardsPage):
@@ -579,6 +610,8 @@ class InsertPlanner(QDialog):
         except ValueError as exc:
             QMessageBox.warning(self, "Game Insert", str(exc))
             return
+        if self.single and self.draft:                      # it is in the model now, and is changed there: the next one starts empty
+            self._draft_of(True).unlink(missing_ok=True)
         self.accept()
 
     def export(self):

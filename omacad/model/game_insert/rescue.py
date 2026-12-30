@@ -95,10 +95,13 @@ def ways(plan, most: int = 6) -> List[Way]:
              ("Cards laid flat, in more piles", (_lay_flat, _split)),
              ("A tray for each kind of token", (tokens.apart,)),
              ("Shared trays instead of one for each player", (shared,))]
-    tries += [(f"Keep {t['name']} in a flat bag on top of the trays", (_bag(t["id"]),)) for t in small]
     mixed = [c["name"] for t in _in_trays(plan) if t not in small for c in t["cells"] if c["kind"] != "cards"]
+    if plan.get("single"):                                  # there is no box to put bags in
+        tries = [t for t in tries if not {_whole_height, tokens.apart, shared} & set(t[1])] + [("No lid", (_no_lids,)), ("Cards laid flat, and no lid", (_lay_flat, _no_lids))]
+        small, mixed, flat = [], [], ""
+    tries += [(f"Keep {t['name']} in a flat bag on top of the trays", (_bag(t["id"]),)) for t in small]
     tries += [(f"Keep {name} in a flat bag on top of the trays", (_loose_bag(name),)) for name in mixed]
-    tries += [(flat.capitalize(), (_no_lids,)), (f"Cards laid flat, and {flat}", (_lay_flat, _no_lids)), (f"Shared trays and {flat}", (shared, _no_lids))]
+    tries += [] if not flat else [(flat.capitalize(), (_no_lids,)), (f"Cards laid flat, and {flat}", (_lay_flat, _no_lids)), (f"Shared trays and {flat}", (shared, _no_lids))]
     if len(small) > 1:
         every = _bag(*(t["id"] for t in small))
         tries += [("All small parts in flat bags on top of the trays", (every,)), (f"Small parts in bags, and {flat}", (every, _no_lids)),
@@ -133,6 +136,8 @@ def bulk(plan) -> float:
 
 def no_way(plan) -> str:
     """Said when nothing helps."""
+    if plan.get("single"):
+        return "No tray of that height holds this and fits on the printer. Make it higher, or make two trays."
     full = bulk(plan)
     room = P.usable(plan)[2]
     for tray in _in_trays(plan):

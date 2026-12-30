@@ -97,7 +97,7 @@ class Pen:
     def tag(self, at: QPointF, text: str, color=None, hot=False):
         color = color or self.fg
         font = QFont(self.p.font())
-        font.setPixelSize(13)
+        font.setPixelSize(max(13, math.ceil(12 / max(0.5, self.p.worldTransform().m11()))))      # as large when the picture is small
         font.setBold(hot)
         self.p.setFont(font)
         box = QRectF(self.p.fontMetrics().boundingRect(text)).adjusted(-6, -3, 6, 3)

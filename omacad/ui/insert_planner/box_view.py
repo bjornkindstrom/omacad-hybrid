@@ -179,7 +179,8 @@ class BoxView(Viewport3D):
             parts = [p for p in parts if p.place == current]
         else:
             only = False
-            add("Box", frame(plan), (0.72, 0.55, 0.36), -1, 0.0)
+            if not plan.get("single"):
+                add("Box", frame(plan), (0.72, 0.55, 0.36), -1, 0.0)
         for part in parts:
             up = level[part.place] * gap * 1.6
             if part.is_lid:
@@ -204,7 +205,8 @@ class BoxView(Viewport3D):
         if mine:
             a, up = mine[0], level[current] * gap * 1.6
             self.stands = (a.x0, a.y0, a.z + up, a.x1, a.y1, a.z + up + a.place["h"])
-        size = (*plan["box"], round(lift, 2), levels, (current, *parts[0].solid.bounding_box()) if only and parts else 0)
+        size = (*plan["box"], round(lift, 2), levels, (current, *parts[0].solid.bounding_box()) if only and parts else 0,
+                tuple(round(v) for a in placed for v in (a.x1, a.y1, a.top)) if plan.get("single") else 0)
         if size != self._fitted:
             self._fitted = size
             self.fit()
@@ -229,7 +231,7 @@ class BoxView(Viewport3D):
 
     def fit(self):
         self.zoom_fit()
-        self.distance *= 0.62
+        self.distance *= 0.62 * max(1.0, 1.6 * self.height() / max(1, self.width()))       # a high view is narrow
         if self.alone and self.build_plate_shown():         # all of the plate, not only a small tray on it
             self.distance = max(self.distance, 1.75 * max(printer_bed()[:2]))
         self.update()

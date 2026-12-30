@@ -21,6 +21,8 @@ GRAMS_A_MM = 3.0            # plastic that is worth one mm of height
 LONG = 1.6                  # a tray of tokens longer than this, by its width, costs extra
 STARTS = 6                  # random puzzles that are each made better
 NEST = 25.0                 # a tray may grow by this much to stand on another one
+AREA = 0.6                  # mm of plastic over its floor that a smaller tray by itself is worth
+ASIDE = 10.0                # between trays that are for no box
 SPACER_LOW = 12.0           # height of a frame nothing stands on
 
 
@@ -139,7 +141,7 @@ def _too_large(plan, trays) -> str:
     for tray in trays:
         high = lowest(plan, tray)
         if high is None or high <= room:
-            why = "too long or too wide for the box" + (f" or the printer ({P.bed(plan)[0]:g} × {P.bed(plan)[1]:g} mm)" if high is None else "")
+            why = "too long or too wide" + ("" if plan.get("single") else " for the box") + (f" or the printer ({P.bed(plan)[0]:g} × {P.bed(plan)[1]:g} mm)" if high is None else "")
         else:
             why = f"{high:.1f} mm high, {high - room:.1f} mm too much"
         said.setdefault((why, ", or ".join(_helps(plan, tray))), []).append(tray["name"])
@@ -546,8 +548,37 @@ def arrange(plan, tries: int = 6000) -> Optional[str]:
     return None
 
 
+def _by_itself(plan) -> Optional[str]:
+    """A tray for no box in particular: the shape with the least plastic that is not much wider for it. More than one lie side by side."""
+    trays = [t for t in plan["trays"] if t["cells"] and not t["spacer"]]
+    if not trays:
+        return "Add some contents first."
+    blocks = {t["id"]: _blocks(plan, t, options(plan, t)) for t in trays}
+    large = [t for t in trays if not blocks[t["id"]]]
+    if large:
+        return _too_large(plan, large)
+    weights, x, places = _weights(plan, blocks), plan["side"], []
+    cost = lambda tid, b: weights[tid, b] * narrow(*b[:2]) + AREA * b[0] * b[1]
+    for tray in trays:
+        ranked = sorted(blocks[tray["id"]], key=lambda b: cost(tray["id"], b))
+        tried = []
+        for n, (w, d, h, *_many) in enumerate(ranked):
+            place = _place(tray["id"], 0, 0, x, plan["side"], w, d, h, False)
+            found = P.checks({**plan, "trays": [tray], "places": [place]})
+            wrong = 2 if any(c.level == "error" for c in found) else int(any(c.shut or c.cut for c in found))
+            tried.append((wrong, n, place))
+            if not wrong:
+                break
+        places.append(min(tried, key=lambda t: t[:2])[2])
+        x += places[-1]["w"] + ASIDE
+    plan["trays"], plan["places"] = trays, places
+    return None
+
+
 def _arrange(plan, tries: int) -> Optional[str]:
     """Gives every tray a place in `plan`. Returns what stands in the way, or None; then the plan is left as it was."""
+    if plan.get("single"):
+        return _by_itself(plan)
     lx, ly, lz = P.usable(plan)
     side = plan["side"]
     inner = (lx - 2 * side, ly - 2 * side, lz - 0.5)

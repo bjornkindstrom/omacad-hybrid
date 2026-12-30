@@ -67,7 +67,7 @@ class DesignPage(Page):
         self.cmb_hole = self._choice(form, "Floor:", HOLE)
         grid = QGridLayout()
         self.btn_split = self._button("Split in two", "Shares the contents between two compartments", self._split)
-        self.btn_empty = self._button("＋ Empty beside", "A spare compartment beside this one", self._empty)
+        self.btn_empty = self._button("Add empty beside", "A spare compartment beside this one", self._empty)
         self.btn_alone = self._button("Tray of its own", "Moves it to a new tray", self._alone)
         self.btn_remove = self._button("Remove", "Only an empty compartment: contents are removed where they were measured", self._remove)
         for i, b in enumerate((self.btn_split, self.btn_empty, self.btn_alone, self.btn_remove)):

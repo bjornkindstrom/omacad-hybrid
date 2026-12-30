@@ -107,6 +107,11 @@ def default_plan() -> dict:
             "wall": WALL, "floor": FLOOR, "gap": 0.5, "side": 1.0, "light": True, "compact": True, "lids": "slide", "tokens": "one", "note": "", "trays": [], "places": []}
 
 
+def single_plan() -> dict:
+    """One tray by itself, for no box in particular: "box" is the largest it may be."""
+    return {**default_plan(), "name": "Tray", "single": True, "box": [290.0, 290.0, 60.5], "top": 0.0, "players": 1, "own": False}
+
+
 def el_dorado() -> dict:
     """The Quest for El Dorado, 2017 edition. The counts are the game's; every size is a guess to be measured."""
     plan = default_plan()
@@ -791,11 +796,11 @@ def checks(plan, placed: Optional[List[Placed]] = None) -> List[Check]:
         out.append(Check("error", f"{', '.join(boards.too_large(plan))} on top: larger than the box."))
     if arrange_needed(plan):
         out.append(Check("warning", "Some trays have no place yet: tick \"Arrange by itself\"."))
-    airy = []
+    airy, single = [], bool(plan.get("single"))             # there is no box around a single tray
     for a in placed:
         w, d, h = a.place["w"], a.place["d"], a.place["h"]
         me = (a.index,)
-        if a.x0 < -0.01 or a.y0 < -0.01 or a.x1 > lx + 0.01 or a.y1 > ly + 0.01:
+        if not single and (a.x0 < -0.01 or a.y0 < -0.01 or a.x1 > lx + 0.01 or a.y1 > ly + 0.01):
             out.append(Check("error", f"{a.label} reaches outside the box.", me))
         if a.top > lz + 0.01:
             out.append(Check("error", f"{a.label} is {a.top - lz:.1f} mm too high under the boards.", me))
@@ -836,6 +841,8 @@ def checks(plan, placed: Optional[List[Placed]] = None) -> List[Check]:
         for b in placed:
             if b.index > a.index and a.place["level"] == b.place["level"] and a.overlaps(b):
                 out.append(Check("error", f"{a.label} and {b.label} overlap.", (a.index, b.index)))
+        if single:
+            continue
         slide = max(_free(a, placed, 0, lx), _free(a, placed, 1, ly))
         if slide > 4.0 and not a.nested:
             out.append(Check("note" if a.tray["spacer"] and not a.tray.get("pile") else "warning", f"{a.label} can slide {slide:.0f} mm.", me))
