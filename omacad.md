@@ -104,6 +104,15 @@ Kör aldrig tester på den riktiga skärmen (Björns regel, `~/.claude/CLAUDE.md
 
 # Dagbok (senaste först)
 
+## Tokenfoto: utskriven vinkelhake med punkter, och fotoguide — 2026-12-30 (0.9.9.80.366, Björn)
+- `photo_square.py`: vinkeln (`solids`, `save`), sökningen (`find`) och den rättade bilden (`flatten`). Elva prickar, fem per arm plus hörnet. Alla måste synas, annars behandlas fotot som förut.
+- **Sökningen**: runda fläckar på 14 ljusnivåer, sedan en kedja med jämna steg åt två håll från samma hörn. Bara numpy. 0,26 s på 1600 × 1200.
+- Bilden beskärs till platsen innanför armarna. Två mätlinjer på 60 mm håller skalan, så *Width* och *Height* är låsta tills de tas bort.
+- `Canvas.upright` = `"square"`: bilden vrids men rätas aldrig, så en konisk token förblir konisk även när den spåras om.
+- **Tjockleken**: prickarna ligger 2,4 mm upp. En token vars ovansida ligger högre ser större ut, ca 0,3 % per mm på 30 cm håll.
+- Mätt på simulerade foton (0–35° snett, brus, ojämnt ljus): högst 0,15 mm fel på tokenens plats. Inte provat med riktiga foton eller utskriven vinkel. Linsens krökning rättas inte.
+- Test: `tests/test_game_insert_photo_square.py`.
+
 ## Game Insert: en låda i taget, utfyllnad och fler kortlådor — 2026-12-30 (0.9.9.80.363–365, Björn)
 - **Guiden**: `start_page.py` (*Go on with*, ny insats) och `trays_page.py` (lista + redigerare för en låda). `AllKindsPage` samlar kort, tokens och figurer. Byter man insats sparas den gamla (`planner._keep`). Hela spel sparas med `recipes.Games`.
 - **Utfyllnad**: `fill.py`. `plan["fill"]` är valen per låda (namn, lock, fack), `None` = av. Lådorna görs om av `pack.arrange` och känns igen på `tray["fill"]`. Golvet fylls först; ovanpå bara där minst 97 % har stöd, och de som ändå skulle glida tas bort.

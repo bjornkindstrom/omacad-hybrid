@@ -11,11 +11,11 @@ from PySide6.QtWidgets import (QApplication, QComboBox, QDialog, QDialogButtonBo
                                QMessageBox, QPushButton, QSlider, QVBoxLayout, QWidget)
 
 from omacad import applog
-from omacad.model.game_insert import curves, tokens, trace
+from omacad.model.game_insert import curves, photo_square, tokens, trace
 from omacad.model.game_insert import plan as P
 from omacad.ui import theme
 from omacad.ui.expr_spin import ExprDoubleSpinBox
-from omacad.ui.insert_planner import fit_menu, true_size
+from omacad.ui.insert_planner import fit_menu, photo_guide, true_size
 
 SHOWN, TRACED = 1600, 500           # largest side of the photo on screen, and where the outline is looked for
 BLANK = 400.0                       # the empty paper to draw on
@@ -24,6 +24,8 @@ LOUPE, LARGER = 62.0, 3.0          # radius of the loupe beside the mouse, and h
 SMALLEST = 20                       # pixels, a smaller frame is a slip of the hand
 FINE = 0.0008                       # part of the size: a curve is kept with as few points as this allows
 SYMMETRY = {"None": None, "Left and right": "x", "Top and bottom": "y", "Both ways": "xy"}
+SQUARE = "square"                   # `Canvas.upright` of a photo that the printed square has put right
+SLANT = 25.0                        # degrees askew from which the token's side is seen
 CLOSEST = 12.0                      # how far one can zoom in
 KINDS = ("*.png", "*.jpg", "*.jpeg", "*.webp", "*.bmp")
 
@@ -604,7 +606,8 @@ class Canvas(QWidget):
         if not self.points and not self.drawing and not self.cropping:
             p.setPen(ink())
             p.drawText(QRectF(self.rect()).adjusted(40, 40, -40, -40), Qt.AlignmentFlag.AlignCenter | Qt.TextFlag.TextWordWrap,
-                       "Lay the token on a plain surface of another colour and take a photo straight from above.\n\n"
+                       "Lay the token on a plain surface of another colour and take a photo straight from above. With the printed square beside it "
+                       "nothing has to be measured: see Photo guide.\n\n"
                        "Drop the photo here, paste it, or choose it below. You can also draw the outline by hand.")
         if self.cropping and self._corner is not None:
             keep = QRectF(self.to_px(self._corner), self.to_px(self.from_px(self._mouse))).normalized()
@@ -789,6 +792,8 @@ class OutlineDialog(QDialog):
         self.spn_play.setToolTip("Air between the token and its hole on every side")
         self.btn_photo = self._button("Choose photo…", self.choose)
         self.btn_paste = self._button("Paste photo", self.paste)
+        self.btn_guide = self._button("Photo guide…", lambda: photo_guide.PhotoGuide(self).exec())
+        self.btn_guide.setToolTip("How to take the photo, and a square to print and lay beside the token: then its size comes from the photo")
         self.btn_draw = self._button("Draw by hand", self.draw)
         self.btn_crop = self._button("Crop", self.crop)
         self.btn_crop.setCheckable(True)
@@ -817,7 +822,7 @@ class OutlineDialog(QDialog):
         for b in (self.btn_crop, self.btn_measure):             # it shows that the mouse does something else now
             b.setStyleSheet(f"QPushButton:checked {{ border: 2px solid {hot().name()}; }}")
         row = QHBoxLayout()
-        for b in (self.btn_photo, self.btn_paste, self.btn_crop, self.btn_straight, self.btn_draw, self.btn_undo):
+        for b in (self.btn_guide, self.btn_photo, self.btn_paste, self.btn_crop, self.btn_straight, self.btn_draw, self.btn_undo):
             row.addWidget(b)
         row.addStretch(1)
         left = QVBoxLayout()
@@ -1123,7 +1128,17 @@ class OutlineDialog(QDialog):
         if max(image.width(), image.height()) > SHOWN:
             image = image.scaled(SHOWN, SHOWN, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation)
         self._straight, self.quarter = True, 0
-        self._find(image, new=True)
+        rgb = pixels(image)
+        found = photo_square.find(rgb)
+        if found is None:
+            self._find(image, new=True)
+            return
+        flat, lines = photo_square.flatten(rgb, found)
+        self._find(picture(flat), new=True, lines=lines)
+        if self._outline:
+            askew = f" The phone was held about {found.slant:.0f}° askew: straighter gives a better edge." if found.slant > SLANT else ""
+            self.lbl.setText("✅ The printed square was found: the token is seen from straight above and has its real size. The two lines keep the size; "
+                             "right-click a length to remove it." + askew)
 
     def trace_again(self):
         if self.canvas.image is not None:
@@ -1220,21 +1235,34 @@ class OutlineDialog(QDialog):
                 canvas.reflected(self._best(mode, *canvas.all_around()))
         del canvas.past[steps + 1:]
 
-    def _find(self, image, new=False):
-        """A photo is straightened the first time a token is found in it. After that it is not touched, also when that was undone."""
+    def _level(self):
+        """A photo with the square is seen from straight above already: it is only turned, so that the token stands straight."""
+        canvas = self.canvas
+        whole, kinds = canvas.all_around()
+        x, y = canvas.image.width() / 2, canvas.image.height() / 2
+        there, back = np.array([[1, 0, x], [0, 1, y], [0, 0, 1.0]]), np.array([[1, 0, -x], [0, 1, -y], [0, 0, 1.0]])
+        matrix = there @ trace.turned(trace.lean([(a, -b) for a, b in canvas.curve()])) @ back
+        self._move(matrix, trace.moved(matrix, whole), kinds, SQUARE)
+
+    def _find(self, image, new=False, lines=None):
+        """A photo is straightened the first time a token is found in it. After that it is not touched, also when that was undone.
+        `lines`: the lengths that the printed square gave it."""
         small = image.scaled(TRACED, TRACED, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation)
         k = image.width() / small.width()
         got, kinds = trace.find(pixels(small), self.sld_more.value() / 100.0, self.sld_smooth.value() / 100.0) or (None, None)
         before, line = None if new else self.canvas.upright, self.canvas.mirror
         same, steps = image is self.canvas.image, len(self.canvas.past)
-        if got and before:
+        if got and before and before != SQUARE:                 # what the square shows is not made straighter than it is
             kinds = trace.kinds_of(flat := trace.even(got), got, kinds)
             got = flat
-        self.canvas.put([(x * k, y * k) for x, y in got or ()], image, drawing=not got, upright=False if got and before is None else before, corners=kinds,
+        first = SQUARE if lines else False if got and before is None else before
+        self.canvas.put([(x * k, y * k) for x, y in got or ()], image, drawing=not got, upright=first, corners=kinds, measures=lines,
                         mirror=None if got or not line else replace(line, x=image.width() / 2, y=image.height() / 2, angle=0.0))
         self._again(line.mode if line else None, steps, line if same and before is not None else None)
         self._found, self._kinds = list(self.canvas.points), list(self.canvas.corners)
-        if got and before is None:
+        if got and lines:
+            self._level()
+        elif got and before is None:
             self.straighten()
         if not got:
             self.lbl.setText("No token stands out from the surface. Try Find more, or click around the token yourself.")
@@ -1251,7 +1279,7 @@ class OutlineDialog(QDialog):
         past = self.canvas.past
         if past[-1][1] == self._found and past[-1][4] == self._kinds:
             steps = len(past)
-            if self.canvas.upright:                             # it may be another token that is left, which the camera saw from another side
+            if self.canvas.upright and self.canvas.upright != SQUARE:       # it may be another token that is left, which the camera saw from another side
                 self.canvas.upright = None
             self._find(self.canvas.image)
             del past[steps:]

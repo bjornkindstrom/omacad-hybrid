@@ -1,4 +1,9 @@
-# Hybrid-experiment — 0.9.9.80.365
+# Hybrid-experiment — 0.9.9.80.366
+
+## 0.9.9.80.366 - 2026-12-30
+
+- **Shape of the token: a printed square for the photo.** Lay the token in a small square with dots and take the photo. Omacad finds the dots, takes the slant of the camera away and knows the size of the token: nothing to measure. The square is 94 × 94 mm, weighs about 6 g and is printed once.
+- ***Photo guide…*** in the same window shows in four steps how to take the photo, and prints the square or saves it as 3MF.
 
 ## 0.9.9.80.365 - 2026-12-30
 
