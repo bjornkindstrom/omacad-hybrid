@@ -178,7 +178,7 @@ def put_down(plan, tray, cell) -> None:
 # ---- which tray -----------------------------------------------------------------------------------------------------
 def only_tokens(tray) -> bool:
     """A tray with nothing but tokens and cubes in it."""
-    return bool(tray["cells"]) and not tray["spacer"] and not tray.get("bag") and all(
+    return bool(tray["cells"]) and not tray["spacer"] and not tray.get("bag") and "fill" not in tray and all(
         c["kind"] in ("stack", "loose") and max(P.content_size(c)[:2]) <= LARGEST for c in tray["cells"])
 
 

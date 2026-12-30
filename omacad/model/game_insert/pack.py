@@ -504,8 +504,18 @@ def level_out(plan) -> None:
 
 
 def arrange(plan, tries: int = 6000) -> Optional[str]:
-    """Gives every tray a place in `plan`, and piles of boards one beside them where that makes it all lower.
-    Returns what stands in the way, or None; then the places are left as they were."""
+    """Gives every tray a place in `plan`, and fills what is left when that is chosen. Returns what stands in the way, or None."""
+    from omacad.model.game_insert import fill
+    fill.clear(plan)
+    said = _with_boards(plan, tries)
+    if said is None and fill.is_on(plan) and not plan.get("single"):
+        fill.fill(plan)
+    return said
+
+
+def _with_boards(plan, tries: int) -> Optional[str]:
+    """The same for the trays that hold something, with piles of boards beside them where that makes it all lower. The places are
+    left as they were when something stands in the way."""
     from omacad.model.game_insert import boards, solids
     piles = plan.get("boards") or []
     if not piles:
