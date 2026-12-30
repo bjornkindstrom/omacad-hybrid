@@ -702,6 +702,23 @@ def usable(plan) -> Tuple[float, float, float]:
     return plan["box"][0], plan["box"][1], plan["box"][2] - plan["top"] - bags_height(plan)
 
 
+def share(plan) -> int:
+    """How many trays on top of each other fill the box: 2 when each takes half of the height. 1 when they take all of it, or stay small."""
+    return 1 if plan.get("compact") else max(1, int(plan.get("share", 1)))
+
+
+def steps_up(plan) -> List[float]:
+    """The heights a tray that fills its share of the box can have: one share, two on top of each other, up to the whole height."""
+    many, room = share(plan), usable(plan)[2] - 0.5
+    return [room * (k / many) for k in range(1, many + 1)]
+
+
+def step_for(plan, h: float) -> float:
+    """The lowest of those heights that is at least `h`."""
+    steps = steps_up(plan)
+    return next((s for s in steps if s >= h - 0.02), steps[-1])
+
+
 def bags_height(plan) -> float:
     """How high the parts kept in bags lie, spread out flat on top of the trays."""
     volume = thick = 0.0
@@ -816,7 +833,16 @@ def checks(plan, placed: Optional[List[Placed]] = None) -> List[Check]:
                 out.append(Check("warning", f"{a.label} has no lid: its contents can fall out when the box is on its side.", me))
             if up > 3.0:
                 airy.append((a, up))
-    if airy and plan.get("compact"):
+    if share(plan) > 1:
+        one = steps_up(plan)[0]
+        for a in placed:
+            if not a.tray["spacer"] and a.place["copy"] == 0 and a.place["h"] > one + 3.0:
+                out.append(Check("note", f"{a.label} is higher than 1/{share(plan)} of the box: its contents need {a.place['h']:.0f} mm, "
+                                 f"and 1/{share(plan)} is {one:.0f} mm. More piles may help.", (a.index,)))
+    if airy and share(plan) > 1:
+        out.append(Check("note", f"There is {max(up for _, up in airy):.0f} mm left for more trays above {len(airy)} of the trays. Until it "
+                         "is filled, store the box lying flat.", (airy[0][0].index,)))
+    elif airy and plan.get("compact"):
         out.append(Check("note", f"There is up to {max(up for _, up in airy):.0f} mm of air above {len(airy)} of the trays. Store the box "
                          "lying flat, or choose Fill the box.", (airy[0][0].index,)))
     else:

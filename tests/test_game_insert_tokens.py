@@ -199,7 +199,7 @@ def in_two_rows(plan, tray):
     """The smallest tray with plain rows, as they were made before."""
     from omacad.model.game_insert import nest
     cells = sorted(tray["cells"], key=lambda c: -max(P.content_size(c)[:2]))
-    return min(nest.cost_of(*size) for size, _, _ in tokens._in_rows(plan, tray, tokens._splits(cells)))
+    return min(nest.cost_of(*size) for size, _, _ in tokens._in_rows(plan, tray, tokens._splits(cells), pack.rooms(plan, tray)[-1]))
 
 
 @pytest.mark.parametrize("name, longest", (("round", 170), ("mixed", 200), ("many", 215)))

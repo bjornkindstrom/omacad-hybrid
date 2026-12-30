@@ -198,31 +198,36 @@ def _best(plan, tray, sized):
     return min(found)[2:] if found else None
 
 
-def _in_rows(plan, tray, ways):
+def _in_rows(plan, tray, ways, high):
     from omacad.model.game_insert import pack
     for tree in map(_rows, ways):
-        for size in pack.options(plan, {**tray, "layout": tree, "made": tree}):
+        for size in pack.options_in(plan, {**tray, "layout": tree, "made": tree}, high):
             yield size, tree, 0.0
 
 
-def _back_to_back(plan, tray):
+def _back_to_back(plan, tray, high):
     from omacad.model.game_insert import design, nest, pack
     room, bed = P.usable(plan), [v - P.BED_EDGE for v in P.bed(plan)[:2]]
     space = min(max(room[:2]), max(bed)), min(min(room[:2]), min(bed))
-    heights = pack.heights(plan, tray)
+    heights = pack.heights(plan, tray, high)
     for tree, deep, inside in nest.trees(plan, tray, heights, space):
         got = design.size_at(plan, {**tray, "layout": tree, "made": tree}, inside, deep)
-        if got and got[0][2] <= room[2] - 0.5:
+        if got and got[0][2] <= high:
             yield got[0], tree, got[1]
 
 
 @lru_cache(maxsize=64)
 def _arranged(key: str) -> str:
     """The best (tree, depth) for a tray, as JSON both ways: the same contents are asked for after every change elsewhere."""
+    from omacad.model.game_insert import pack
     plan, tray = json.loads(key)
     cells = sorted(tray["cells"], key=lambda c: -max(P.content_size(c)[:2]))
-    return json.dumps(_best(plan, tray, [*_back_to_back(plan, tray), *_in_rows(plan, tray, _splits(cells))])
-                      or _best(plan, tray, _in_rows(plan, tray, _many_rows(cells))) or (_rows([cells]), 0.0))
+    for high in pack.rooms(plan, tray):
+        found = (_best(plan, tray, [*_back_to_back(plan, tray, high), *_in_rows(plan, tray, _splits(cells), high)])
+                 or _best(plan, tray, _in_rows(plan, tray, _many_rows(cells), high)))
+        if found:
+            return json.dumps(found)
+    return json.dumps((_rows([cells]), 0.0))
 
 
 def _key(plan, tray) -> str:

@@ -1,4 +1,9 @@
-# Hybrid-experiment — 0.9.9.80.348
+# Hybrid-experiment — 0.9.9.80.349
+
+## 0.9.9.80.349 - 2026-12-30
+
+### Added
+- **Game Insert: trays that fill 1/2 or 1/3 of the height**, for a box where more trays will come on top. Choose it under *Trays*, next to *Fill the box*. A tray whose contents are too high for that takes one part more, and the last step says how much height is left.
 
 ## 0.9.9.80.348 - 2026-12-30
 

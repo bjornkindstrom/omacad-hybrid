@@ -385,7 +385,7 @@ def test_small_trays_or_a_full_box(planner):
     planner.replace_plan(P.el_dorado())
     high = lambda: max(p["h"] for p in planner.plan["places"])
     small = high()
-    assert planner.cmb_size.currentData() is True and "Free:" in planner.lbl_status.text()
+    assert planner.cmb_size.currentData() == 0 and "Free:" in planner.lbl_status.text()
     planner.cmb_size.setCurrentIndex(1)
     planner.size_chosen()
     assert high() > small + 10 and "Everything fits" in planner.lbl_status.text()
@@ -564,3 +564,16 @@ def test_choosing_the_bottom_shows_where_the_edge_is(planner):
     page_of(planner, guide.BoxPage)
     planner.refresh()
     assert planner.chk_filled.isChecked()                           # as it was before
+
+
+def test_trays_can_take_half_or_a_third_of_the_height(planner):
+    plan = P.default_plan()
+    P.new_tray(plan, "Tokens", [P.new_cell("stack", name="Tokens", shape="hex", w=56.0)])
+    planner.replace_plan(plan)
+    high = lambda: next(p["h"] for p in planner.plan["places"] if p["tray"] == "t1")
+    for share, text in ((2, "1/2"), (3, "1/3"), (1, "the box")):
+        planner.cmb_size.setCurrentIndex(planner.cmb_size.findData(share))
+        planner.size_chosen()
+        assert high() == pytest.approx(49.5 / share, abs=0.011) and text in planner.cmb_size.currentText()
+    planner.undo()
+    assert planner.cmb_size.currentData() == 3 and high() == pytest.approx(16.5, abs=0.011)

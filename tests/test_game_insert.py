@@ -262,13 +262,13 @@ def test_no_floor_holes_above_an_open_heap():
     assert floor_area(1) < closed - 1000
 
 
-@pytest.mark.parametrize("compact", (True, False))
+@pytest.mark.parametrize("share", (0, 1, 2, 3))             # 0: as small as they can be
 @pytest.mark.parametrize("seed", range(12))
-def test_other_games_arrange_without_errors(seed, compact):
+def test_other_games_arrange_without_errors(seed, share):
     import random
     rng = random.Random(seed)
     plan = P.default_plan()
-    plan.update(box=[rng.uniform(220, 300), rng.uniform(220, 300), rng.uniform(60, 95)], top=rng.uniform(5, 15), compact=compact,
+    plan.update(box=[rng.uniform(220, 300), rng.uniform(220, 300), rng.uniform(60, 95)], top=rng.uniform(5, 15), compact=share == 0, share=max(1, share),
                 players=rng.randint(2, 5))
     P.new_tray(plan, "Player", [P.new_cell("loose", dl=rng.uniform(0.2, 0.6))], per_player=True)
     P.new_tray(plan, "Deck", [P.new_cell("cards", count=rng.randint(20, 120))])
@@ -277,6 +277,9 @@ def test_other_games_arrange_without_errors(seed, compact):
     P.new_tray(plan, "Upright", [P.new_cell("cards", count=40, w=44.0, h=68.0, standing=True)])
     P.new_tray(plan, "Tiles", [P.new_cell("stack", count=rng.randint(4, 50), w=rng.uniform(14, 45), h=rng.uniform(14, 60),
                                           t=rng.uniform(1.5, 3))])
+    if share == 3 and seed == 9:                            # so much in it that thirds do not do
+        assert "whole height" in pack.arrange(plan)
+        return
     arranged(plan)
     assert [c.text for c in P.checks(plan) if c.level == "error"] == []
     inside = [(p, solids.in_box(p)) for p in solids.build(plan)]

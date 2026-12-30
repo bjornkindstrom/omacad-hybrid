@@ -33,11 +33,19 @@ def narrow(w, d) -> float:
     return 1.0 + 0.2 * max(0.0, max(w, d) / min(w, d) - LONG)
 
 
-def heights(plan, tray) -> List[float]:
+def rooms(plan, tray) -> List[float]:
+    """The heights to try a tray in, the best first: a tray only takes more than its share of the box when it does not fit in it."""
+    steps = P.steps_up(plan)
+    least = (tray.get("least") or (0.0, 0.0, 0.0))[2]       # what the user asked for at least
+    return [s for s in steps if s >= least - 0.02] or steps[-1:]
+
+
+def heights(plan, tray, room) -> List[float]:
     """Heights inside the tray worth a try: spread out, the highest there is room for, and those that leave no air over its contents."""
-    top = P.headroom(plan, tray, P.usable(plan)[2] - 0.5)
+    top = P.headroom(plan, tray, room)
     full = [h for h in P.full_heights(tray) if h < top] if plan.get("compact") else []      # else they grow anyway
-    return sorted({*HEIGHTS, *full[::max(1, -(-len(full) // 8))], top})
+    usual = HEIGHTS if P.share(plan) == 1 else [h for h in HEIGHTS if h < top]      # the higher ones would crowd out what fits
+    return sorted({*usual, *full[::max(1, -(-len(full) // 8))], top})
 
 
 def _shapes(plan, tray, inside, whole=True) -> List[tuple]:
@@ -54,12 +62,19 @@ def _shapes(plan, tray, inside, whole=True) -> List[tuple]:
 
 def options(plan, tray) -> List[tuple]:
     """(w, d, h) the tray can be made in, without those another beats in every way."""
-    room = P.usable(plan)[2] - 0.5
-    tried = heights(plan, tray)
+    return next(filter(None, (options_in(plan, tray, room) for room in rooms(plan, tray))), [])
+
+
+def options_in(plan, tray, room) -> List[tuple]:
+    """The same for a tray that is at most `room` high. One that fills its share of the box is just as high as that."""
+    tried = heights(plan, tray, room)
     found = {o for inside in tried for o in _shapes(plan, tray, inside)}
     if not found and P.splits(plan) and P.too_long(plan, tray):     # it cannot be made in one piece
         found = {o for inside in tried for o in _shapes(plan, tray, inside, whole=False)}
     found = {o for o in found if o[2] <= room}
+    if P.share(plan) > 1:                                   # too large for the floor: it takes one share more
+        short, long = sorted(v - 2 * plan["side"] for v in P.usable(plan)[:2])
+        found = {(w, d, room) for w, d, _h in found if min(w, d) <= short and max(w, d) <= long}
     return _best(tray, found, room)
 
 
@@ -335,13 +350,24 @@ def _search(plan, blocks, inner, piles, tries, weights) -> Optional[dict]:
     return answer and answer[1]
 
 
+def _grown(plan, layers, height) -> List[float]:
+    """How high each layer gets: as it is when the trays stay small, its share of the box, or an equal part of what is left."""
+    if plan.get("compact"):
+        return [l.h for l in layers]
+    shares = [P.step_for(plan, l.h) for l in layers]
+    if sum(shares) <= height + 0.01:
+        return shares
+    more = max(0.0, height - sum(l.h for l in layers)) / len(layers)
+    return [l.h + more for l in layers]
+
+
 def _cost(plan, layers, inner, piles, weights) -> float:
     """Plastic in mm³ (`weights`: of the trays that stay small), and how much of the box is taken from everything else."""
     width, length, height = inner
     wall, floor, gap = plan["wall"], plan["floor"], plan["gap"]
     small = plan.get("compact")
     shaped = {t["id"] for t in plan["trays"] if t.get("made")}      # compartments of many kinds, which can lie in many ways
-    grow_z = 0.0 if small else max(0.0, height - sum(l.h for l in layers)) / len(layers)
+    shared = P.share(plan) > 1
 
     def spare(size_x, size_y, tall, grown):            # grown trays: more floor and wall; a frame: four walls
         if min(size_x, size_y) > SPACER_FROM:
@@ -363,7 +389,7 @@ def _cost(plan, layers, inner, piles, weights) -> float:
                     cost += region(item.over, max(0.0, tall - bh), last)
                 if item.tid in piles:
                     continue
-                one_h = bh if small or item.over else tall / high + P.sink()
+                one_h = bh if small or item.over else (P.step_for(plan, bh) if shared and last else tall) / high + P.sink()
                 plastic = floor * bw * bd * high + across * deep * high * wall * 2 * (bw / across + bd / deep) * one_h
                 if small:
                     plastic = weights[item.tid, item.block]
@@ -377,7 +403,7 @@ def _cost(plan, layers, inner, piles, weights) -> float:
             spare_y = r.d - r.used + gap
             cost += spare(r.w, spare_y, frame if spare_y > SPACER_FROM else tall, spare_y)
         return cost
-    total = sum(region(l, l.h + grow_z, i == len(layers) - 1) for i, l in enumerate(layers)) + 800.0 * (len(layers) - 1)
+    total = sum(region(l, tall, l is layers[-1]) for l, tall in zip(layers, _grown(plan, layers, height))) + 800.0 * (len(layers) - 1)
     return total + height_cost(plan) * sum(l.h for l in layers) if small else total
 
 
@@ -385,7 +411,7 @@ def _fill(plan, layers, inner) -> List[dict]:
     """Places with real sizes: rows and trays share the room that is left, or a frame takes it when it is large."""
     width, length, height = inner
     gap, side, small = plan["gap"], plan["side"], bool(plan.get("compact"))
-    limit = FRAME_FROM if small else SPACER_FROM
+    limit, shared = FRAME_FROM if small else SPACER_FROM, P.share(plan) > 1
     trays = {t["id"]: t for t in plan["trays"]}
     plan["trays"] = [t for t in plan["trays"] if not t["spacer"] or t.get("pile")]
     out = []
@@ -427,7 +453,7 @@ def _fill(plan, layers, inner) -> List[dict]:
                     continue
                 nx, ny = (deep, across) if item.turned else (across, deep)
                 one_a, one_b = (a - (nx - 1) * gap) / nx, (deep_row - (ny - 1) * gap) / ny
-                own = bh if small and last or item.over else tall        # what carries others is level
+                own = bh if small and last or item.over else P.step_for(plan, bh) if shared and last else tall     # what carries others is level
                 sink = P.nest(plan, trays[item.tid], trays[item.tid])
                 one_h = (own - sink) / high + sink
                 for i in range(P.copies(plan, trays[item.tid])):
@@ -450,9 +476,8 @@ def _fill(plan, layers, inner) -> List[dict]:
 
     level = 0
     layers = sorted(layers, key=lambda l: -sum(r[0] * r[2] for r in l.rows))    # the fullest layer carries the others
-    more = 0.0 if small else (height - sum(l.h for l in layers)) / len(layers)
-    for n, layer in enumerate(layers):
-        level += region(layer, side, side, width, length, layer.h + more, n == len(layers) - 1, level)
+    for layer, tall in zip(layers, _grown(plan, layers, height)):
+        level += region(layer, side, side, width, length, tall, layer is layers[-1], level)
     return out
 
 
@@ -549,6 +574,7 @@ def _arrange(plan, tries: int) -> Optional[str]:
     weights = _weights(plan, blocks) if plan.get("compact") else {}
     trial = _search(plan, blocks, inner, {t["id"] for t in plan["trays"] if t.get("pile")}, tries, weights)
     if trial is None:
-        return "The trays do not fit in the box together. Fewer lids, thinner sleeves or fewer boards on top would help."
+        return ("The trays do not fit in the box together. " + ("Trays that fill the whole height, f" if P.share(plan) > 1 else "F")
+                + "ewer lids, thinner sleeves or fewer boards on top would help.")
     plan["trays"], plan["places"] = trial["trays"], trial["places"]
     return None

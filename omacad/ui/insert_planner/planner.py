@@ -24,6 +24,8 @@ from omacad.ui.viewport.build_plate_mixin import printer_bed
 DRAFT = DATA_DIR / "game_insert_draft.json"
 PAUSE, WRITING = 250, 1500  # ms before the box is drawn again: after a number or a choice, and while a text is written
 
+SIZES = (("As small as they can be", 0), ("Fill the box", 1), ("Fill 1/2 of the height", 2), ("Fill 1/3 of the height", 3))     # trays on top of each other
+
 
 class InsertPlanner(QDialog):
     def __init__(self, doc, parent=None, group_id=None, draft=DRAFT):
@@ -152,11 +154,12 @@ class InsertPlanner(QDialog):
         lay.addLayout(self._line(QLabel("Lift apart:"), self.sld_lift, self.chk_lids, self.chk_filled, self.chk_boards, self.chk_only, self.chk_plate))
         lay.addWidget(self.lbl_status)
         self.cmb_size = QComboBox()
-        self.cmb_size.addItem("As small as they can be", True)
-        self.cmb_size.addItem("Fill the box", False)
+        for text, share in SIZES:
+            self.cmb_size.addItem(text, share)
         self.cmb_size.setAccessibleName("Size of the trays")
         self.cmb_size.setToolTip("Small trays leave room for more, and low piles lie on the floor. Trays that fill the box hold everything still "
-                                 "when it stands on its side, with low piles on shelves up under the lid")
+                                 "when it stands on its side, with low piles on shelves up under the lid. Trays of 1/2 or 1/3 of the height leave room for more "
+                                 "trays on top; one whose contents are too high takes two parts or more")
         self.cmb_size.activated.connect(lambda _i: self.size_chosen())
         lay.addLayout(self._line(self.btn_ways, None, QLabel("Trays:"), self.cmb_size))
 
@@ -307,7 +310,9 @@ class InsertPlanner(QDialog):
         self.chk_auto.blockSignals(False)
 
     def size_chosen(self):
-        self.plan["compact"] = self.cmb_size.currentData()
+        share = self.cmb_size.currentData()
+        self.plan["compact"] = share == 0
+        self.plan["share"] = max(1, share)
         self.set_auto(True)
         self.refresh()
 
@@ -367,7 +372,7 @@ class InsertPlanner(QDialog):
             self.cmb_level.addItem(f"Layer {i + 1}" + (" (bottom)" if i == 0 else ""))
         self.cmb_level.setCurrentIndex(self.map.level)
         self.finish.show_result(self.found, weight, len(self.parts), len(solids.on_plates(self.parts, P.bed(self.plan))))
-        self.cmb_size.setCurrentIndex(0 if self.plan.get("compact") else 1)
+        self.cmb_size.setCurrentIndex(max(0, self.cmb_size.findData(0 if self.plan.get("compact") else P.share(self.plan))))
         w, d, h = P.free_room(self.plan, self.placed)
         room = f"  Free: {w:.0f} × {d:.0f} × {h:.0f} mm." if self.parts and min(w, d) > 15 else ""
         wrong = [c for c in self.found if c.level != "note"]

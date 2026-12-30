@@ -23,6 +23,10 @@ def _redraw(plan) -> bool:
     return bool(own)
 
 
+def _whole_height(plan) -> bool:
+    return P.share(plan) > 1 and bool(plan.pop("share"))
+
+
 def _no_lids(plan) -> bool:
     lids = [t for t in _in_trays(plan) if t["lid"]]
     for t in lids:
@@ -75,7 +79,8 @@ def ways(plan, most: int = 6) -> List[Way]:
     """Changes that make everything fit, the smallest loss first."""
     small = [t for t in _in_trays(plan) if all(c["kind"] != "cards" for c in t["cells"])]
     flat = "no lids (then store the box lying flat)"
-    tries = [("Let Omacad draw the trays again, as small as they can be", (_redraw,)),
+    tries = [("Trays that fill the whole height of the box", (_whole_height,)),
+             ("Let Omacad draw the trays again, as small as they can be", (_redraw,)),
              ("Cards laid flat instead of on edge", (_lay_flat,)),
              ("More piles for the cards and tokens", (_split,)),
              ("Cards laid flat, in more piles", (_lay_flat, _split)),

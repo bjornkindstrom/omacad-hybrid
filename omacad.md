@@ -104,6 +104,12 @@ Kör aldrig tester på den riktiga skärmen (Björns regel, `~/.claude/CLAUDE.md
 
 # Dagbok (senaste först)
 
+## Game Insert: brickor som fyller 1/2 eller 1/3 av höjden — 2026-12-30 (0.9.9.80.349, rapport 20261230-102825)
+- **Önskemål**: *Fill the box* ger full höjd, men ibland vet man att fler lådor ska ovanpå. Nya val i *Trays*: `plan["share"]` = 1, 2 eller 3 (saknas = 1, gäller inte när `compact`). Det är höjden som delas; ytan blir så liten som möjligt, som förut.
+- `P.steps_up` ger de tillåtna höjderna. `pack.rooms` provar dem nedifrån, så en bricka tar en del till bara när innehållet inte ryms (höjd eller golvyta). `pack._grown` ger lagrens höjd och används av både kostnaden och placeringen. `tokens._arranged` lägger ut facken för samma höjd.
+- Delarna räknas utan att lådorna går ner i varandra, så en full stapel slutar någon mm under brädena.
+- `rescue` föreslår full höjd när delarna inte räcker. Test: `tests/test_game_insert_share.py`.
+
 ## Game Insert: bottenkanten där locket öppnas, och bild av valet — 2026-12-30 (0.9.9.80.348, Björn)
 - **Orsak**: `design.reach` valde alltid framsidan för en lös hög. Där hänger lockets kanal över kanten. Med skjutlock provas nu högra gaveln (där locket dras ut), sedan vänstra, och framsidan bara när facket inte når någon gavel. Presslock är som förut. `reach` valt för hand gäller alltid.
 - **Bilden**: `pictures.draw_edge` ritar lådan i genomskärning när en kant väljs (`edge_chosen`). `InsertPlanner._turn_to_edge` vrider vyn, och *Contents* stängs av, för högen täcker kanten. Rutan får tillbaka sitt läge när man lämnar tokensidan.
