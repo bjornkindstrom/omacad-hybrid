@@ -18,8 +18,10 @@ SHELF = 10.0                # how far a corner shelf goes in under a pile
 LETTERS = 0.6               # height of the text on a lid, three layers
 SLIDE_PLAY = 0.35           # between a sliding lid and the walls beside it
 EDGE = 1.95                 # width of the edge around a sliding lid
-TONGUE, SLIT = 16.0, 1.0    # the tongues in a sliding lid's long sides, and the slit behind them: shorter is much stiffer
-BROAD, GRIP = 3.7, 4.1      # how wide they are, less when they have to be short, and how far from the tip they are caught
+TONGUE, SLIT = 19.0, 1.0    # the tongues in a sliding lid's long sides, and the slit behind them: shorter is much stiffer
+BROAD, GRIP = 5.2, 4.1      # how wide they are, less when they have to be short, and how far from the tip they are caught
+BITE, STEEP = 0.8, math.tan(math.radians(62.0))     # how far the bump in the rail reaches into a tongue, and its side that holds the lid shut
+STOUT, STOUT_LONG = 1.8, 15.0       # the tray's wall is at most this much thicker inside, just under the lid beside the bump, and how far
 CUT_IN = 0.4                # depth of the text in a sliding lid: a tray stands on it
 RAIL = 1.1                  # how far the rail that holds a sliding lid reaches in from the wall
 CATCH = 5.0                 # at most half the length of the bump that holds the tray above
@@ -110,7 +112,13 @@ def _spring(d, wall) -> Tuple[float, float]:
 def tongue(wide: float, deep: float) -> Tuple[float, float]:
     """(length, width) of the tongues in a lid of wide x deep: a short one is narrower, or it would break before it bends."""
     long = min(TONGUE, max(wide * 0.4, wide - 10.0))
-    return long, max(EDGE, min(deep / 2 - 5.0, BROAD * min(1.0, (long - GRIP) / (TONGUE - GRIP)) ** 2))
+    return long, max(EDGE, min(deep / 2 - 5.0, BROAD * min(1.0, (long - SLIT - GRIP) / (TONGUE - SLIT - GRIP)) ** 2))
+
+
+def bite(wide: float) -> float:
+    """How far the bumps reach into the tongues of a lid this wide: less where they are short, or they would break."""
+    long = tongue(wide, 1000.0)[0]
+    return max(0.6, BITE * min(1.0, BROAD * ((long - SLIT - GRIP) / (TONGUE - SLIT - GRIP)) ** 2 / EDGE))
 
 
 def _slide_shell(w, d, h, wall, floor, chamfer=None) -> Tuple[m3d.Manifold, m3d.Manifold]:
@@ -137,10 +145,13 @@ def _slide_shell(w, d, h, wall, floor, chamfer=None) -> Tuple[m3d.Manifold, m3d.
     hollow = _stack(w, d, rings + [(h + 1, wall)], r)
     ledge = [(wall - 0.3, seat - 1.75), (wall + 1.05, seat - 0.4), (wall + 1.05, seat), (wall - 0.3, seat)]
     rail = [(wall - 0.3, over - 1.0), (wall + RAIL, over + 0.4), (wall + RAIL, h + 2), (wall - 0.3, h + 2)]
-    at, tip = wall + 4.35, wall + 0.95                          # the bump the lid snaps past: easy in, steeper on the way out
+    at, tip = wall + 4.35, wall + SLIDE_PLAY + bite(w - wall - SLIDE_PLAY - 0.1)     # the bump the lid snaps past: easy in, steep on the way out
+    rise = tip - 0.12 - (wall - 0.3)
     bump = m3d.Manifold.hull_points(np.array([(x, y, z) for z in (seat - 0.1, over) for x, y in (
-        (at - 0.91, wall - 0.3), (at + 1.25, wall - 0.3), (at + 0.12, tip - 0.12), (at, tip), (at - 0.12, tip - 0.12))]))
-    front = _along_x(ledge, 0, w) + _along_x(rail, 0, w) + bump
+        (at - 0.12 - rise / STEEP, wall - 0.3), (at + 0.12 + rise, wall - 0.3), (at + 0.12, tip - 0.12), (at, tip), (at - 0.12, tip - 0.12))]))
+    more = min(STOUT, wall + 0.2)                               # clear of the contents, and 45° under it: no supports
+    stout = [(wall - 0.3, seat - 2.7 - more), (wall + more, seat - 2.4), (wall + more, seat), (wall - 0.3, seat)]
+    front = _along_x(ledge, 0, w) + _along_x(rail, 0, w) + bump + _along_x(stout, 0, STOUT_LONG)
     hollow -= front + front.mirror([0, 1, 0]).translate([0, d, 0])
     way = [(wall, seat), (wall, over - 0.7), (wall + RAIL, over + 0.4), (wall + RAIL, h + 1)]
     way = way + [(d - y, z) for y, z in reversed(way)]          # out through the right side
@@ -531,9 +542,12 @@ def _slide_lid(w, d, wall, label="", clicks=True) -> m3d.Manifold:
     lid += m3d.Manifold.hull_points(np.vstack([ring(1.1, P.LID_PLATE + 0.5), ring(1.1, P.SEAT - 0.1)]))
     cut = [_box(EDGE, EDGE, P.LID_PLATE, wide - end, deep - EDGE, 9)]
     long, broad = tongue(wide, deep)
+    deeper = bite(wide) + 0.15                                  # the room for the bump
+    back = (deeper + 0.3) / STEEP
     for m in (_box(-1, broad, -1, long - SLIT, broad + SLIT, 9),
               m3d.Manifold.cylinder(10, SLIT, SLIT, 48).translate([long - SLIT, broad + SLIT, -1]),     # round: a sharp corner is where it would crack
-              m3d.CrossSection([[(3.08, -1), (5.15, -1), (5.15, -0.3), (4.1, 0.75), (3.82, 0.75), (3.08, -0.3)]]).extrude(P.LID_PLATE + 0.75)
+              m3d.CrossSection([[(3.82 - back, -1), (4.4 + deeper, -1), (4.4 + deeper, -0.3), (4.1, deeper), (3.82, deeper), (3.82 - back, -0.3)]])
+              .extrude(P.LID_PLATE + 0.75)
               .translate([0, 0, -0.1])):
         cut += [m, m.mirror([0, 1, 0]).translate([0, deep, 0])]
     (half, bump), mid, keep = _spring(d, wall) if clicks else (0.0, 0.0), deep / 2, []

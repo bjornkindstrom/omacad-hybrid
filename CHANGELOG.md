@@ -1,4 +1,9 @@
-# Hybrid-experiment — 0.9.9.80.369
+# Hybrid-experiment — 0.9.9.80.370
+
+## 0.9.9.80.370 - 2026-12-31
+
+- **Sliding lids lock much harder, in Game Insert and in the script *Box with Sliding Lid*.** The lock is the best of six that were printed and tried. The bump in the box is steeper and reaches 0.8 mm into the lid (0.6 before), the tongues are 5.2 mm broad and 19 mm long, and the wall beside the lock is thicker. Calculated, that takes about 3 times the force to open. Lids shorter than about 25 mm are caught less, so that their short tongues do not break.
+- **Print the box and the lid again to get it.** A new lid also fits a box that is printed already, with that box's smaller bump. An old lid is a little tight in a new box.
 
 ## 0.9.9.80.369 - 2026-12-30
 

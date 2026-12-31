@@ -104,6 +104,12 @@ Kör aldrig tester på den riktiga skärmen (Björns regel, `~/.claude/CLAUDE.md
 
 # Dagbok (senaste först)
 
+## Skjutlock: låset från prov 6 — 2026-12-31 (0.9.9.80.370, Björn)
+- Björn skrev ut de sex proven (`las_prov.py`) och valde **nummer 6**. Måtten är införda i `solids.py` och `sliding_lid_box.py`: `TONGUE` 19, `BROAD` 5,2, `BITE` 0,8, `STEEP` 62°, `STOUT` 1,8 mm tjockare vägg de första 15 mm. Formen vid låset är jämförd med provbiten: ingen skillnad.
+- `solids.bite(wide)`: korta lock får grundare grepp, ned till 0,6 mm, annars töjs de korta tungorna för mycket. Lådor under ca 25 mm (i lockets riktning) har därför kvar ungefär det gamla låset. `STOUT` begränsas till vägg + 0,2 mm, så att innehållet går fritt vid tunna väggar.
+- Beräknat ca 3,3 gånger greppet i .369, töjning 3,0 %. **Både låda och lock måste skrivas ut på nytt.** Nytt lock passar i gammal låda (med den lådans grepp); gammalt lock i ny låda tar i 0,05 mm.
+- Provbitarna är utskrivna, en hel låda i full storlek är det inte. Box in a Row har ett eget lås (`lid_lock.py`) och är oförändrad.
+
 ## Låsprov för skjutlock: sex provbitar att skriva ut — 2026-12-31 (rapport 20261231-003842)
 - Nytt användarskript `~/.config/omacad/scripts/las_prov.py`, ingen appkod. Björn vill ha hårdare lås och mer gods i lådan, och välja efter att ha känt på proven. **Appens lås ändras först när han har sagt vilket nummer som är bäst.**
 - Sex små lådor (30 × 26 × 9 mm) med lock, ca 22 g ihop. Prov 1 är dagens lås (jämfört med `_slide_shell`/`_slide_lid`: samma form). `TESTS` i skriptet har måtten: grepp, branthet, tungans bredd och längd, mer gods.

@@ -89,8 +89,10 @@ PLATE, NEST = 1.6, 1.6      # the lid's thickness, and how far the foot of the b
 SEAT = PLATE + NEST         # the lid's underside is this far below the top edge
 RAIL = 1.1                  # how far the rail reaches in over the lid
 PLAY = 0.35                 # between the lid and the walls
-TONGUE, SLIT = 16.0, 1.0            # the lid's tongues, and the slit behind them: shorter is much stiffer
-BROAD, GRIP = 3.7, 4.1      # how wide they are, less when they have to be short, and how far from the tip they are caught
+TONGUE, SLIT = 19.0, 1.0            # the lid's tongues, and the slit behind them: shorter is much stiffer
+BROAD, GRIP = 5.2, 4.1      # how wide they are, less when they have to be short, and how far from the tip they are caught
+BITE, STEEP = 0.8, math.tan(math.radians(62.0))     # how far the bump in the rail reaches into a tongue, and its side that holds the lid shut
+STOUT, STOUT_LONG = 1.8, 15.0       # the box's wall is at most this much thicker inside, just under the lid beside the bump, and how far
 FOOT_IN, FOOT_HIGH = 2.5, 1.55      # the foot stands in this much more than the wall, and is straight this high
 EDGE = 1.95                 # width of the lid's edge
 CATCH, SHORT = 5.0, 2.5     # at most half the length of the bump that holds the box above, and of each when there are two
@@ -184,6 +186,14 @@ def corner(slope_in):
     return max(ROUND, slope_in + 0.45)
 
 
+def tongue(wide):
+    """(length, width, bite) of the tongues of a lid this wide, and how far the bumps reach into them. A short one is narrower and
+    is caught less, or it would break before it bends."""
+    long = min(TONGUE, max(wide * 0.4, wide - 10.0))
+    broad = BROAD * min(1.0, (long - SLIT - GRIP) / (TONGUE - SLIT - GRIP)) ** 2
+    return long, broad, max(0.6, BITE * min(1.0, broad / EDGE))
+
+
 def shell(w, d, h, wall, floor, chamfer, ends):
     """(outside, hollow) of the box. chamfer None = the foot that clicks."""
     seat, foot, s = h - SEAT, FOOT_HIGH, wall + FOOT_IN
@@ -206,10 +216,13 @@ def shell(w, d, h, wall, floor, chamfer, ends):
     hollow = stack(w, d, rings + [(h + 1, wall)], r)
     ledge = [(wall - 0.3, seat - 1.75), (wall + 1.05, seat - 0.4), (wall + 1.05, seat), (wall - 0.3, seat)]
     rail = [(wall - 0.3, over - 1.0), (wall + RAIL, over + 0.4), (wall + RAIL, h + 2), (wall - 0.3, h + 2)]
-    at, tip = wall + 4.35, wall + 0.95          # the bump the lid snaps past: easy in, steeper on the way out
+    at, tip = wall + 4.35, wall + PLAY + tongue(w - wall - PLAY - 0.1)[2]     # the bump the lid snaps past: easy in, steep on the way out
+    rise = tip - 0.12 - (wall - 0.3)
     bump = m3d.Manifold.hull_points(np.array([(x, y, z) for z in (seat - 0.1, over) for x, y in (
-        (at - 0.91, wall - 0.3), (at + 1.25, wall - 0.3), (at + 0.12, tip - 0.12), (at, tip), (at - 0.12, tip - 0.12))]))
-    front = along_x(ledge, 0, w) + along_x(rail, 0, w) + bump
+        (at - 0.12 - rise / STEEP, wall - 0.3), (at + 0.12 + rise, wall - 0.3), (at + 0.12, tip - 0.12), (at, tip), (at - 0.12, tip - 0.12))]))
+    more = min(STOUT, wall + 0.2)                               # clear of the contents, and 45° under it: no supports
+    stout = [(wall - 0.3, seat - 2.7 - more), (wall + more, seat - 2.4), (wall + more, seat), (wall - 0.3, seat)]
+    front = along_x(ledge, 0, w) + along_x(rail, 0, w) + bump + along_x(stout, 0, STOUT_LONG)
     hollow -= front + front.mirror([0, 1, 0]).translate([0, d, 0])
     way = [(wall, seat), (wall, over - 0.7), (wall + RAIL, over + 0.4), (wall + RAIL, h + 1)]
     way = way + [(d - y, z) for y, z in reversed(way)]          # the lid's way out through the right side
@@ -294,11 +307,14 @@ def lid(w, d, wall, ends):
     plate = m3d.Manifold.hull_points(np.vstack([ring(0.0, 0.0), ring(0.0, PLATE - 0.5), ring(1.1, PLATE + 0.6)]))
     plate += m3d.Manifold.hull_points(np.vstack([ring(1.1, PLATE + 0.5), ring(1.1, SEAT - 0.1)]))
     cut = [block(EDGE, EDGE, PLATE, wide - end, deep - EDGE, 9)]
-    long = min(TONGUE, max(wide * 0.4, wide - 10.0))        # a short one is narrower, or it would break before it bends
-    broad = max(EDGE, min(deep / 2 - 5.0, BROAD * min(1.0, (long - GRIP) / (TONGUE - GRIP)) ** 2))
+    long, broad, bite = tongue(wide)
+    broad = max(EDGE, min(deep / 2 - 5.0, broad))
+    deeper = bite + 0.15                        # the room for the bump
+    back = (deeper + 0.3) / STEEP
     for m in (block(-1, broad, -1, long - SLIT, broad + SLIT, 9),
               m3d.Manifold.cylinder(10, SLIT, SLIT, 48).translate([long - SLIT, broad + SLIT, -1]),     # round: no corner to crack
-              m3d.CrossSection([[(3.08, -1), (5.15, -1), (5.15, -0.3), (4.1, 0.75), (3.82, 0.75), (3.08, -0.3)]]).extrude(PLATE + 0.75)
+              m3d.CrossSection([[(3.82 - back, -1), (4.4 + deeper, -1), (4.4 + deeper, -0.3), (4.1, deeper), (3.82, deeper), (3.82 - back, -0.3)]])
+              .extrude(PLATE + 0.75)
               .translate([0, 0, -0.1])):
         cut += [m, m.mirror([0, 1, 0]).translate([0, deep, 0])]
     (inner, inner_bump, a), (outer, outer_bump, b) = ends
